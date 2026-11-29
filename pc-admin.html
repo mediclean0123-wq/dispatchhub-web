@@ -60,6 +60,24 @@
     .tabs {
       display: flex; background: var(--card);
       border-bottom: 2px solid var(--border);
+      align-items: flex-end;
+    }
+    .tab-group {
+      display: flex; flex-direction: column;
+    }
+    .tab-group + .tab-group {
+      border-left: 1px solid var(--border);
+    }
+    .tab-group-label {
+      font-size: 0.62rem; color: var(--muted); opacity: 0.75;
+      padding: 0.3rem 1rem 0.1rem; letter-spacing: 0.03em; white-space: nowrap;
+    }
+    .tab-group-btns { display: flex; }
+    .tab-group--admin { background: #f4f5f7; }
+    .tab-group--admin .tab-group-label { color: #999; opacity: 1; }
+    .tab-group--admin .tab-btn { color: #999; }
+    .tab-group--admin .tab-btn.active {
+      color: #5c7c5c; border-bottom-color: #5c7c5c;
     }
     .tab-btn {
       flex: 1; max-width: 160px; padding: 0.75rem 1rem; border: none;
@@ -251,11 +269,21 @@
     </div>
 
     <div class="tabs">
-      <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
-      <button class="tab-btn" data-tab="supply" onclick="switchTab('supply')">備品</button>
-      <button class="tab-btn" data-tab="master" onclick="switchTab('master')">物件</button>
-      <button class="tab-btn" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
-      <button class="tab-btn" data-tab="assign" onclick="switchTab('assign')">アサイン</button>
+      <div class="tab-group">
+        <span class="tab-group-label">日々の業務</span>
+        <div class="tab-group-btns">
+          <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
+          <button class="tab-btn" data-tab="assign" onclick="switchTab('assign')">アサイン</button>
+        </div>
+      </div>
+      <div class="tab-group tab-group--admin">
+        <span class="tab-group-label">管理</span>
+        <div class="tab-group-btns">
+          <button class="tab-btn" data-tab="supply" onclick="switchTab('supply')">備品</button>
+          <button class="tab-btn" data-tab="master" onclick="switchTab('master')">物件</button>
+          <button class="tab-btn" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
+        </div>
+      </div>
     </div>
 
     <!-- 今日の一覧パネル -->
