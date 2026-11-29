@@ -216,6 +216,10 @@
       box-shadow: 0 0 0 2px rgba(45,143,213,0.2);
     }
     .stat-n { font-weight: bold; font-size: 1.05rem; color: var(--accent); }
+    .stat-card-alert { border-color: #c44; }
+    .stat-card-alert .stat-n { color: #c44; }
+    .stat-card-alert:hover { border-color: #a00; }
+    .stat-card-quiet { opacity: 0.4; }
     .summary-controls {
       display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-left: auto;
     }
@@ -226,10 +230,10 @@
     .summary-last-updated { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
 
     /* ── セクション ── */
-    .sum-section { margin-bottom: 1rem; }
+    .sum-section { margin-bottom: 0.6rem; }
     .sum-section-hd {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 0.4rem 0.75rem; border-radius: 6px 6px 0 0;
+      padding: 0.28rem 0.75rem; border-radius: 6px 6px 0 0;
       font-size: 0.88rem; font-weight: bold;
     }
     .sum-section-problem  .sum-section-hd { background: var(--s-prob-bg); color: var(--s-prob-fg); }
@@ -287,6 +291,34 @@
     .supply-prop-label {
       font-size: 0.8rem; color: var(--muted); align-self: center; white-space: nowrap;
     }
+
+    /* ── タブバッジ ── */
+    .tab-badge {
+      display: inline-block; margin-left: 0.3rem;
+      background: #d9534f; color: #fff; font-size: 0.68rem; font-weight: bold;
+      padding: 0.08rem 0.35rem; border-radius: 10px;
+      vertical-align: middle; line-height: 1.4;
+    }
+
+    /* ── 備品の未確認通知 ── */
+    .supply-notice {
+      display: inline-block; cursor: pointer; border: none; outline: none;
+      font-size: 0.82rem; background: var(--s-doing-bg);
+      color: var(--s-doing-fg); border: 1px solid #ffc107;
+      border-radius: 6px; padding: 0.28rem 0.65rem;
+      margin-bottom: 0.5rem; font-family: inherit;
+      transition: background 0.15s;
+    }
+    .supply-notice:hover { background: #fde8a0; }
+
+    /* ── 今日の一覧ヒント ── */
+    .summary-hints {
+      font-size: 0.77rem; color: var(--muted); margin-bottom: 0.6rem;
+      display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; align-items: flex-start;
+    }
+    .summary-hint-item { line-height: 1.5; }
+    .summary-hint-item a { color: var(--accent); text-decoration: none; }
+    .summary-hint-item a:hover { text-decoration: underline; }
 
     /* ── トースト通知 ── */
     .toast {
@@ -349,7 +381,7 @@
         <button class="tab-btn" data-tab="assign" onclick="switchTab('assign')">アサイン</button>
       </div>
       <div class="tab-row" id="tab-row-admin" hidden>
-        <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品</button>
+        <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品<span id="supply-tab-badge" class="tab-badge" hidden></span></button>
         <button class="tab-btn tab-btn--admin" data-tab="master" onclick="switchTab('master')">物件</button>
         <button class="tab-btn tab-btn--admin" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
       </div>
@@ -364,6 +396,11 @@
           <span id="summary-last-updated" class="summary-last-updated"></span>
           <button class="btn-reload" id="btn-reload" onclick="reloadSummary()">更新</button>
         </div>
+      </div>
+      <div id="summary-notices"></div>
+      <div class="summary-hints">
+        <span class="summary-hint-item">手入力予約は<a href="https://liff.line.me/2012021038-TOsuVg6o" target="_blank" rel="noopener noreferrer">管理ボードの清掃スケジュール</a>から</span>
+        <span class="summary-hint-item">反映待ちの表示は、管理ボードの「今すぐ反映」で即時反映できます</span>
       </div>
       <div id="summary-loading" class="loading-inline" hidden>読み込み中...</div>
       <div id="summary-err" class="err-msg" hidden></div>
@@ -464,14 +501,15 @@
   <script>
     var CFG = window.DISPATCH_CONFIG || {};
     var S = {
-      idToken:       null,
-      today:         null,
-      summaryRows:   [],
-      summaryFilter: '',
-      supplyRows:    [],
-      currentTab:    'summary',
-      currentGrp:    'daily',
-      supplyLoaded:  false
+      idToken:            null,
+      today:              null,
+      summaryRows:        [],
+      summaryFilter:      '',
+      supplyRows:         [],
+      currentTab:         'summary',
+      currentGrp:         'daily',
+      supplyLoaded:       false,
+      pendingSupplyCount: 0
     };
     var lastTabInGrp = { daily: 'summary', admin: 'supply' };
     var supplyActionTarget = null;
@@ -553,7 +591,7 @@
       if (s === 'DONE')    return '<span class="badge badge-done">✓ 完了</span>';
       if (s === 'DOING')   return '<span class="badge badge-doing">🧹 作業中</span>';
       if (s === 'PROBLEM') return '<span class="badge badge-problem">⚠ 問題</span>';
-      return '<span class="badge badge-todo">⬜ 未着手</span>';
+      return '<span class="badge badge-todo">未着手</span>';
     }
 
     function supplyBadge(s) {
@@ -787,19 +825,21 @@
       var todoCount    = searchedRows.filter(function(r) { return r.status === 'TODO';    }).length;
       var problemCount = searchedRows.filter(function(r) { return r.status === 'PROBLEM'; }).length;
 
-      function cardHtml(label, count, status) {
+      function cardHtml(label, count, status, extraCls) {
         var active = filterStatus === status ? ' stat-card-active' : '';
-        return '<button class="stat-card' + active + '" onclick="setFilter(\'' + status + '\')">' +
+        var extra  = extraCls ? ' ' + extraCls : '';
+        return '<button class="stat-card' + active + extra + '" onclick="setFilter(\'' + status + '\')">' +
           '<span class="stat-n">' + count + '</span> ' + label + '</button>';
       }
+      var probCls = problemCount > 0 ? 'stat-card-alert' : 'stat-card-quiet';
       document.getElementById('stat-cards').innerHTML =
         '<button class="stat-card' + (filterStatus === '' ? ' stat-card-active' : '') +
         '" onclick="setFilter(\'\')">' +
         '<span class="stat-n">' + totalCount + '</span> 件</button>' +
-        cardHtml('完了',    doneCount,    'DONE') +
-        cardHtml('作業中',  doingCount,   'DOING') +
-        cardHtml('未着手',  todoCount,    'TODO') +
-        cardHtml('⚠ 問題', problemCount, 'PROBLEM');
+        cardHtml('完了',   doneCount,    'DONE') +
+        cardHtml('作業中', doingCount,   'DOING') +
+        cardHtml('未着手', todoCount,    'TODO') +
+        cardHtml('問題',   problemCount, 'PROBLEM', probCls);
 
       var rows = filterStatus
         ? searchedRows.filter(function(r) { return r.status === filterStatus; })
@@ -871,6 +911,7 @@
         applySummaryData(r);
         document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
         startAutoRefresh();
+        fetchPendingSupplyCount_();
       }).catch(function(e) {
         showError('通信エラー: ' + (e.message || '不明'));
       });
@@ -934,6 +975,45 @@
     });
 
     document.getElementById('summary-search').addEventListener('input', renderSummary);
+
+    // ── 備品未確認バッジ ──────────────────────────────────────────────
+
+    function updateSupplyBadge_(n) {
+      S.pendingSupplyCount = n;
+      var badgeEl = document.getElementById('supply-tab-badge');
+      if (badgeEl) {
+        if (n > 0) { badgeEl.textContent = n; badgeEl.hidden = false; }
+        else        { badgeEl.hidden = true; }
+      }
+      renderSummaryNotices_();
+    }
+
+    function renderSummaryNotices_() {
+      var el = document.getElementById('summary-notices');
+      if (!el) return;
+      var n = S.pendingSupplyCount;
+      if (n > 0) {
+        el.innerHTML = '<button class="supply-notice" ' +
+          'onclick="switchGrp(\'admin\');switchTab(\'supply\')">' +
+          '備品の未確認 ' + n + ' 件 →</button>';
+      } else {
+        el.innerHTML = '';
+      }
+    }
+
+    function fetchPendingSupplyCount_() {
+      var today = S.today;
+      callApi({
+        action:   'getAdminSupplyList',
+        status:   'PENDING',
+        fromDate: offsetDate(today, -14),
+        toDate:   offsetDate(today,  14),
+        property: ''
+      }).then(function(r) {
+        if (!r.ok) return;
+        updateSupplyBadge_((r.rows || []).length);
+      }).catch(function() {});
+    }
 
     // ── 備品パネル ───────────────────────────────────────────────────
 
@@ -1030,6 +1110,12 @@
             return;
           }
           renderSupply(r.rows, r.summaryByProperty);
+          var statusVal = document.getElementById('supply-filter-status').value;
+          if (statusVal === 'PENDING') {
+            updateSupplyBadge_((r.rows || []).length);
+          } else if (statusVal === 'ALL') {
+            updateSupplyBadge_((r.rows || []).filter(function(x) { return x.status === 'PENDING'; }).length);
+          }
         }).catch(function(e) {
           document.getElementById('supply-loading').hidden = true;
           document.getElementById('btn-supply-reload').disabled = false;
