@@ -954,6 +954,7 @@
       padding: 0.5rem 0.7rem; font-size: 0.82rem; margin: 0.4rem 0;
     }
     .manual-dup-warning-btns { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
+    .manual-dup-detail { font-size: 0.78rem; color: #555; margin-top: 0.3rem; }
     /* 続けて追加の成功・失敗ログ */
     .manual-add-log { margin: 0 0 0.5rem 0; padding: 0; list-style: none; font-size: 0.82rem; }
     .manual-add-log li { padding: 0.1rem 0; color: #2e7d32; }
@@ -965,6 +966,9 @@
     /* まとめて追加 */
     .btn-manual-bulk { padding: 0.25rem 0.65rem; border: 1px solid #1976d2; border-radius: 5px; background: #e3f2fd; color: #1976d2; font-size: 0.8rem; font-family: inherit; cursor: pointer; margin-top: 0.1rem; }
     .btn-manual-bulk:active { opacity: 0.75; }
+    .btn-manual-sort { padding: 0.25rem 0.65rem; border: 1px solid var(--muted); border-radius: 5px; background: var(--card); color: var(--text); font-size: 0.8rem; font-family: inherit; cursor: pointer; margin-top: 0.1rem; }
+    .btn-manual-sort.active { background: var(--green); color: #fff; border-color: var(--green); }
+    .btn-manual-sort:active { opacity: 0.75; }
     .bulk-row { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.75rem; margin-bottom: 0.5rem; }
     .bulk-row.bulk-row-saved { opacity: 0.45; pointer-events: none; }
     .bulk-row-inputs { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: flex-end; }
@@ -1253,16 +1257,18 @@
         </div>
         <div id="manual-dup-warning" class="manual-dup-warning" hidden>
           <div id="manual-dup-msg"></div>
+          <div id="manual-dup-detail" class="manual-dup-detail"></div>
           <div class="manual-dup-warning-btns">
-            <button id="btn-dup-force-save"     class="btn-manual-save"        style="font-size:0.78rem">保存する</button>
-            <button id="btn-dup-cancel"         class="btn-manual-form-cancel" style="font-size:0.78rem">戻る</button>
+            <button id="btn-dup-cancel"         class="btn-manual-form-cancel" style="font-size:0.78rem" autofocus>戻る</button>
+            <button id="btn-dup-force-save"     class="btn-manual-save"        style="font-size:0.78rem">それでも追加</button>
           </div>
         </div>
         <div id="manual-dup-warning-cont" class="manual-dup-warning" hidden>
           <div id="manual-dup-msg-cont"></div>
+          <div id="manual-dup-detail-cont" class="manual-dup-detail"></div>
           <div class="manual-dup-warning-btns">
-            <button id="btn-dup-force-save-cont" class="btn-manual-save-cont"   style="font-size:0.78rem">保存する</button>
-            <button id="btn-dup-cancel-cont"     class="btn-manual-form-cancel" style="font-size:0.78rem">戻る</button>
+            <button id="btn-dup-cancel-cont"     class="btn-manual-form-cancel" style="font-size:0.78rem" autofocus>戻る</button>
+            <button id="btn-dup-force-save-cont" class="btn-manual-save-cont"   style="font-size:0.78rem">それでも追加</button>
           </div>
         </div>
         <div class="manual-form-row">
@@ -1324,6 +1330,7 @@
           <button class="manual-range-btn" data-range="next-month">来月</button>
         </div>
         <div id="manual-filter-count" class="manual-filter-count"></div>
+        <button id="btn-manual-sort" class="btn-manual-sort">最近追加した順</button>
         <button id="btn-manual-bulk" class="btn-manual-bulk" hidden>まとめて追加</button>
       </div>
       <!-- 追加ボタン（フォームが閉じているとき表示） -->
@@ -1594,7 +1601,9 @@
       manualChangeUid: null,       // インライン変更中の UID
       manualFilterProp: '',        // 絞り込み物件（'' = すべて）
       manualFilterRange: 'all',    // 'all' | '7days' | 'this-month' | 'next-month'
+      manualSortOrder: 'date',     // 'date' | 'added'
       manualLastAddedKey: null,    // 'propName|dtend' — 追加後ハイライト用
+      cleanScheduleItems: [],      // getManualReservations の cleanScheduleItems（重複チェック用）
       bulkRows: [],                // まとめて追加の行データ
       // 部屋割り振りパネル
       roomList:         null,  // { "PropA": ["101","201"], ... } | null（未取得）
@@ -2602,6 +2611,7 @@
         if (!data.ok) { S.manualReservations = null; renderManualList(); return; }
         S.manualReservations     = data.reservations     || [];
         S.manualPendingRequests  = data.pendingRequests  || [];
+        S.cleanScheduleItems     = data.cleanScheduleItems || [];
         renderManualList();
       }).catch(function() {
         S.manualLoading = false;
@@ -2673,6 +2683,17 @@
         var ym = base.getFullYear() + '-' + String(base.getMonth() + 1).padStart(2, '0');
         all = all.filter(function(r) { return r.dtend.slice(0, 7) === ym; });
       }
+      if (S.manualSortOrder === 'added') {
+        // lastUpdated 降順（空文字は最古扱いで末尾）
+        all.sort(function(a, b) {
+          var la = a.lastUpdated || '';
+          var lb = b.lastUpdated || '';
+          if (!la && !lb) return 0;
+          if (!la) return 1;
+          if (!lb) return -1;
+          return la < lb ? 1 : la > lb ? -1 : 0;
+        });
+      }
       return all;
     }
 
@@ -2721,6 +2742,13 @@
         btn.classList.toggle('active', btn.dataset.range === S.manualFilterRange);
       });
 
+      // 並び順ボタン
+      var sortBtn = document.getElementById('btn-manual-sort');
+      if (sortBtn) {
+        var isAdded = S.manualSortOrder === 'added';
+        sortBtn.textContent = isAdded ? '清掃日順に戻す' : '最近追加した順';
+        sortBtn.classList.toggle('active', isAdded);
+      }
     }
 
     function buildManualRowHtml(r) {
@@ -3112,6 +3140,41 @@
       return false;
     }
 
+    // 手入力リストと清掃スケジュールの両方から重複を探す。
+    // [{date, type:'manual'|'ical', memo}] を返す。空配列 = 重複なし。
+    function findDuplicates(propName, dtend, excludeUid) {
+      var found = [];
+      var reservations = S.manualReservations || [];
+      for (var i = 0; i < reservations.length; i++) {
+        var r = reservations[i];
+        if (excludeUid && r.uid === excludeUid) continue;
+        if (r.propName === propName && r.dtend === dtend) {
+          found.push({ date: dtend, type: 'manual', memo: r.note || '' });
+        }
+      }
+      var pending = S.manualPendingRequests || [];
+      for (var j = 0; j < pending.length; j++) {
+        var p = pending[j];
+        if (p.kind !== 'MANUAL_ADD') continue;
+        if (p.propName === propName && p.dtend === dtend) {
+          found.push({ date: dtend, type: 'manual', memo: p.memo || '' });
+        }
+      }
+      var localAdds = S.manualLocalAdds || [];
+      for (var k = 0; k < localAdds.length; k++) {
+        if (localAdds[k].propName === propName && localAdds[k].dtend === dtend) {
+          found.push({ date: dtend, type: 'manual', memo: '' });
+        }
+      }
+      var cs = S.cleanScheduleItems || [];
+      for (var m = 0; m < cs.length; m++) {
+        if (cs[m].propName === propName && cs[m].dtend === dtend) {
+          found.push({ date: dtend, type: 'ical', memo: cs[m].source || '' });
+        }
+      }
+      return found;
+    }
+
     function submitManualAdd(continueAdding) {
       var basePropName = document.getElementById('manual-form-prop').value.trim();
       var dtend        = document.getElementById('manual-form-dtend').value.trim();
@@ -3145,11 +3208,19 @@
       document.getElementById('manual-dup-warning').hidden      = true;
       document.getElementById('manual-dup-warning-cont').hidden = true;
 
-      if (hasDuplicateManual(propName, dtend, null)) {
+      var dups = findDuplicates(propName, dtend, null);
+      if (dups.length > 0) {
         var dupLabel = isSpot ? 'スポット' : '予約';
         document.getElementById(dupMsgId).textContent =
-          'この清掃日に同じ物件の' + dupLabel + 'が既にあります。それでも保存しますか？';
+          'この清掃日に同じ物件の' + dupLabel + 'が既にあります。それでも追加しますか？';
+        var detailId = continueAdding ? 'manual-dup-detail-cont' : 'manual-dup-detail';
+        document.getElementById(detailId).innerHTML = dups.map(function(d) {
+          var typeLabel = d.type === 'ical' ? 'iCal 由来' : '手入力';
+          var memoText  = d.memo ? '（' + esc(d.memo) + '）' : '';
+          return '・' + esc(d.date) + '&nbsp;' + typeLabel + memoText;
+        }).join('<br>');
         document.getElementById(dupWarnId).hidden = false;
+        document.getElementById(dupWarnId).querySelector('[autofocus]').focus();
         document.getElementById(forceId).onclick = function() {
           document.getElementById(dupWarnId).hidden = true;
           doSaveManualAdd(propName, dtstart, dtend, sameDay, guestName, memo, continueAdding, isSpot);
@@ -5406,6 +5477,10 @@
           S.manualFilterRange = this.dataset.range;
           renderManualList();
         });
+      });
+      document.getElementById('btn-manual-sort').addEventListener('click', function() {
+        S.manualSortOrder = (S.manualSortOrder === 'added') ? 'date' : 'added';
+        renderManualList();
       });
       document.getElementById('btn-dup-cancel').addEventListener('click', function() {
         document.getElementById('manual-dup-warning').hidden = true;
