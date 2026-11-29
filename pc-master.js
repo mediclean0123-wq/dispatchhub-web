@@ -246,6 +246,13 @@
     injectStyles();
     render();
     loadProperties();
+    // ドロップダウン外クリックで閉じる（mount で1回だけ登録）
+    document.addEventListener('click', function(e) {
+      if (!state.colMenuOpen) return;
+      if (container && container.contains(e.target)) return;
+      state.colMenuOpen = false;
+      render();
+    });
   }
 
   function injectStyles() {
@@ -409,17 +416,6 @@
     var reloadBtn = document.getElementById('pm-btn-reload');
     if (reloadBtn) reloadBtn.addEventListener('click', function() {
       loadProperties();
-    });
-
-    // ドロップダウン外クリックで閉じる
-    document.addEventListener('click', function onOutsideClick(e) {
-      if (!container) { document.removeEventListener('click', onOutsideClick); return; }
-      var dropdown = container.querySelector('.pm-col-dropdown');
-      if (!dropdown) return;
-      if (!container.contains(e.target)) {
-        state.colMenuOpen = false;
-        render();
-      }
     });
 
     container.addEventListener('click', function(e) {
