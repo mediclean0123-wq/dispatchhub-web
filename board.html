@@ -661,6 +661,35 @@
     }
     .btn-sched-clear-date:active { opacity: 0.75; }
 
+    /* ── 同日イン変更 ── */
+    .sched-sameday-section {
+      border-top: 1px solid var(--border); margin-top: 0.5rem; padding-top: 0.45rem;
+    }
+    .sched-sameday-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 0.3rem; }
+    .sched-sameday-status { font-size: 0.82rem; margin-bottom: 0.4rem; }
+    .sched-sameday-status .override-tag {
+      display: inline-block; background: #e8f0fe; color: #1a56b0;
+      border: 1px solid #a0bfe8; border-radius: 4px; font-size: 0.75rem;
+      padding: 0.1rem 0.4rem; margin-left: 0.3rem; vertical-align: middle;
+    }
+    .sched-sameday-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .btn-sameday-override {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 5px; padding: 0.3rem 0.65rem; font-size: 0.8rem;
+      font-family: inherit; cursor: pointer;
+    }
+    .btn-sameday-override:active { opacity: 0.75; }
+    .btn-sameday-override.active {
+      background: var(--blue); color: #fff; border-color: var(--blue);
+    }
+    .btn-sameday-override:disabled { opacity: 0.5; cursor: default; }
+    .sched-type-badge-manual {
+      display: inline-flex; align-items: center;
+      background: #e8f0fe; color: #1a56b0; border: 1px solid #a0bfe8;
+      border-radius: 10px; font-size: 0.72rem; padding: 0.1rem 0.5rem;
+      margin-left: 0.2rem;
+    }
+
     /* ── 清掃キャンセル ── */
     .sched-row.cancelled { background: #f0f0f0 !important; border-color: #ccc !important; }
     .sched-row.cancelled .sched-prop-name { text-decoration: line-through; color: #777; }
@@ -1612,9 +1641,10 @@
       raPendingUids:    {},    // { uid: true } 操作後に画面上で pending 扱いにした行
       raLoading:        false,
       // 清掃キャンセル
-      cancelPendingByUid:     {},  // { uid: true } CLEAN_CANCEL PENDING
-      cancelUndoPendingByUid: {},  // { uid: true } CLEAN_CANCEL_UNDO PENDING
-      cancelLastErrorByUid:   {},  // { uid: 'error_code' }
+      cancelPendingByUid:          {},  // { uid: true } CLEAN_CANCEL PENDING
+      cancelUndoPendingByUid:      {},  // { uid: true } CLEAN_CANCEL_UNDO PENDING
+      cancelLastErrorByUid:        {},  // { uid: 'error_code' }
+      sameDayOverridePendingByUid: {},  // { uid: true } 同日イン上書き保存後・反映待ち
       // 次回メモ
       supplyMasterItems: null,  // null=未取得 / []=失敗/空 / [...]=取得済み
       nmActiveCategory:  null,  // 次回メモドロワーの選択中カテゴリ
@@ -1907,6 +1937,7 @@
         btn.disabled     = false;
         var t = rn.lastFinishedAt ? rn.lastFinishedAt.slice(11, 16) : '';
         info.textContent = t ? '反映済み ' + t : '反映済み';
+        S.sameDayOverridePendingByUid = {};
       } else {
         btn.textContent  = '今すぐ反映';
         btn.disabled     = false;
@@ -1972,7 +2003,13 @@
     function maybeShowRunNowPopup(date) {
       if (!S.isAdmin) return;
       if (!date || date <= today()) return;
-      if (S.runNow.status === 'pending') return;
+      showRunNowPopupWithMsg('明日以降の手入力予約を変更しました。今すぐ清掃スケジュールに反映しますか？');
+    }
+
+    function showRunNowPopupWithMsg(msg) {
+      if (!S.isAdmin || S.runNow.status === 'pending') return;
+      var p = document.querySelector('#run-now-popup .run-now-popup-msg');
+      if (p) p.textContent = msg;
       document.getElementById('run-now-popup').hidden = false;
     }
 
@@ -3519,6 +3556,9 @@
         var typeBadge = item.isSameDayIn
           ? '<span class="sched-type-badge-in">同日イン</span>'
           : '<span class="sched-type-badge-out">インなし</span>';
+        if (item.sameDayOverride === 'Yes' || item.sameDayOverride === 'No') {
+          typeBadge += '<span class="sched-type-badge-manual">手動</span>';
+        }
 
         var staffLabel = item.staff || '';
         var staffCls   = staffLabel ? 'sched-staff' : 'sched-staff unassigned';
@@ -3542,8 +3582,11 @@
         }
 
         var dateBadge = '';
+        if (uid && S.sameDayOverridePendingByUid[uid]) {
+          dateBadge = '<span class="sched-status-badge pending">反映待ち</span>';
+        }
         var pendingLr = uid ? pendingByUid[uid] : null;
-        if (pendingLr) {
+        if (!dateBadge && pendingLr) {
           if (pendingLr.result === 'PENDING') dateBadge = '<span class="sched-status-badge pending">反映待ち（最大5分）</span>';
           else if (pendingLr.result === 'ERROR') dateBadge = '<span class="sched-status-badge error">反映に失敗</span>';
         } else if (item.source === 'MANUAL') {
@@ -3672,6 +3715,34 @@
                 '</div>';
               }
               h += '</div>';
+            }
+
+            // 同日イン変更（管理者のみ・UID がある行）
+            if (S.isAdmin && uid) {
+              var so = item.sameDayOverride || '';
+              var soStatusText;
+              if (so === 'Yes') {
+                soStatusText = '手動設定: <strong>同日にする</strong>';
+              } else if (so === 'No') {
+                soStatusText = '手動設定: <strong>同日にしない</strong>';
+              } else if (so === 'Auto') {
+                soStatusText = '手動設定: <strong>自動に戻す</strong>（次回反映で確定）';
+              } else {
+                soStatusText = '自動判定: ' + (item.isSameDayIn
+                  ? '<strong>同日イン</strong>' : '<strong>インなし</strong>');
+              }
+              h += '<div class="sched-sameday-section">' +
+                '<div class="sched-sameday-label">同日イン変更</div>' +
+                '<div class="sched-sameday-status">' + soStatusText + '</div>' +
+                '<div class="sched-sameday-actions">' +
+                  '<button class="btn-sameday-override' + (so === 'Yes'  ? ' active' : '') + '"' +
+                    ' data-so-uid="' + esc(uid) + '" data-so-val="Yes">同日にする</button>' +
+                  '<button class="btn-sameday-override' + (so === 'No'   ? ' active' : '') + '"' +
+                    ' data-so-uid="' + esc(uid) + '" data-so-val="No">同日にしない</button>' +
+                  '<button class="btn-sameday-override' + (so === 'Auto' ? ' active' : '') + '"' +
+                    ' data-so-uid="' + esc(uid) + '" data-so-val="Auto">自動に戻す</button>' +
+                '</div>' +
+              '</div>';
             }
 
             // 清掃キャンセルボタン（管理者・今日以降）
@@ -5743,6 +5814,41 @@
           var oldCl  = clearDateBtn.dataset.schedOld;
           if (!confirm(fmtDate(oldCl) + ' の変更を元に戻しますか？')) return;
           saveScheduleChange('CLEAR', uidCl, propCl, oldCl, '');
+          return;
+        }
+        // 同日イン変更ボタン
+        var soBtn = e.target.closest('.btn-sameday-override');
+        if (soBtn) {
+          var soUid = soBtn.dataset.soUid;
+          var soVal = soBtn.dataset.soVal;
+          if (!soUid || soBtn.disabled) return;
+          var soSection = soBtn.closest('.sched-sameday-section');
+          if (soSection) soSection.querySelectorAll('.btn-sameday-override').forEach(function(b) { b.disabled = true; });
+          callApi({ action: 'saveSameDayOverride', uid: soUid, value: soVal })
+            .then(function(r) {
+              if (!r.ok) {
+                toast('エラー: ' + (r.error || '不明'));
+                if (soSection) soSection.querySelectorAll('.btn-sameday-override').forEach(function(b) { b.disabled = false; });
+                return;
+              }
+              S.sameDayOverridePendingByUid[soUid] = true;
+              var labelMap = { Yes: '同日にする', No: '同日にしない', Auto: '自動に戻す' };
+              [S.scheduleSearchItems, S.scheduleItems].forEach(function(arr) {
+                arr.forEach(function(i) { if (i.uid === soUid) i.sameDayOverride = soVal; });
+              });
+              Object.keys(S.scheduleSearchByDate).forEach(function(d) {
+                var di = S.scheduleSearchByDate[d];
+                if (di && di.items) di.items.forEach(function(i) { if (i.uid === soUid) i.sameDayOverride = soVal; });
+              });
+              renderScheduleList();
+              toast('保存しました（' + (labelMap[soVal] || soVal) + '）。反映待ちです');
+              showRunNowPopupWithMsg('同日イン判定を変更しました。今すぐ清掃スケジュールに反映しますか？');
+            })
+            .catch(function(err) {
+              if (err.isUnauthorized) { handleUnauthorized(); return; }
+              toast('エラー: ' + err.message);
+              if (soSection) soSection.querySelectorAll('.btn-sameday-override').forEach(function(b) { b.disabled = false; });
+            });
           return;
         }
         // 清掃キャンセルボタン
