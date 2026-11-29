@@ -1,20 +1,19 @@
 /**
  * PC 管理画面 — 周辺マスターシート共通編集
+ * Phase B: マスタータブを4サブタブに分離
  * window.PcMasterSheets.mount(container, callApi)
  */
 (function(global) {
   'use strict';
 
-  var state = {
-    sheets:     [],   // masterSheetList の結果
-    sheetId:    null,
-    rows:       [],
-    header:     [],
-    cfg:        null, // 選択中シートのクライアント側設定
-    loading:    false
-  };
+  // 4つのサブタブ定義
+  var SHEET_GROUPS = [
+    { id: 'personnel',  label: '人員',       sheets: ['staff', 'master_cleaners'] },
+    { id: 'supplies',   label: '備品・リネン', sheets: ['supply_master', 'master_linen_types'] },
+    { id: 'properties', label: '物件まわり',  sheets: ['building_map', 'room_list', 'property_defaults', 'manual_property_list', 'master_owners'] },
+    { id: 'settings',   label: '設定',        sheets: ['area_settings'] }
+  ];
 
-  // クライアント側のシート設定（入力欄の type ヒントと列ラベル用）
   var CLIENT_CONFIGS = {
     area_settings:        { label: 'エリア設定',         numberCols: ['SortOrder'], boolCols: [] },
     supply_master:        { label: '備品マスター',        numberCols: ['DefaultQty','UnitPrice','UnitCost'], boolCols: ['Enabled'] },
@@ -30,14 +29,26 @@
                             keyCols: ['LineUserId'] }
   };
 
-  var container_   = null;
-  var callApi_     = null;
+  var container_ = null;
+  var callApi_   = null;
+
+  var state = {
+    serverSheets: [],
+    activeGroup:  'personnel',
+    sections:     {},       // { [sheetId]: { loaded, loading, rows, header } }
+    loadedGroups: {}        // { [groupId]: true }
+  };
 
   // ── mount ──────────────────────────────────────────────────────────────────
 
   function mount(container, callApi) {
-    container_  = container;
-    callApi_    = callApi;
+    container_ = container;
+    callApi_   = callApi;
+    // Reset state on remount
+    state.serverSheets = [];
+    state.activeGroup  = 'personnel';
+    state.sections     = {};
+    state.loadedGroups = {};
     container_.innerHTML = '';
     container_.appendChild(buildSkeleton_());
     loadSheetList_();
@@ -46,164 +57,275 @@
   // ── UI 骨格 ────────────────────────────────────────────────────────────────
 
   function buildSkeleton_() {
-    var wrap = el_('div');
-    wrap.innerHTML =
-      '<div id="ms-sheet-select" style="margin-bottom:0.75rem">' +
-        '<select id="ms-sheet-sel" style="padding:0.4rem 0.6rem;border:1px solid var(--border);border-radius:6px;font-size:0.9rem;font-family:inherit;background:var(--card)">' +
-          '<option value="">— シートを選んでください —</option>' +
-        '</select>' +
-      '</div>' +
-      '<div id="ms-filter-row" class="filter-row" style="display:none">' +
-        '<input type="text" id="ms-search" placeholder="検索（前方一致）" style="min-width:160px">' +
-        '<button class="btn-reload" id="ms-btn-add" onclick="PcMasterSheets._addRow()" style="display:none">+ 追加</button>' +
-        '<button class="btn-reload" id="ms-btn-reload" onclick="PcMasterSheets._reload()">更新</button>' +
-      '</div>' +
-      '<div id="ms-loading" class="loading-inline" hidden>読み込み中...</div>' +
-      '<div id="ms-err" class="err-msg" hidden></div>' +
-      '<div class="tbl-wrap"><table id="ms-table" hidden><thead id="ms-thead"></thead><tbody id="ms-tbody"></tbody></table></div>' +
-      '<div id="ms-empty" class="msg" hidden>データがありません</div>' +
-      '<div id="ms-modal-bg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000" onclick="PcMasterSheets._closeModal()"></div>' +
-      '<div id="ms-modal" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--card);border-radius:10px;padding:1.25rem 1.5rem;min-width:min(96vw,460px);max-height:90vh;overflow-y:auto;z-index:1001"></div>';
+    var wrap = document.createElement('div');
+
+    // サブタブバー
+    var tabHtml = '<div style="display:flex;gap:0;margin-bottom:1rem;border-bottom:2px solid var(--border)">';
+    SHEET_GROUPS.forEach(function(g) {
+      var isActive = (g.id === state.activeGroup);
+      tabHtml +=
+        '<button data-group="' + g.id + '" ' +
+        'onclick="PcMasterSheets._switchGroup(\'' + g.id + '\')" ' +
+        'style="padding:0.5rem 1rem;border:none;cursor:pointer;font-size:0.9rem;font-family:inherit;background:none;' +
+        'border-bottom:' + (isActive ? '2px solid var(--accent)' : '2px solid transparent') + ';' +
+        'margin-bottom:-2px;' +
+        'font-weight:' + (isActive ? '600' : 'normal') + ';' +
+        'color:' + (isActive ? 'var(--accent)' : 'inherit') + '">' +
+        esc_(g.label) +
+        '</button>';
+    });
+    tabHtml += '</div>';
+
+    // グループ別コンテンツエリア
+    var groupsHtml = '';
+    SHEET_GROUPS.forEach(function(g) {
+      groupsHtml += '<div id="ms-group-' + g.id + '"' + (g.id !== state.activeGroup ? ' hidden' : '') + '>';
+      g.sheets.forEach(function(sheetId) {
+        groupsHtml += buildSectionHtml_(sheetId);
+      });
+      groupsHtml += '</div>';
+    });
+
+    // 共有モーダル（グループの外に1つ）
+    var modalHtml =
+      '<div id="ms-modal-bg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000" ' +
+      'onclick="PcMasterSheets._closeModal()"></div>' +
+      '<div id="ms-modal" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);' +
+      'background:var(--card);border-radius:10px;padding:1.25rem 1.5rem;min-width:min(96vw,460px);' +
+      'max-height:90vh;overflow-y:auto;z-index:1001"></div>';
+
+    wrap.innerHTML = tabHtml + groupsHtml + modalHtml;
     return wrap;
   }
 
+  function buildSectionHtml_(sheetId) {
+    var cfg   = CLIENT_CONFIGS[sheetId] || {};
+    var label = cfg.label || sheetId;
+    return (
+      '<div class="ms-section" id="ms-section-' + sheetId + '" style="margin-bottom:2rem">' +
+        '<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.6rem;flex-wrap:wrap">' +
+          '<h3 style="margin:0;font-size:0.95rem;font-weight:600">' + esc_(label) + '</h3>' +
+          '<input type="text" id="ms-search-' + sheetId + '" placeholder="検索（部分一致）" ' +
+            'style="padding:0.3rem 0.6rem;border:1px solid var(--border);border-radius:6px;' +
+            'font-size:0.85rem;font-family:inherit;background:var(--card);min-width:160px">' +
+          '<button id="ms-btn-add-' + sheetId + '" class="btn-reload" style="font-size:0.82rem;display:none" ' +
+            'onclick="PcMasterSheets._addRow(\'' + sheetId + '\')">+ 追加</button>' +
+          '<button class="btn-reload" style="font-size:0.82rem" ' +
+            'onclick="PcMasterSheets._reload(\'' + sheetId + '\')">更新</button>' +
+        '</div>' +
+        '<div id="ms-loading-' + sheetId + '" class="loading-inline" hidden>読み込み中...</div>' +
+        '<div id="ms-err-' + sheetId + '" class="err-msg" hidden></div>' +
+        '<div class="tbl-wrap">' +
+          '<table id="ms-table-' + sheetId + '" hidden style="font-size:0.85rem">' +
+            '<thead id="ms-thead-' + sheetId + '"></thead>' +
+            '<tbody id="ms-tbody-' + sheetId + '"></tbody>' +
+          '</table>' +
+        '</div>' +
+        '<div id="ms-empty-' + sheetId + '" class="msg" hidden>データがありません</div>' +
+      '</div>'
+    );
+  }
+
   function esc_(s) {
-    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(s == null ? '' : s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  function el_(tag, attrs) {
-    var e = document.createElement(tag);
-    if (attrs) Object.keys(attrs).forEach(function(k) { e.setAttribute(k, attrs[k]); });
-    return e;
-  }
-
-  function $_(id) { return container_.querySelector('#' + id); }
+  function $_(id)             { return container_.querySelector('#' + id); }
+  function $sec_(sheetId, s)  { return container_.querySelector('#ms-' + s + '-' + sheetId); }
 
   // ── シート一覧読み込み ─────────────────────────────────────────────────────
 
   function loadSheetList_() {
-    $_('ms-loading').hidden = false;
     callApi_({ action: 'masterSheetList' }).then(function(r) {
-      $_('ms-loading').hidden = true;
       if (!r.ok) {
         if (r.error === 'unauthorized' && window.showReloginPrompt) { window.showReloginPrompt(); return; }
-        showErr_('シート一覧の取得に失敗: ' + (r.error || '')); return;
+        return;
       }
-      state.sheets = r.sheets;
-      var sel = $_('ms-sheet-sel');
-      (r.sheets || []).forEach(function(s) {
-        var opt = document.createElement('option');
-        opt.value = s.id;
-        opt.textContent = s.label + (s.exists ? '' : ' (未作成)');
-        if (!s.exists) opt.disabled = true;
-        sel.appendChild(opt);
+      state.serverSheets = r.sheets || [];
+      // 追加ボタンの表示制御
+      state.serverSheets.forEach(function(s) {
+        var addBtn = $sec_(s.id, 'btn-add');
+        if (addBtn) addBtn.style.display = (s.exists && s.canAdd) ? '' : 'none';
       });
-      sel.onchange = function() { selectSheet_(sel.value); };
-    }).catch(function(e) { $_('ms-loading').hidden = true; showErr_('通信エラー: ' + (e.message || '')); });
+      loadGroup_(state.activeGroup);
+    }).catch(function() {});
   }
 
-  function selectSheet_(sheetId) {
-    state.sheetId = sheetId;
-    state.rows    = [];
-    state.header  = [];
-    state.cfg     = CLIENT_CONFIGS[sheetId] || {};
-    $_('ms-filter-row').style.display = sheetId ? '' : 'none';
-    if (!sheetId) return;
+  // ── グループ切り替え ───────────────────────────────────────────────────────
 
-    var sheet = state.sheets.find(function(s) { return s.id === sheetId; });
-    var addBtn = $_('ms-btn-add');
-    if (addBtn) addBtn.style.display = (sheet && sheet.canAdd) ? '' : 'none';
+  function switchGroup_(groupId) {
+    if (groupId === state.activeGroup) return;
 
-    loadRows_();
+    // 旧グループを非表示
+    var oldGroupEl = container_.querySelector('#ms-group-' + state.activeGroup);
+    if (oldGroupEl) oldGroupEl.hidden = true;
+    var oldTabEl = container_.querySelector('[data-group="' + state.activeGroup + '"]');
+    if (oldTabEl) {
+      oldTabEl.style.borderBottom  = '2px solid transparent';
+      oldTabEl.style.fontWeight    = 'normal';
+      oldTabEl.style.color         = 'inherit';
+    }
+
+    state.activeGroup = groupId;
+
+    // 新グループを表示
+    var newGroupEl = container_.querySelector('#ms-group-' + groupId);
+    if (newGroupEl) newGroupEl.hidden = false;
+    var newTabEl = container_.querySelector('[data-group="' + groupId + '"]');
+    if (newTabEl) {
+      newTabEl.style.borderBottom  = '2px solid var(--accent)';
+      newTabEl.style.fontWeight    = '600';
+      newTabEl.style.color         = 'var(--accent)';
+    }
+
+    if (!state.loadedGroups[groupId]) {
+      loadGroup_(groupId);
+    }
+  }
+
+  function loadGroup_(groupId) {
+    var grp = null;
+    for (var i = 0; i < SHEET_GROUPS.length; i++) {
+      if (SHEET_GROUPS[i].id === groupId) { grp = SHEET_GROUPS[i]; break; }
+    }
+    if (!grp) return;
+    state.loadedGroups[groupId] = true;
+    grp.sheets.forEach(function(sheetId) { loadRows_(sheetId); });
   }
 
   // ── 行一覧読み込み ─────────────────────────────────────────────────────────
 
-  function loadRows_() {
-    if (!state.sheetId) return;
-    $_('ms-loading').hidden = false;
-    $_('ms-err').hidden     = true;
-    $_('ms-table').hidden   = true;
-    $_('ms-empty').hidden   = true;
+  function loadRows_(sheetId) {
+    if (!state.sections[sheetId]) state.sections[sheetId] = {};
+    var sec = state.sections[sheetId];
+    if (sec.loading) return;
+    sec.loading = true;
 
-    callApi_({ action: 'masterSheetGet', sheetId: state.sheetId }).then(function(r) {
-      $_('ms-loading').hidden = true;
+    var loadEl  = $sec_(sheetId, 'loading');
+    var errEl   = $sec_(sheetId, 'err');
+    var tblEl   = $sec_(sheetId, 'table');
+    var emptyEl = $sec_(sheetId, 'empty');
+
+    if (loadEl)  loadEl.hidden  = false;
+    if (errEl)   errEl.hidden   = true;
+    if (tblEl)   tblEl.hidden   = true;
+    if (emptyEl) emptyEl.hidden = true;
+
+    callApi_({ action: 'masterSheetGet', sheetId: sheetId }).then(function(r) {
+      sec.loading = false;
+      if (loadEl) loadEl.hidden = true;
       if (!r.ok) {
         if (r.error === 'unauthorized' && window.showReloginPrompt) { window.showReloginPrompt(); return; }
-        showErr_('データ取得に失敗: ' + (r.error || '')); return;
+        showSecErr_(sheetId, 'データ取得に失敗: ' + (r.error || ''));
+        return;
       }
-      state.rows   = r.rows   || [];
-      state.header = r.header || [];
-      renderTable_();
+      sec.rows   = r.rows   || [];
+      sec.header = r.header || [];
+      sec.loaded = true;
+      renderTable_(sheetId);
     }).catch(function(e) {
-      $_('ms-loading').hidden = true;
-      showErr_('通信エラー: ' + (e.message || ''));
+      sec.loading = false;
+      if (loadEl) loadEl.hidden = true;
+      showSecErr_(sheetId, '通信エラー: ' + (e.message || ''));
     });
   }
 
-  function renderTable_() {
-    var search = ($_('ms-search') && $_('ms-search').value.trim().toLowerCase()) || '';
-    var rows = state.rows;
+  // ── テーブル描画 ───────────────────────────────────────────────────────────
+
+  function renderTable_(sheetId) {
+    var sec    = state.sections[sheetId] || {};
+    var rows   = sec.rows   || [];
+    var header = sec.header || [];
+    var cfg    = CLIENT_CONFIGS[sheetId] || {};
+
+    var searchEl = $sec_(sheetId, 'search');
+    var search   = searchEl ? searchEl.value.trim().toLowerCase() : '';
     if (search) {
       rows = rows.filter(function(r) {
-        return state.header.some(function(h) {
-          return String(r[h] || '').toLowerCase().indexOf(search) === 0;
+        return header.some(function(h) {
+          return String(r[h] == null ? '' : r[h]).toLowerCase().indexOf(search) >= 0;
         });
       });
     }
 
+    var tblEl   = $sec_(sheetId, 'table');
+    var emptyEl = $sec_(sheetId, 'empty');
+
     if (!rows.length) {
-      $_('ms-table').hidden = true;
-      $_('ms-empty').hidden = false;
+      if (tblEl)   tblEl.hidden   = true;
+      if (emptyEl) emptyEl.hidden = false;
       return;
     }
 
-    var sheet = state.sheets.find(function(s) { return s.id === state.sheetId; }) || {};
-    var addOnly = sheet.addOnly;
+    var serverSheet = null;
+    for (var i = 0; i < state.serverSheets.length; i++) {
+      if (state.serverSheets[i].id === sheetId) { serverSheet = state.serverSheets[i]; break; }
+    }
+    var addOnly = serverSheet && serverSheet.addOnly;
 
-    // ヘッダー
-    var thead = $_('ms-thead');
-    thead.innerHTML = '<tr>' +
-      state.header.map(function(h) { return '<th>' + esc_(h) + '</th>'; }).join('') +
-      '<th style="width:50px"></th>' +
+    var theadEl = $sec_(sheetId, 'thead');
+    var tbodyEl = $sec_(sheetId, 'tbody');
+    if (!theadEl || !tbodyEl) return;
+
+    theadEl.innerHTML = '<tr>' +
+      header.map(function(h) {
+        return '<th style="white-space:nowrap;padding:0.4rem 0.6rem;text-align:left;' +
+          'position:sticky;top:0;background:var(--card);z-index:1">' + esc_(h) + '</th>';
+      }).join('') +
+      '<th style="width:50px;position:sticky;top:0;background:var(--card);z-index:1"></th>' +
       '</tr>';
 
-    // 行
-    var tbody = $_('ms-tbody');
-    tbody.innerHTML = '';
+    tbodyEl.innerHTML = '';
     rows.forEach(function(row) {
       var tr = document.createElement('tr');
-      var cells = state.header.map(function(h) {
-        return '<td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc_(row[h]) + '</td>';
+      var cells = header.map(function(h) {
+        var val     = row[h];
+        var display = String(val == null ? '' : val);
+        if (cfg.boolCols && cfg.boolCols.indexOf(h) >= 0) {
+          display = (String(val).toUpperCase() === 'TRUE') ? '✓' : '—';
+        }
+        return '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' +
+          'padding:0.35rem 0.6rem" title="' + esc_(String(val == null ? '' : val)) + '">' +
+          esc_(display) + '</td>';
       }).join('');
+
       var editBtn = addOnly ? '' :
         '<button class="btn-reload" style="font-size:0.78rem;padding:0.25rem 0.5rem" ' +
-        'onclick="PcMasterSheets._editRow(' + row.rowNumber + ')">編集</button>';
-      tr.innerHTML = cells + '<td>' + editBtn + '</td>';
-      tbody.appendChild(tr);
+        'onclick="PcMasterSheets._editRow(\'' + sheetId + '\',' + row.rowNumber + ')">編集</button>';
+      tr.innerHTML = cells + '<td style="padding:0.35rem 0.4rem">' + editBtn + '</td>';
+      tbodyEl.appendChild(tr);
     });
 
-    $_('ms-empty').hidden = true;
-    $_('ms-table').hidden = false;
+    if (emptyEl) emptyEl.hidden = true;
+    if (tblEl)   tblEl.hidden   = false;
   }
 
-  if (typeof document !== 'undefined') {
-    document.addEventListener && document.addEventListener('input', function(e) {
-      if (e.target && e.target.id === 'ms-search') renderTable_();
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('input', function(e) {
+      if (!e.target || !e.target.id) return;
+      var m = e.target.id.match(/^ms-search-(.+)$/);
+      if (m) renderTable_(m[1]);
     });
   }
 
   // ── 編集モーダル ───────────────────────────────────────────────────────────
 
-  function editRow_(rowNumber) {
-    var row = state.rows.find(function(r) { return r.rowNumber === rowNumber; });
+  function editRow_(sheetId, rowNumber) {
+    var sec = state.sections[sheetId] || {};
+    var row = null;
+    var rows = sec.rows || [];
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].rowNumber === rowNumber) { row = rows[i]; break; }
+    }
     if (!row) return;
 
-    var cfg     = state.cfg || {};
+    var cfg     = CLIENT_CONFIGS[sheetId] || {};
     var keyCols = cfg.keyCols || [];
+    var header  = sec.header || [];
     var editCols = cfg.editableCols
-      ? state.header.filter(function(h) { return cfg.editableCols.indexOf(h) >= 0; })
-      : state.header.filter(function(h) { return keyCols.indexOf(h) < 0; });
+      ? header.filter(function(h) { return cfg.editableCols.indexOf(h) >= 0; })
+      : header.filter(function(h) { return keyCols.indexOf(h) < 0; });
 
     var fields = editCols.map(function(h) {
       return buildField_(h, row[h], cfg);
@@ -217,20 +339,26 @@
     openModal_(
       '編集',
       readOnlyInfo + '<div id="ms-fields">' + fields + '</div>',
-      '<button class="btn-reload" onclick="PcMasterSheets._submitEdit(' + rowNumber + ')">保存</button>' +
+      '<button class="btn-reload" onclick="PcMasterSheets._submitEdit(\'' + sheetId + '\',' + rowNumber + ')">保存</button>' +
       '<button class="btn-reload" onclick="PcMasterSheets._closeModal()" style="margin-left:0.5rem">キャンセル</button>'
     );
   }
 
-  function submitEdit_(rowNumber) {
-    var row = state.rows.find(function(r) { return r.rowNumber === rowNumber; });
+  function submitEdit_(sheetId, rowNumber) {
+    var sec = state.sections[sheetId] || {};
+    var row = null;
+    var rows = sec.rows || [];
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].rowNumber === rowNumber) { row = rows[i]; break; }
+    }
     if (!row) return;
 
-    var cfg     = state.cfg || {};
+    var cfg     = CLIENT_CONFIGS[sheetId] || {};
     var keyCols = cfg.keyCols || [];
+    var header  = sec.header || [];
     var editCols = cfg.editableCols
-      ? state.header.filter(function(h) { return cfg.editableCols.indexOf(h) >= 0; })
-      : state.header.filter(function(h) { return keyCols.indexOf(h) < 0; });
+      ? header.filter(function(h) { return cfg.editableCols.indexOf(h) >= 0; })
+      : header.filter(function(h) { return keyCols.indexOf(h) < 0; });
 
     var changes = {};
     editCols.forEach(function(h) {
@@ -243,62 +371,69 @@
     var expectedKey = {};
     keyCols.forEach(function(k) { expectedKey[k] = row[k]; });
 
-    // Role 変更の確認
-    if (state.sheetId === 'staff' && changes.Role && changes.Role !== row.Role) {
+    if (sheetId === 'staff' && changes.Role && changes.Role !== row.Role) {
       if (!confirm('Role を「' + esc_(row.Role) + '」→「' + esc_(changes.Role) + '」に変更します。よろしいですか？')) return;
       callApi_({
-        action: 'masterSheetUpdate', sheetId: state.sheetId,
+        action: 'masterSheetUpdate', sheetId: sheetId,
         rowNumber: rowNumber, expectedKey: expectedKey, rowToken: row.rowToken,
         changes: changes, confirmRoleChange: true
-      }).then(handleSaveResult_).catch(handleSaveErr_);
+      }).then(function(r) { handleSaveResult_(r, sheetId); }).catch(handleSaveErr_);
       return;
     }
 
     callApi_({
-      action: 'masterSheetUpdate', sheetId: state.sheetId,
+      action: 'masterSheetUpdate', sheetId: sheetId,
       rowNumber: rowNumber, expectedKey: expectedKey, rowToken: row.rowToken,
       changes: changes
-    }).then(handleSaveResult_).catch(handleSaveErr_);
+    }).then(function(r) { handleSaveResult_(r, sheetId); }).catch(handleSaveErr_);
   }
 
   // ── 追加モーダル ───────────────────────────────────────────────────────────
 
-  function addRow_() {
-    var sheet = state.sheets.find(function(s) { return s.id === state.sheetId; }) || {};
-    if (!sheet.canAdd) return;
+  function addRow_(sheetId) {
+    var serverSheet = null;
+    for (var i = 0; i < state.serverSheets.length; i++) {
+      if (state.serverSheets[i].id === sheetId) { serverSheet = state.serverSheets[i]; break; }
+    }
+    if (!serverSheet || !serverSheet.canAdd) return;
 
-    var cfg = state.cfg || {};
-    var fields = state.header.map(function(h) {
+    var sec    = state.sections[sheetId] || {};
+    var header = sec.header || [];
+    var cfg    = CLIENT_CONFIGS[sheetId] || {};
+
+    var fields = header.map(function(h) {
       return buildField_(h, '', cfg);
     }).join('');
 
     openModal_(
       '追加',
       '<div id="ms-fields">' + fields + '</div>',
-      '<button class="btn-reload" onclick="PcMasterSheets._submitAdd()">追加</button>' +
+      '<button class="btn-reload" onclick="PcMasterSheets._submitAdd(\'' + sheetId + '\')">追加</button>' +
       '<button class="btn-reload" onclick="PcMasterSheets._closeModal()" style="margin-left:0.5rem">キャンセル</button>'
     );
   }
 
-  function submitAdd_() {
+  function submitAdd_(sheetId) {
+    var sec    = state.sections[sheetId] || {};
+    var header = sec.header || [];
     var changes = {};
-    state.header.forEach(function(h) {
+    header.forEach(function(h) {
       var inp = container_.querySelector('#ms-field-' + h);
       if (inp) {
         changes[h] = inp.type === 'checkbox' ? String(inp.checked).toUpperCase() : inp.value;
       }
     });
 
-    callApi_({ action: 'masterSheetAdd', sheetId: state.sheetId, changes: changes })
+    callApi_({ action: 'masterSheetAdd', sheetId: sheetId, changes: changes })
       .then(function(r) {
         if (!r.ok && r.error === 'duplicate_key') {
           if (confirm('同じキーの行が既にあります。続けて追加しますか？')) {
-            callApi_({ action: 'masterSheetAdd', sheetId: state.sheetId, changes: changes, confirmDuplicate: true })
-              .then(handleSaveResult_).catch(handleSaveErr_);
+            callApi_({ action: 'masterSheetAdd', sheetId: sheetId, changes: changes, confirmDuplicate: true })
+              .then(function(r2) { handleSaveResult_(r2, sheetId); }).catch(handleSaveErr_);
           }
           return;
         }
-        handleSaveResult_(r);
+        handleSaveResult_(r, sheetId);
       }).catch(handleSaveErr_);
   }
 
@@ -310,7 +445,8 @@
     var numberCols = cfg.numberCols || [];
 
     var label = '<label style="display:block;font-size:0.82rem;color:var(--muted);margin-bottom:0.2rem">' + esc_(colName) + '</label>';
-    var style = 'width:100%;padding:0.4rem 0.5rem;border:1px solid var(--border);border-radius:6px;font-size:0.88rem;font-family:inherit;background:var(--card);margin-bottom:0.6rem;box-sizing:border-box';
+    var style = 'width:100%;padding:0.4rem 0.5rem;border:1px solid var(--border);border-radius:6px;' +
+                'font-size:0.88rem;font-family:inherit;background:var(--card);margin-bottom:0.6rem;box-sizing:border-box';
 
     if (boolCols.indexOf(colName) >= 0) {
       var checked = (String(value).toUpperCase() === 'TRUE') ? ' checked' : '';
@@ -347,17 +483,17 @@
 
   // ── 保存結果 ───────────────────────────────────────────────────────────────
 
-  function handleSaveResult_(r) {
+  function handleSaveResult_(r, sheetId) {
     if (!r.ok) {
       if (r.error === 'unauthorized' && window.showReloginPrompt) { window.showReloginPrompt(); return; }
       var msg = r.error || '不明なエラー';
       if (r.details) msg += '\n' + r.details.map(function(d) { return d.column + ': ' + d.reason; }).join('\n');
       alert('保存に失敗しました: ' + msg);
-      if (r.error === 'conflict') { closeModal_(); loadRows_(); }
+      if (r.error === 'conflict') { closeModal_(); loadRows_(sheetId); }
       return;
     }
     closeModal_();
-    loadRows_();
+    loadRows_(sheetId);
     if (window.showToast) window.showToast('保存しました');
   }
 
@@ -365,23 +501,22 @@
     alert('通信エラー: ' + (e.message || ''));
   }
 
-  function showErr_(msg) {
-    $_('ms-err').textContent = msg;
-    $_('ms-err').hidden      = false;
+  function showSecErr_(sheetId, msg) {
+    var errEl = $sec_(sheetId, 'err');
+    if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
   }
 
-  function reload_() { loadRows_(); }
-
-  // ── 公開 ──────────────────────────────────────────────────────────────────
+  // ── 公開 API ──────────────────────────────────────────────────────────────
 
   global.PcMasterSheets = {
-    mount:        mount,
-    _addRow:      function() { addRow_(); },
-    _editRow:     function(n) { editRow_(n); },
-    _submitEdit:  function(n) { submitEdit_(n); },
-    _submitAdd:   function() { submitAdd_(); },
-    _closeModal:  function() { closeModal_(); },
-    _reload:      function() { reload_(); }
+    mount:          mount,
+    _switchGroup:   function(groupId)         { switchGroup_(groupId); },
+    _addRow:        function(sheetId)          { addRow_(sheetId); },
+    _editRow:       function(sheetId, rowNum)  { editRow_(sheetId, rowNum); },
+    _submitEdit:    function(sheetId, rowNum)  { submitEdit_(sheetId, rowNum); },
+    _submitAdd:     function(sheetId)          { submitAdd_(sheetId); },
+    _closeModal:    function()                 { closeModal_(); },
+    _reload:        function(sheetId)          { loadRows_(sheetId); }
   };
 
 })(window);
