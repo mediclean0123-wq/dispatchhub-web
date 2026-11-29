@@ -935,13 +935,6 @@
     .manual-range-btn.active { background: var(--green); color: #fff; border-color: var(--green); }
     .manual-range-btn:active { opacity: 0.75; }
     .manual-filter-count { font-size: 0.8rem; color: var(--muted); }
-    .manual-sort-row { display: flex; align-items: center; gap: 0.5rem; }
-    .manual-sort-btn {
-      padding: 0.2rem 0.6rem; border: 1.5px solid #bbb; border-radius: 5px;
-      background: #fff; font-size: 0.78rem; font-family: inherit; color: #333; cursor: pointer;
-    }
-    .manual-sort-btn.active { background: #e3f2fd; border-color: #1976d2; color: #1976d2; }
-    .manual-sort-btn:active { opacity: 0.75; }
     .manual-group { display: flex; flex-direction: column; gap: 0.5rem; }
     .manual-group-header {
       font-weight: 600; font-size: 0.84rem; padding: 0.4rem 0.2rem 0.2rem;
@@ -1330,9 +1323,6 @@
           <button class="manual-range-btn" data-range="this-month">今月</button>
           <button class="manual-range-btn" data-range="next-month">来月</button>
         </div>
-        <div class="manual-sort-row">
-          <button id="btn-manual-sort" class="manual-sort-btn">最近追加した順</button>
-        </div>
         <div id="manual-filter-count" class="manual-filter-count"></div>
         <button id="btn-manual-bulk" class="btn-manual-bulk" hidden>まとめて追加</button>
       </div>
@@ -1604,7 +1594,6 @@
       manualChangeUid: null,       // インライン変更中の UID
       manualFilterProp: '',        // 絞り込み物件（'' = すべて）
       manualFilterRange: 'all',    // 'all' | '7days' | 'this-month' | 'next-month'
-      manualSortOrder: 'date',     // 'date' | 'added'
       manualLastAddedKey: null,    // 'propName|dtend' — 追加後ハイライト用
       bulkRows: [],                // まとめて追加の行データ
       // 部屋割り振りパネル
@@ -2684,12 +2673,6 @@
         var ym = base.getFullYear() + '-' + String(base.getMonth() + 1).padStart(2, '0');
         all = all.filter(function(r) { return r.dtend.slice(0, 7) === ym; });
       }
-      if (S.manualSortOrder === 'added') {
-        // UID 形式 M-YYYYMMDD-prop-SEQ の降順 ≒ 最近追加した順
-        all.sort(function(a, b) {
-          return a.uid < b.uid ? 1 : a.uid > b.uid ? -1 : 0;
-        });
-      }
       return all;
     }
 
@@ -2738,13 +2721,6 @@
         btn.classList.toggle('active', btn.dataset.range === S.manualFilterRange);
       });
 
-      // 並び順ボタンの active 状態とラベル
-      var sortBtn = document.getElementById('btn-manual-sort');
-      if (sortBtn) {
-        var isAdded = S.manualSortOrder === 'added';
-        sortBtn.classList.toggle('active', isAdded);
-        sortBtn.textContent = isAdded ? '清掃日順に戻す' : '最近追加した順';
-      }
     }
 
     function buildManualRowHtml(r) {
@@ -5430,10 +5406,6 @@
           S.manualFilterRange = this.dataset.range;
           renderManualList();
         });
-      });
-      document.getElementById('btn-manual-sort').addEventListener('click', function() {
-        S.manualSortOrder = (S.manualSortOrder === 'added') ? 'date' : 'added';
-        renderManualList();
       });
       document.getElementById('btn-dup-cancel').addEventListener('click', function() {
         document.getElementById('manual-dup-warning').hidden = true;
