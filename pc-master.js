@@ -87,6 +87,72 @@
     }
   ];
 
+  // ── 列選択 ────────────────────────────────────────────────────────────────────
+
+  // 一覧テーブルに表示できる全列（Password は絶対に含めない）
+  var VISIBLE_COLS_ALL = [
+    'DisplayName', 'Area', 'Owner', 'Active', 'Source', 'iCal',
+    'LinenType', 'CheckinTime', 'DefaultCleaner', 'BillingTo'
+  ];
+
+  // 初期表示列（# と物件名は固定）
+  var VISIBLE_COLS_DEFAULT = ['DisplayName', 'Area', 'Owner', 'Active', 'Source', 'iCal'];
+
+  // ドロップダウン表示ラベル
+  var COL_LIST_LABELS = {
+    DisplayName:    '表示名',
+    Area:           'エリア',
+    Owner:          'オーナー',
+    Active:         '状態',
+    Source:         'Source',
+    iCal:           'iCal',
+    LinenType:      'リネン種別',
+    CheckinTime:    'チェックイン時間',
+    DefaultCleaner: '標準清掃員',
+    BillingTo:      '請求先'
+  };
+
+  // iCal 列のセル値を返す（テスト可能な純粋関数）
+  function buildICalCell_(iCalURL) {
+    return iCalURL ? '✓' : '—';
+  }
+
+  // localStorage の値（文字列 or null）からvisibleCols配列を返す（純粋関数）
+  function loadVisibleCols_(storageVal) {
+    if (storageVal) {
+      try {
+        var parsed = JSON.parse(storageVal);
+        if (Array.isArray(parsed) && parsed.length) {
+          var valid = parsed.filter(function(c) {
+            return VISIBLE_COLS_ALL.indexOf(c) >= 0;
+          });
+          if (valid.length) return valid;
+        }
+      } catch (_) {}
+    }
+    return VISIBLE_COLS_DEFAULT.slice();
+  }
+
+  // visibleCols を localStorage に保存する（副作用を局所化するためのラッパー）
+  function saveVisibleCols_(cols) {
+    try { localStorage.setItem('pm_visible_cols', JSON.stringify(cols)); } catch (_) {}
+  }
+
+  // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
+  if (typeof module !== 'undefined') {
+    module.exports = {
+      buildICalCell_:   buildICalCell_,
+      loadVisibleCols_: loadVisibleCols_,
+      saveVisibleCols_: saveVisibleCols_,
+      VISIBLE_COLS_ALL: VISIBLE_COLS_ALL
+    };
+    return;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 以下はブラウザ専用コード
+  // ─────────────────────────────────────────────────────────────────────────────
+
   // ── CSS ─────────────────────────────────────────────────────────────────────
 
   var CSS = [
@@ -135,23 +201,35 @@
     '  font-size: 0.82rem; word-break: break-all; margin-bottom: 0.75rem; }',
     '.pm-url-diff .pm-url-label { color: #888; font-size: 0.75rem; margin-bottom: 0.25rem; }',
     '.pm-url-diff .pm-url-val { font-family: monospace; word-break: break-all; }',
-    /* 物件名列を省略表示、状態・編集列を折り返し禁止 */
-    '.pm-tbl td:nth-child(2) { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
-    '.pm-tbl th:nth-child(6), .pm-tbl td:nth-child(6) { white-space: nowrap; }',
-    '.pm-tbl th:nth-child(8), .pm-tbl td:nth-child(8) { white-space: nowrap; width: 60px; }'
+    /* 物件名列（固定）を省略表示 */
+    '.pm-tbl .pm-col-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+    /* 編集列は折り返し禁止・幅固定 */
+    '.pm-tbl .pm-col-edit { white-space: nowrap; width: 60px; }',
+    /* 列選択ドロップダウン */
+    '.pm-col-menu { position: relative; display: inline-block; }',
+    '.pm-col-dropdown {',
+    '  position: absolute; top: calc(100% + 4px); right: 0; z-index: 10;',
+    '  background: #fff; border: 1px solid #e0e0e0; border-radius: 8px;',
+    '  box-shadow: 0 4px 12px rgba(0,0,0,0.12); padding: 0.5rem 0.75rem;',
+    '  min-width: 160px; white-space: nowrap; }',
+    '.pm-col-dropdown label {',
+    '  display: flex; align-items: center; gap: 0.4rem;',
+    '  padding: 0.2rem 0; font-size: 0.85rem; cursor: pointer; font-weight: normal; }'
   ].join('\n');
 
   // ── 状態 ──────────────────────────────────────────────────────────────────────
 
   var state = {
-    properties: [],
-    choices: { owners: [], linenTypes: [], cleaners: [], areas: [] },
-    loading: false,
-    err: '',
-    searchText: '',
+    properties:  [],
+    choices:     { owners: [], linenTypes: [], cleaners: [], areas: [] },
+    loading:     false,
+    err:         '',
+    searchText:  '',
     filterActive: 'TRUE',
-    editTarget: null,    // { mode: 'edit'|'add', prop: {...} }
-    confirmUrl: null     // { rowNumber, expectedPropertyName, rowToken, oldUrl, newUrl, pendingChanges }
+    visibleCols:  [],
+    colMenuOpen:  false,
+    editTarget:  null,   // { mode: 'edit'|'add', prop: {...} }
+    confirmUrl:  null    // { rowNumber, expectedPropertyName, rowToken, oldUrl, newUrl, pendingChanges }
   };
 
   var container;
@@ -160,8 +238,11 @@
   // ── mount ─────────────────────────────────────────────────────────────────────
 
   function mount(el, callApi) {
-    container = el;
-    callApiFn = callApi;
+    container  = el;
+    callApiFn  = callApi;
+    var stored = null;
+    try { stored = localStorage.getItem('pm_visible_cols'); } catch (_) {}
+    state.visibleCols = loadVisibleCols_(stored);
     injectStyles();
     render();
     loadProperties();
@@ -185,16 +266,32 @@
 
   function buildHtml() {
     var rows = filteredProperties();
+    var cols = state.visibleCols;
     var html = '<div class="pm-wrap">';
 
     // ツールバー
+    var colMenuHtml = '';
+    if (state.colMenuOpen) {
+      colMenuHtml = '<div class="pm-col-dropdown" id="pm-col-dropdown">';
+      VISIBLE_COLS_ALL.forEach(function(c) {
+        var checked = cols.indexOf(c) >= 0 ? ' checked' : '';
+        colMenuHtml += '<label><input type="checkbox" data-col-toggle="' + esc(c) + '"' + checked + '>' +
+          esc(COL_LIST_LABELS[c] || c) + '</label>';
+      });
+      colMenuHtml += '</div>';
+    }
+
     html += '<div class="pm-toolbar">' +
       '<input type="text" id="pm-search" placeholder="物件名・表示名・オーナー・エリアで検索" value="' + esc(state.searchText) + '">' +
       '<select id="pm-filter-active">' +
         '<option value="">すべて</option>' +
-        '<option value="TRUE"' + (state.filterActive === 'TRUE' ? ' selected' : '') + '>有効のみ</option>' +
+        '<option value="TRUE"'  + (state.filterActive === 'TRUE'  ? ' selected' : '') + '>有効のみ</option>' +
         '<option value="FALSE"' + (state.filterActive === 'FALSE' ? ' selected' : '') + '>無効のみ</option>' +
       '</select>' +
+      '<span class="pm-col-menu">' +
+        '<button class="pm-btn" id="pm-btn-cols">列 ▼</button>' +
+        colMenuHtml +
+      '</span>' +
       '<button class="pm-btn pm-btn-primary" id="pm-btn-add">＋ 新規追加</button>' +
       '<button class="pm-btn" id="pm-btn-reload"' + (state.loading ? ' disabled' : '') + '>更新</button>' +
     '</div>';
@@ -206,32 +303,43 @@
       html += '<div class="pm-loading">読み込み中...</div>';
     }
 
-    // 一覧テーブル
+    // ヘッダー（# と物件名は固定、以降は visibleCols から）
+    var colCount = 2 + cols.length + 1; // # + 物件名 + visible + edit
     html += '<div class="pm-tbl-wrap"><table class="pm-tbl"><thead><tr>' +
-      '<th>#</th><th>物件名</th><th>表示名</th><th>エリア</th><th>オーナー</th>' +
-      '<th>状態</th><th>Source</th><th></th>' +
-    '</tr></thead><tbody>';
+      '<th>#</th><th>物件名</th>';
+    cols.forEach(function(c) {
+      html += '<th>' + esc(COL_LIST_LABELS[c] || c) + '</th>';
+    });
+    html += '<th class="pm-col-edit"></th></tr></thead><tbody>';
 
     if (!state.loading && rows.length === 0) {
-      html += '<tr><td colspan="8" style="text-align:center;color:#888;padding:1.5rem">該当する物件がありません</td></tr>';
+      html += '<tr><td colspan="' + colCount + '" style="text-align:center;color:#888;padding:1.5rem">該当する物件がありません</td></tr>';
     }
 
     rows.forEach(function(p) {
       var active = isActive_(p.Active);
       html += '<tr>' +
         '<td>' + esc(p.rowNumber) + '</td>' +
-        '<td title="' + esc(p.PropertyName) + '">' + esc(p.PropertyName) + '</td>' +
-        '<td>' + (p.DisplayName
-          ? esc(p.DisplayName)
-          : '<span style="color:#aaa">' + esc(p.PropertyName) + '</span>') + '</td>' +
-        '<td>' + esc(p.Area || '') + '</td>' +
-        '<td>' + esc(p.Owner || '') + '</td>' +
-        '<td>' + (active
-          ? '<span class="pm-badge-active">有効</span>'
-          : '<span class="pm-badge-inactive">無効</span>') + '</td>' +
-        '<td>' + esc(p.Source || '') + '</td>' +
-        '<td><button class="pm-link" data-action="edit" data-row="' + esc(p.rowNumber) + '">編集</button></td>' +
-      '</tr>';
+        '<td class="pm-col-name" title="' + esc(p.PropertyName) + '">' + esc(p.PropertyName) + '</td>';
+
+      cols.forEach(function(c) {
+        if (c === 'iCal') {
+          html += '<td>' + buildICalCell_(p.iCalURL) + '</td>';
+        } else if (c === 'Active') {
+          html += '<td>' + (active
+            ? '<span class="pm-badge-active">有効</span>'
+            : '<span class="pm-badge-inactive">無効</span>') + '</td>';
+        } else if (c === 'DisplayName') {
+          html += '<td>' + (p.DisplayName
+            ? esc(p.DisplayName)
+            : '<span style="color:#aaa">' + esc(p.PropertyName) + '</span>') + '</td>';
+        } else {
+          html += '<td>' + esc(p[c] || '') + '</td>';
+        }
+      });
+
+      html += '<td class="pm-col-edit"><button class="pm-link" data-action="edit" data-row="' + esc(p.rowNumber) + '">編集</button></td>' +
+        '</tr>';
     });
 
     html += '</tbody></table></div></div>';
@@ -264,6 +372,35 @@
       render();
     });
 
+    var colsBtn = document.getElementById('pm-btn-cols');
+    if (colsBtn) colsBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      state.colMenuOpen = !state.colMenuOpen;
+      render();
+    });
+
+    // 列チェックボックスのイベント（ドロップダウンが開いているときだけ存在する）
+    container.querySelectorAll('[data-col-toggle]').forEach(function(cb) {
+      cb.addEventListener('change', function() {
+        var c = cb.getAttribute('data-col-toggle');
+        if (cb.checked) {
+          if (state.visibleCols.indexOf(c) < 0) {
+            // VISIBLE_COLS_ALL の順序で挿入
+            var newCols = VISIBLE_COLS_ALL.filter(function(ac) {
+              return state.visibleCols.indexOf(ac) >= 0 || ac === c;
+            });
+            state.visibleCols = newCols;
+          }
+        } else {
+          state.visibleCols = state.visibleCols.filter(function(ac) { return ac !== c; });
+        }
+        saveVisibleCols_(state.visibleCols);
+        // メニューを開いたまま再描画
+        state.colMenuOpen = true;
+        render();
+      });
+    });
+
     var addBtn = document.getElementById('pm-btn-add');
     if (addBtn) addBtn.addEventListener('click', function() {
       openAddModal();
@@ -272,6 +409,17 @@
     var reloadBtn = document.getElementById('pm-btn-reload');
     if (reloadBtn) reloadBtn.addEventListener('click', function() {
       loadProperties();
+    });
+
+    // ドロップダウン外クリックで閉じる
+    document.addEventListener('click', function onOutsideClick(e) {
+      if (!container) { document.removeEventListener('click', onOutsideClick); return; }
+      var dropdown = container.querySelector('.pm-col-dropdown');
+      if (!dropdown) return;
+      if (!container.contains(e.target)) {
+        state.colMenuOpen = false;
+        render();
+      }
     });
 
     container.addEventListener('click', function(e) {
@@ -604,4 +752,4 @@
 
   global.PcMaster = { mount: mount };
 
-})(window);
+})(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
