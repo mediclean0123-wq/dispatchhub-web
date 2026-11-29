@@ -3169,7 +3169,9 @@
       var cs = S.cleanScheduleItems || [];
       for (var m = 0; m < cs.length; m++) {
         if (cs[m].propName === propName && cs[m].dtend === dtend) {
-          found.push({ date: dtend, type: 'ical', memo: cs[m].source || '' });
+          // M- で始まる UID は手入力予約が反映された行（manualReservations 側で既に数えている）
+          if (cs[m].uid && cs[m].uid.slice(0, 2) === 'M-') continue;
+          found.push({ date: dtend, type: 'ical', memo: '' });
         }
       }
       return found;
