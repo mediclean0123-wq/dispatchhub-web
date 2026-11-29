@@ -13,12 +13,22 @@
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --green:  #00a84f;
-      --fg:     #222;
-      --bg:     #f0f2f5;
-      --card:   #fff;
-      --border: #e0e0e0;
-      --muted:  #888;
+      --header-bg:   #16315a;
+      --accent:      #2d8fd5;
+      --accent-dark: #1e72b8;
+      --band-bg:     #8ec9e8;
+      --band-fg:     #16315a;
+      --fg:          #1e2d3d;
+      --bg:          #eef5fb;
+      --card:        #fff;
+      --border:      #c8dded;
+      --muted:       #4a6480;
+      --th-bg:       #e2edf5;
+      /* ステータス */
+      --s-done-bg:   #d4eedd;  --s-done-fg:   #145229;
+      --s-doing-bg:  #fef5d6;  --s-doing-fg:  #7a5500;
+      --s-todo-bg:   #edf1f5;  --s-todo-fg:   #4a6480;
+      --s-prob-bg:   #fde8e8;  --s-prob-fg:   #8b1a1a;
     }
     body {
       font-family: -apple-system, "Hiragino Sans", "Meiryo", sans-serif;
@@ -41,7 +51,7 @@
 
     /* ── ヘッダー ── */
     .app-header {
-      background: var(--green); color: #fff;
+      background: var(--header-bg); color: #fff;
       padding: 0.5rem 1rem; display: flex; align-items: center;
       justify-content: space-between; gap: 0.5rem;
     }
@@ -79,11 +89,25 @@
       cursor: pointer; color: var(--muted); white-space: nowrap;
     }
     .tab-btn.active {
-      color: var(--green); border-bottom: 3px solid var(--green);
+      color: var(--accent); border-bottom: 3px solid var(--accent);
       margin-bottom: -2px; font-weight: bold;
     }
-    .tab-btn--admin { color: #aaa; font-size: 0.85rem; }
-    .tab-btn--admin.active { color: #5c7c5c; border-bottom-color: #5c7c5c; }
+    .tab-btn--admin { font-size: 0.9rem; }
+    .tab-row { display: flex; flex-wrap: wrap; }
+
+    /* ── グループ切り替え（1段目） ── */
+    .nav-grp {
+      display: flex; background: #1e3f68;
+      padding: 0.3rem 0.75rem; gap: 0.5rem; flex-wrap: wrap; align-items: center;
+    }
+    .grp-btn {
+      padding: 0.38rem 1.1rem; border: none; border-radius: 6px;
+      background: transparent; color: rgba(255,255,255,0.72);
+      font-size: 1rem; font-family: inherit; cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .grp-btn.active { background: var(--accent); color: #fff; font-weight: bold; }
+    .grp-btn:hover:not(.active) { background: rgba(255,255,255,0.15); color: #fff; }
 
     /* ── パネル ── */
     .panel { padding: 0.75rem 1rem; }
@@ -113,10 +137,10 @@
     table {
       width: 100%; border-collapse: collapse; min-width: 580px;
       background: var(--card); border-radius: 0 0 8px 8px; overflow: hidden;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      box-shadow: 0 2px 6px rgba(30,60,100,0.1);
     }
     th {
-      background: #f5f7fa; padding: 0.5rem 0.75rem; text-align: left;
+      background: var(--th-bg); padding: 0.5rem 0.75rem; text-align: left;
       font-size: 0.8rem; color: var(--muted); border-bottom: 1px solid var(--border);
       white-space: nowrap; height: 36px;
       position: sticky; top: 0; z-index: 2;
@@ -132,15 +156,15 @@
       display: inline-block; padding: 0.2rem 0.5rem; border-radius: 4px;
       font-size: 0.78rem; font-weight: bold; white-space: nowrap;
     }
-    .badge-todo    { background: #f0f0f0; color: #888; }
-    .badge-doing   { background: #fff3cd; color: #856404; }
-    .badge-done    { background: #d4edda; color: #155724; }
-    .badge-problem { background: #f8d7da; color: #721c24; }
+    .badge-todo    { background: var(--s-todo-bg); color: var(--s-todo-fg); }
+    .badge-doing   { background: var(--s-doing-bg); color: var(--s-doing-fg); }
+    .badge-done    { background: var(--s-done-bg); color: var(--s-done-fg); }
+    .badge-problem { background: var(--s-prob-bg); color: var(--s-prob-fg); }
 
     /* ── 更新ボタン ── */
     .btn-reload {
-      padding: 0.35rem 0.8rem; border: 1px solid var(--green); border-radius: 6px;
-      background: var(--card); color: var(--green); cursor: pointer;
+      padding: 0.35rem 0.8rem; border: 1px solid var(--accent); border-radius: 6px;
+      background: var(--card); color: var(--accent); cursor: pointer;
       font-size: 0.82rem; font-family: inherit; font-weight: bold;
       white-space: nowrap;
     }
@@ -154,9 +178,9 @@
     .sbar-item {
       background: var(--card); border-radius: 6px;
       padding: 0.4rem 0.75rem; font-size: 0.82rem;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.07);
+      box-shadow: 0 1px 4px rgba(30,60,100,0.1);
     }
-    .sbar-n { font-weight: bold; font-size: 1.1rem; color: var(--green); }
+    .sbar-n { font-weight: bold; font-size: 1.1rem; color: var(--accent); }
 
     /* ── メッセージ ── */
     .msg { color: var(--muted); text-align: center; padding: 2rem; font-size: 0.9rem; }
@@ -164,16 +188,16 @@
     .loading-inline { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.9rem; }
 
     /* ── 備品タブ固有 ── */
-    .badge-pending   { background: #fff3cd; color: #856404; }
-    .badge-delivered { background: #d4edda; color: #155724; }
+    .badge-pending   { background: var(--s-doing-bg); color: var(--s-doing-fg); }
+    .badge-delivered { background: var(--s-done-bg); color: var(--s-done-fg); }
     .summary-prop-list {
       display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem;
     }
     .summary-prop-item {
       background: var(--card); border-radius: 6px; padding: 0.3rem 0.6rem;
-      font-size: 0.8rem; box-shadow: 0 1px 2px rgba(0,0,0,0.07);
+      font-size: 0.8rem; box-shadow: 0 1px 2px rgba(30,60,100,0.08);
     }
-    .summary-prop-item .sp-n { font-weight: bold; color: #856404; }
+    .summary-prop-item .sp-n { font-weight: bold; color: var(--s-doing-fg); }
 
     /* ── 今日の一覧 ── */
     .summary-top {
@@ -186,12 +210,12 @@
       padding: 0.3rem 0.6rem; font-size: 0.82rem; cursor: pointer; font-family: inherit;
       transition: border-color 0.15s, box-shadow 0.15s; white-space: nowrap;
     }
-    .stat-card:hover { border-color: var(--green); }
+    .stat-card:hover { border-color: var(--accent); }
     .stat-card-active {
-      border-color: var(--green); font-weight: bold;
-      box-shadow: 0 0 0 2px rgba(0,168,79,0.18);
+      border-color: var(--accent); font-weight: bold;
+      box-shadow: 0 0 0 2px rgba(45,143,213,0.2);
     }
-    .stat-n { font-weight: bold; font-size: 1.05rem; color: var(--green); }
+    .stat-n { font-weight: bold; font-size: 1.05rem; color: var(--accent); }
     .summary-controls {
       display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-left: auto;
     }
@@ -208,19 +232,19 @@
       padding: 0.4rem 0.75rem; border-radius: 6px 6px 0 0;
       font-size: 0.88rem; font-weight: bold;
     }
-    .sum-section-problem  .sum-section-hd { background: #f8d7da; color: #721c24; }
-    .sum-section-unassigned .sum-section-hd { background: #fff3cd; color: #856404; }
-    .sum-section-staff    .sum-section-hd { background: #f0f2f5; color: var(--fg); }
+    .sum-section-problem  .sum-section-hd { background: var(--s-prob-bg); color: var(--s-prob-fg); }
+    .sum-section-unassigned .sum-section-hd { background: var(--s-doing-bg); color: var(--s-doing-fg); }
+    .sum-section-staff    .sum-section-hd { background: var(--band-bg); color: var(--band-fg); }
     .btn-assign-link {
       font-size: 0.82rem; font-family: inherit; cursor: pointer;
-      color: #856404; background: rgba(255,255,255,0.65);
+      color: var(--s-doing-fg); background: rgba(255,255,255,0.65);
       border: 1px solid #c8a200; border-radius: 5px; padding: 0.18rem 0.5rem;
     }
 
     /* ── 行の色 ── */
     .row-done td { opacity: 0.65; }
-    .row-doing td { background: #fffdf0; }
-    .row-problem td { background: #fdecea; font-weight: bold; }
+    .row-doing td { background: #fffae8; }
+    .row-problem td { background: var(--s-prob-bg); font-weight: bold; }
 
     /* ── 代理入力モーダル ── */
     .modal-overlay {
@@ -229,30 +253,32 @@
     }
     .modal-box {
       background: var(--card); border-radius: 10px; padding: 1.25rem;
-      max-width: 320px; width: 90%; box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+      max-width: 320px; width: 90%; box-shadow: 0 4px 16px rgba(30,60,100,0.18);
     }
     .modal-title  { font-weight: bold; margin-bottom: 0.9rem; word-break: break-all; }
-    .modal-note   { font-size: 0.82rem; color: #856404; background: #fff3cd;
+    .modal-note   { font-size: 0.82rem; color: var(--s-doing-fg); background: var(--s-doing-bg);
       border-radius: 6px; padding: 0.4rem 0.6rem; margin: 0.75rem 0 0.5rem; }
     .modal-label  { font-size: 0.88rem; margin-bottom: 0.25rem; }
     .modal-input  { display: block; width: 100%; margin-top: 0.3rem; padding: 0.4rem 0.5rem;
       border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem;
       font-family: inherit; background: var(--card); box-sizing: border-box; }
     .modal-btns   { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; }
-    .btn-primary  { background: var(--green); color: white; border: none; border-radius: 6px;
+    .btn-primary  { background: var(--accent); color: white; border: none; border-radius: 6px;
       padding: 0.4rem 0.9rem; font-family: inherit; cursor: pointer; font-size: 0.9rem; }
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary:hover:not(:disabled) { background: #008a3f; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-dark); }
     .btn-secondary { background: var(--card); border: 1px solid var(--border); border-radius: 6px;
       padding: 0.4rem 0.9rem; font-family: inherit; cursor: pointer; font-size: 0.9rem; }
     .btn-sm-deliver {
       font-size: 0.78rem; padding: 0.2rem 0.45rem;
-      border: 1px solid #28a745; border-radius: 5px; background: #d4edda; color: #155724;
+      border: 1px solid var(--s-done-fg); border-radius: 5px;
+      background: var(--s-done-bg); color: var(--s-done-fg);
       cursor: pointer; white-space: nowrap;
     }
     .btn-sm-skip {
       font-size: 0.78rem; padding: 0.2rem 0.45rem;
-      border: 1px solid #856404; border-radius: 5px; background: #fff3cd; color: #856404;
+      border: 1px solid var(--s-doing-fg); border-radius: 5px;
+      background: var(--s-doing-bg); color: var(--s-doing-fg);
       cursor: pointer; white-space: nowrap;
     }
     .action-cell  { display: flex; gap: 0.3rem; flex-wrap: nowrap; }
@@ -265,16 +291,16 @@
     /* ── トースト通知 ── */
     .toast {
       position: fixed; top: 1rem; left: 50%; transform: translateX(-50%);
-      background: #155724; color: #fff; padding: 0.5rem 1.1rem;
+      background: var(--accent); color: #fff; padding: 0.5rem 1.1rem;
       border-radius: 8px; font-size: 0.88rem; z-index: 200;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.18); pointer-events: none;
+      box-shadow: 0 2px 8px rgba(30,60,100,0.2); pointer-events: none;
       white-space: nowrap;
     }
 
     /* ── 再ログインオーバーレイ ── */
     .relogin-btn {
       margin-top: 0.75rem; padding: 0.5rem 1.3rem;
-      background: var(--green); color: #fff; border: none; border-radius: 8px;
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
       font-size: 0.9rem; font-family: inherit; cursor: pointer; font-weight: bold;
     }
   </style>
@@ -299,7 +325,7 @@
     <p style="font-size:0.88rem;color:#666;margin-top:0.5rem">LINE からログインし直してください。</p>
     <button id="no-access-link" onclick="doRelogin()"
        style="margin-top:0.75rem;padding:0.5rem 1.2rem;
-              background:#00a84f;color:#fff;border:none;border-radius:8px;cursor:pointer;
+              background:#2d8fd5;color:#fff;border:none;border-radius:8px;cursor:pointer;
               font-size:0.9rem;font-weight:bold;font-family:inherit">LINE から入り直す</button>
   </div>
 
@@ -313,15 +339,20 @@
       </div>
     </div>
 
+    <div class="nav-grp">
+      <button class="grp-btn active" data-grp="daily" onclick="switchGrp('daily')">日次業務</button>
+      <button class="grp-btn" data-grp="admin" onclick="switchGrp('admin')">管理業務</button>
+    </div>
     <div class="tabs">
-      <span class="tab-grp-label">日々の業務</span>
-      <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
-      <button class="tab-btn" data-tab="assign" onclick="switchTab('assign')">アサイン</button>
-      <div class="tab-sep"></div>
-      <span class="tab-grp-label--admin">管理</span>
-      <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品</button>
-      <button class="tab-btn tab-btn--admin" data-tab="master" onclick="switchTab('master')">物件</button>
-      <button class="tab-btn tab-btn--admin" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
+      <div class="tab-row" id="tab-row-daily">
+        <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
+        <button class="tab-btn" data-tab="assign" onclick="switchTab('assign')">アサイン</button>
+      </div>
+      <div class="tab-row" id="tab-row-admin" hidden>
+        <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品</button>
+        <button class="tab-btn tab-btn--admin" data-tab="master" onclick="switchTab('master')">物件</button>
+        <button class="tab-btn tab-btn--admin" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
+      </div>
     </div>
 
     <!-- 今日の一覧パネル -->
@@ -439,8 +470,10 @@
       summaryFilter: '',
       supplyRows:    [],
       currentTab:    'summary',
+      currentGrp:    'daily',
       supplyLoaded:  false
     };
+    var lastTabInGrp = { daily: 'summary', admin: 'supply' };
     var supplyActionTarget = null;
     var autoRefreshTimer   = null;
 
@@ -589,8 +622,30 @@
     var masterMounted = false;
     var sheetsMounted = false;
     var assignMounted = false;
+    var TAB_GRP = { summary: 'daily', assign: 'daily', supply: 'admin', master: 'admin', sheets: 'admin' };
+
+    function syncGrpUi(grp) {
+      document.querySelectorAll('.grp-btn').forEach(function(btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-grp') === grp);
+      });
+      document.getElementById('tab-row-daily').hidden = (grp !== 'daily');
+      document.getElementById('tab-row-admin').hidden = (grp !== 'admin');
+    }
+
+    function switchGrp(grp) {
+      S.currentGrp = grp;
+      syncGrpUi(grp);
+      switchTab(lastTabInGrp[grp]);
+    }
+
     function switchTab(tab) {
       S.currentTab = tab;
+      var grp = TAB_GRP[tab] || 'daily';
+      if (grp !== S.currentGrp) {
+        S.currentGrp = grp;
+        syncGrpUi(grp);
+      }
+      lastTabInGrp[grp] = tab;
       document.querySelectorAll('.tab-btn').forEach(function(btn) {
         btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
       });
