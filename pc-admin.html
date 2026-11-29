@@ -42,11 +42,12 @@
     /* ── ヘッダー ── */
     .app-header {
       background: var(--green); color: #fff;
-      padding: 0.6rem 1rem; display: flex; align-items: center;
+      padding: 0.5rem 1rem; display: flex; align-items: center;
       justify-content: space-between; gap: 0.5rem;
     }
     .app-header h1 { font-size: 1rem; font-weight: bold; }
-    .header-date  { font-size: 0.82rem; opacity: 0.9; }
+    .header-right  { display: flex; align-items: center; gap: 0.5rem; }
+    .header-date   { font-size: 0.82rem; opacity: 0.9; }
     .header-board-link {
       font-size: 0.78rem; font-family: inherit; font-weight: normal;
       color: #fff; background: rgba(255,255,255,0.18);
@@ -56,43 +57,38 @@
     }
     .header-board-link:hover { background: rgba(255,255,255,0.32); }
 
-    /* ── タブ ── */
+    /* ── タブ（1 行） ── */
     .tabs {
       display: flex; background: var(--card);
       border-bottom: 2px solid var(--border);
-      align-items: flex-end;
+      align-items: center; min-height: 40px; overflow-x: auto;
     }
-    .tab-group {
-      display: flex; flex-direction: column;
+    .tab-grp-label {
+      font-size: 0.95rem; font-weight: bold; color: var(--fg);
+      padding: 0 0.4rem 0 0.75rem; white-space: nowrap;
     }
-    .tab-group + .tab-group {
-      border-left: 1px solid var(--border);
+    .tab-grp-label--admin {
+      font-size: 0.75rem; font-weight: normal;
+      color: var(--muted); opacity: 0.65;
+      padding: 0 0.3rem 0 0.75rem;
     }
-    .tab-group-label {
-      font-size: 0.62rem; color: var(--muted); opacity: 0.75;
-      padding: 0.3rem 1rem 0.1rem; letter-spacing: 0.03em; white-space: nowrap;
-    }
-    .tab-group-btns { display: flex; }
-    .tab-group--admin { background: #f4f5f7; }
-    .tab-group--admin .tab-group-label { color: #999; opacity: 1; }
-    .tab-group--admin .tab-btn { color: #999; }
-    .tab-group--admin .tab-btn.active {
-      color: #5c7c5c; border-bottom-color: #5c7c5c;
-    }
+    .tab-sep { flex: 1; min-width: 0.5rem; }
     .tab-btn {
-      flex: 1; max-width: 160px; padding: 0.75rem 1rem; border: none;
+      padding: 0.6rem 0.85rem; border: none;
       background: transparent; font-size: 0.9rem; font-family: inherit;
-      cursor: pointer; color: var(--muted);
+      cursor: pointer; color: var(--muted); white-space: nowrap;
     }
     .tab-btn.active {
       color: var(--green); border-bottom: 3px solid var(--green);
       margin-bottom: -2px; font-weight: bold;
     }
+    .tab-btn--admin { color: #aaa; font-size: 0.85rem; }
+    .tab-btn--admin.active { color: #5c7c5c; border-bottom-color: #5c7c5c; }
 
     /* ── パネル ── */
     .panel { padding: 0.75rem 1rem; }
 
-    /* ── フィルタ行 ── */
+    /* ── フィルタ行（備品タブ用） ── */
     .filter-row {
       display: flex; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap;
       align-items: center;
@@ -103,45 +99,55 @@
       font-size: 0.88rem; font-family: inherit; background: var(--card);
       min-width: 110px;
     }
+    .filter-row input[type="date"] {
+      padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 0.88rem; font-family: inherit; background: var(--card);
+    }
+    .filter-row input[type="text"] {
+      padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 0.88rem; font-family: inherit; background: var(--card); min-width: 110px;
+    }
 
     /* ── テーブル ── */
     .tbl-wrap { overflow-x: auto; }
     table {
       width: 100%; border-collapse: collapse; min-width: 580px;
-      background: var(--card); border-radius: 8px; overflow: hidden;
+      background: var(--card); border-radius: 0 0 8px 8px; overflow: hidden;
       box-shadow: 0 1px 3px rgba(0,0,0,0.08);
     }
     th {
-      background: #f5f7fa; padding: 0.55rem 0.75rem; text-align: left;
+      background: #f5f7fa; padding: 0.5rem 0.75rem; text-align: left;
       font-size: 0.8rem; color: var(--muted); border-bottom: 1px solid var(--border);
-      white-space: nowrap;
+      white-space: nowrap; height: 36px;
+      position: sticky; top: 0; z-index: 2;
     }
     td {
-      padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border);
-      font-size: 0.88rem; vertical-align: middle;
+      padding: 0.45rem 0.75rem; border-bottom: 1px solid var(--border);
+      font-size: 0.88rem; vertical-align: middle; height: 36px;
     }
     tr:last-child td { border-bottom: none; }
-    tr:hover td { background: #fafafa; }
 
     /* ── ステータスバッジ ── */
     .badge {
       display: inline-block; padding: 0.2rem 0.5rem; border-radius: 4px;
       font-size: 0.78rem; font-weight: bold; white-space: nowrap;
     }
-    .badge-todo  { background: #f0f0f0; color: #888; }
-    .badge-doing { background: #fff3cd; color: #856404; }
-    .badge-done  { background: #d4edda; color: #155724; }
+    .badge-todo    { background: #f0f0f0; color: #888; }
+    .badge-doing   { background: #fff3cd; color: #856404; }
+    .badge-done    { background: #d4edda; color: #155724; }
+    .badge-problem { background: #f8d7da; color: #721c24; }
 
     /* ── 更新ボタン ── */
     .btn-reload {
-      padding: 0.4rem 0.9rem; border: 1px solid var(--green); border-radius: 6px;
+      padding: 0.35rem 0.8rem; border: 1px solid var(--green); border-radius: 6px;
       background: var(--card); color: var(--green); cursor: pointer;
-      font-size: 0.85rem; font-family: inherit; font-weight: bold;
+      font-size: 0.82rem; font-family: inherit; font-weight: bold;
+      white-space: nowrap;
     }
     .btn-reload:active { opacity: 0.7; }
     .btn-reload:disabled { opacity: 0.4; cursor: not-allowed; }
 
-    /* ── 集計バー ── */
+    /* ── 集計バー（備品タブ用） ── */
     .summary-bar {
       display: flex; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap;
     }
@@ -158,14 +164,6 @@
     .loading-inline { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.9rem; }
 
     /* ── 備品タブ固有 ── */
-    .filter-row input[type="date"] {
-      padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: 6px;
-      font-size: 0.88rem; font-family: inherit; background: var(--card);
-    }
-    .filter-row input[type="text"] {
-      padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: 6px;
-      font-size: 0.88rem; font-family: inherit; background: var(--card); min-width: 110px;
-    }
     .badge-pending   { background: #fff3cd; color: #856404; }
     .badge-delivered { background: #d4edda; color: #155724; }
     .summary-prop-list {
@@ -176,6 +174,53 @@
       font-size: 0.8rem; box-shadow: 0 1px 2px rgba(0,0,0,0.07);
     }
     .summary-prop-item .sp-n { font-weight: bold; color: #856404; }
+
+    /* ── 今日の一覧 ── */
+    .summary-top {
+      display: flex; flex-wrap: wrap; gap: 0.5rem;
+      align-items: center; margin-bottom: 0.75rem;
+    }
+    .stat-cards { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+      padding: 0.3rem 0.6rem; font-size: 0.82rem; cursor: pointer; font-family: inherit;
+      transition: border-color 0.15s, box-shadow 0.15s; white-space: nowrap;
+    }
+    .stat-card:hover { border-color: var(--green); }
+    .stat-card-active {
+      border-color: var(--green); font-weight: bold;
+      box-shadow: 0 0 0 2px rgba(0,168,79,0.18);
+    }
+    .stat-n { font-weight: bold; font-size: 1.05rem; color: var(--green); }
+    .summary-controls {
+      display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-left: auto;
+    }
+    .summary-search {
+      padding: 0.32rem 0.5rem; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 0.88rem; font-family: inherit; background: var(--card); min-width: 140px;
+    }
+    .summary-last-updated { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+
+    /* ── セクション ── */
+    .sum-section { margin-bottom: 1rem; }
+    .sum-section-hd {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.4rem 0.75rem; border-radius: 6px 6px 0 0;
+      font-size: 0.88rem; font-weight: bold;
+    }
+    .sum-section-problem  .sum-section-hd { background: #f8d7da; color: #721c24; }
+    .sum-section-unassigned .sum-section-hd { background: #fff3cd; color: #856404; }
+    .sum-section-staff    .sum-section-hd { background: #f0f2f5; color: var(--fg); }
+    .btn-assign-link {
+      font-size: 0.82rem; font-family: inherit; cursor: pointer;
+      color: #856404; background: rgba(255,255,255,0.65);
+      border: 1px solid #c8a200; border-radius: 5px; padding: 0.18rem 0.5rem;
+    }
+
+    /* ── 行の色 ── */
+    .row-done td { opacity: 0.65; }
+    .row-doing td { background: #fffdf0; }
+    .row-problem td { background: #fdecea; font-weight: bold; }
 
     /* ── 代理入力モーダル ── */
     .modal-overlay {
@@ -197,6 +242,7 @@
     .btn-primary  { background: var(--green); color: white; border: none; border-radius: 6px;
       padding: 0.4rem 0.9rem; font-family: inherit; cursor: pointer; font-size: 0.9rem; }
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary:hover:not(:disabled) { background: #008a3f; }
     .btn-secondary { background: var(--card); border: 1px solid var(--border); border-radius: 6px;
       padding: 0.4rem 0.9rem; font-family: inherit; cursor: pointer; font-size: 0.9rem; }
     .btn-sm-deliver {
@@ -210,6 +256,11 @@
       cursor: pointer; white-space: nowrap;
     }
     .action-cell  { display: flex; gap: 0.3rem; flex-wrap: nowrap; }
+
+    /* ── 備品集計ラベル ── */
+    .supply-prop-label {
+      font-size: 0.8rem; color: var(--muted); align-self: center; white-space: nowrap;
+    }
 
     /* ── トースト通知 ── */
     .toast {
@@ -225,14 +276,6 @@
       margin-top: 0.75rem; padding: 0.5rem 1.3rem;
       background: var(--green); color: #fff; border: none; border-radius: 8px;
       font-size: 0.9rem; font-family: inherit; cursor: pointer; font-weight: bold;
-    }
-
-    /* ── プライマリボタン追加スタイル ── */
-    .btn-primary:hover:not(:disabled) { background: #008a3f; }
-
-    /* ── 備品集計ラベル ── */
-    .supply-prop-label {
-      font-size: 0.8rem; color: var(--muted); align-self: center; white-space: nowrap;
     }
   </style>
 </head>
@@ -264,62 +307,36 @@
   <div id="app" hidden>
     <div class="app-header">
       <h1>PC 管理画面</h1>
-      <a class="header-board-link" href="https://liff.line.me/2012021038-TOsuVg6o" target="_blank" rel="noopener noreferrer">管理ボードを開く</a>
-      <span class="header-date" id="header-date"></span>
+      <div class="header-right">
+        <span class="header-date" id="header-date"></span>
+        <a class="header-board-link" href="https://liff.line.me/2012021038-TOsuVg6o" target="_blank" rel="noopener noreferrer">管理ボードを開く</a>
+      </div>
     </div>
 
     <div class="tabs">
-      <div class="tab-group">
-        <span class="tab-group-label">日々の業務</span>
-        <div class="tab-group-btns">
-          <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
-          <button class="tab-btn" data-tab="assign" onclick="switchTab('assign')">アサイン</button>
-        </div>
-      </div>
-      <div class="tab-group tab-group--admin">
-        <span class="tab-group-label">管理</span>
-        <div class="tab-group-btns">
-          <button class="tab-btn" data-tab="supply" onclick="switchTab('supply')">備品</button>
-          <button class="tab-btn" data-tab="master" onclick="switchTab('master')">物件</button>
-          <button class="tab-btn" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
-        </div>
-      </div>
+      <span class="tab-grp-label">日々の業務</span>
+      <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
+      <button class="tab-btn" data-tab="assign" onclick="switchTab('assign')">アサイン</button>
+      <div class="tab-sep"></div>
+      <span class="tab-grp-label--admin">管理</span>
+      <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品</button>
+      <button class="tab-btn tab-btn--admin" data-tab="master" onclick="switchTab('master')">物件</button>
+      <button class="tab-btn tab-btn--admin" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
     </div>
 
     <!-- 今日の一覧パネル -->
     <div class="panel" id="panel-summary">
-      <div class="filter-row">
-        <label>担当者</label>
-        <select id="filter-staff">
-          <option value="">すべて</option>
-        </select>
-        <label>状態</label>
-        <select id="filter-status">
-          <option value="">すべて</option>
-          <option value="TODO">未着手</option>
-          <option value="DOING">作業中</option>
-          <option value="DONE">完了</option>
-        </select>
-        <button class="btn-reload" id="btn-reload" onclick="reloadSummary()">更新</button>
+      <div class="summary-top">
+        <div class="stat-cards" id="stat-cards"></div>
+        <div class="summary-controls">
+          <input type="search" id="summary-search" class="summary-search" placeholder="物件名で検索">
+          <span id="summary-last-updated" class="summary-last-updated"></span>
+          <button class="btn-reload" id="btn-reload" onclick="reloadSummary()">更新</button>
+        </div>
       </div>
-      <div class="summary-bar" id="summary-bar"></div>
       <div id="summary-loading" class="loading-inline" hidden>読み込み中...</div>
       <div id="summary-err" class="err-msg" hidden></div>
-      <div class="tbl-wrap">
-        <table id="summary-table" hidden>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>物件</th>
-              <th>担当者</th>
-              <th>状態</th>
-              <th>開始</th>
-              <th>完了</th>
-            </tr>
-          </thead>
-          <tbody id="summary-tbody"></tbody>
-        </table>
-      </div>
+      <div id="summary-content"></div>
       <div id="summary-empty" class="msg" hidden>該当する物件がありません</div>
     </div>
 
@@ -416,19 +433,34 @@
   <script>
     var CFG = window.DISPATCH_CONFIG || {};
     var S = {
-      idToken:      null,
-      today:        null,
-      summaryRows:  [],
-      supplyRows:   [],
-      currentTab:   'summary',
-      supplyLoaded: false
+      idToken:       null,
+      today:         null,
+      summaryRows:   [],
+      summaryFilter: '',
+      supplyRows:    [],
+      currentTab:    'summary',
+      supplyLoaded:  false
     };
-    var supplyActionTarget = null; // { idx, action }
+    var supplyActionTarget = null;
+    var autoRefreshTimer   = null;
+
+    var PROBLEM_TYPE_JA = {
+      guest_in:    'ゲストがいる',
+      no_key:      '鍵がない',
+      damage:      '破損あり',
+      supplies_out:'備品切れ',
+      other:       'その他'
+    };
 
     function todayJst() {
       var d = new Date();
       var jst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
       return jst.toISOString().slice(0, 10);
+    }
+
+    function nowHHMM() {
+      var now = new Date(Date.now() + 9 * 60 * 60 * 1000);
+      return String(now.getUTCHours()).padStart(2, '0') + ':' + String(now.getUTCMinutes()).padStart(2, '0');
     }
 
     function fmtTime(isoStr) {
@@ -485,14 +517,72 @@
     }
 
     function statusBadge(s) {
-      if (s === 'DONE')  return '<span class="badge badge-done">✓ 完了</span>';
-      if (s === 'DOING') return '<span class="badge badge-doing">🧹 作業中</span>';
+      if (s === 'DONE')    return '<span class="badge badge-done">✓ 完了</span>';
+      if (s === 'DOING')   return '<span class="badge badge-doing">🧹 作業中</span>';
+      if (s === 'PROBLEM') return '<span class="badge badge-problem">⚠ 問題</span>';
       return '<span class="badge badge-todo">⬜ 未着手</span>';
     }
 
     function supplyBadge(s) {
       if (s === 'DELIVERED') return '<span class="badge badge-delivered">✓ 納品済み</span>';
       return '<span class="badge badge-pending">⬜ 未確認</span>';
+    }
+
+    // ── shortName（test-short-name.js と同期）───────────────────────────
+    function isAddressContent(c) {
+      c = (c || '').trim();
+      if (c.indexOf(',') >= 0) return true;
+      if (/\d+-\d+/.test(c) || /\d+ー\d+/.test(c)) return true;
+      return false;
+    }
+
+    function findUniqueSuffix(base, content) {
+      var baseWords    = base.split(/\s+/).filter(Boolean);
+      var contentWords = content.split(/\s+/).filter(Boolean);
+      var maxMatch = 0;
+      for (var len = Math.min(contentWords.length - 1, baseWords.length); len > 0; len--) {
+        var cp = contentWords.slice(0, len).join(' ');
+        var bs = baseWords.slice(-len).join(' ');
+        if (cp.toLowerCase() === bs.toLowerCase()) { maxMatch = len; break; }
+      }
+      return contentWords.slice(maxMatch).join(' ');
+    }
+
+    function shortName(raw) {
+      var s = (raw || '').trim();
+      if (s.indexOf('(') < 0) return s;
+
+      s = s.replace(/[（(]([^）)]*)[）)]/g, function(match, content) {
+        return isAddressContent(content) ? '' : match;
+      });
+      s = s.replace(/\s+/g, ' ').trim();
+
+      var firstBracket = s.search(/[（(]/);
+      if (firstBracket < 0) return s;
+
+      var base = s.slice(0, firstBracket).trim();
+      var rest = s.slice(firstBracket);
+
+      var bracketRe = /[（(]([^）)]*)[）)]/g;
+      var m;
+      var result = base;
+      while ((m = bracketRe.exec(rest)) !== null) {
+        var content = m[1];
+        var pipeIdx = content.indexOf(' | ');
+        if (pipeIdx >= 0) content = content.slice(0, pipeIdx);
+        content = content.trim();
+        var slashIdx = content.indexOf(' / ');
+        if (slashIdx >= 0) {
+          var left  = content.slice(0, slashIdx).trim();
+          var right = content.slice(slashIdx + 3).trim();
+          if (left === right) content = left;
+        }
+        if (!content) continue;
+        var suffix = findUniqueSuffix(result, content);
+        if (suffix) result = result + ' ' + suffix;
+      }
+
+      return result.replace(/\s+/g, ' ').trim();
     }
 
     // ── タブ切り替え ──────────────────────────────────────────────────
@@ -542,79 +632,164 @@
       document.getElementById('error-box').hidden = false;
     }
 
-    // ── 一覧 ─────────────────────────────────────────────────────────
+    // ── 今日の一覧 ───────────────────────────────────────────────────
 
-    function buildStaffFilter(rows) {
-      var seen = {};
-      var names = [];
+    function setFilter(status) {
+      S.summaryFilter = (S.summaryFilter === status) ? '' : status;
+      renderSummary();
+    }
+
+    function buildProblemSection(rows) {
+      var html = '<div class="sum-section sum-section-problem">' +
+        '<div class="sum-section-hd"><span>⚠ 問題あり ' + rows.length + ' 件</span></div>' +
+        '<div class="tbl-wrap"><table>' +
+        '<thead><tr><th>-</th><th>物件</th><th>担当者</th><th>状態</th><th>種別</th><th>メモ</th></tr></thead>' +
+        '<tbody>';
       rows.forEach(function(r) {
-        var s = r.assignedStaff || '';
-        if (s && !seen[s]) { seen[s] = true; names.push(s); }
+        var typeJa = PROBLEM_TYPE_JA[r.problemType] || r.problemType || '—';
+        html += '<tr class="row-problem">' +
+          '<td>-</td>' +
+          '<td title="' + esc(r.propertyName) + '">' + esc(shortName(r.propertyName)) + '</td>' +
+          '<td style="white-space:nowrap">' + esc(r.assignedStaff || '(未定)') + '</td>' +
+          '<td>' + statusBadge('PROBLEM') + '</td>' +
+          '<td>' + esc(typeJa) + '</td>' +
+          '<td>' + esc(r.problemMemo || '—') + '</td>' +
+          '</tr>';
       });
-      names.sort();
+      html += '</tbody></table></div></div>';
+      return html;
+    }
 
-      var sel = document.getElementById('filter-staff');
-      var cur = sel.value;
-      sel.innerHTML = '<option value="">すべて</option>';
-      names.forEach(function(n) {
-        var opt = document.createElement('option');
-        opt.value = n; opt.textContent = n;
-        if (n === cur) opt.selected = true;
-        sel.appendChild(opt);
+    function buildUnassignedSection(rows) {
+      var sorted = rows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
+      var html = '<div class="sum-section sum-section-unassigned">' +
+        '<div class="sum-section-hd">' +
+        '<span>⚠ 担当未定 ' + rows.length + ' 件</span>' +
+        '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>' +
+        '</div>' +
+        '<div class="tbl-wrap"><table>' +
+        '<thead><tr><th>順</th><th>物件</th><th>担当者</th><th>状態</th><th>開始</th><th>完了</th></tr></thead>' +
+        '<tbody>';
+      sorted.forEach(function(r, i) {
+        html += '<tr>' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td title="' + esc(r.propertyName) + '">' + esc(shortName(r.propertyName)) + '</td>' +
+          '<td style="white-space:nowrap"><span style="color:#888">(未定)</span></td>' +
+          '<td>' + statusBadge(r.status) + '</td>' +
+          '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
+          '<td>' + (r.effectiveEndTime ? fmtTime(r.effectiveEndTime) : '') + '</td>' +
+          '</tr>';
       });
+      html += '</tbody></table></div></div>';
+      return html;
+    }
+
+    function buildStaffSection(staff, rows) {
+      var doneCount  = rows.filter(function(r) { return r.status === 'DONE';  }).length;
+      var doingCount = rows.filter(function(r) { return r.status === 'DOING'; }).length;
+      var detail = '';
+      if (doneCount || doingCount) {
+        var parts = [];
+        if (doneCount)  parts.push('完了 ' + doneCount + ' 件');
+        if (doingCount) parts.push('作業中 ' + doingCount + ' 件');
+        detail = '（' + parts.join('・') + '）';
+      }
+      var html = '<div class="sum-section sum-section-staff">' +
+        '<div class="sum-section-hd">' + esc(staff) + ' ' + rows.length + ' 件' + detail + '</div>' +
+        '<div class="tbl-wrap"><table>' +
+        '<thead><tr><th>順</th><th>物件</th><th>担当者</th><th>状態</th><th>開始</th><th>完了</th></tr></thead>' +
+        '<tbody>';
+      rows.forEach(function(r, i) {
+        var cls = '';
+        if (r.status === 'DONE')    cls = ' class="row-done"';
+        if (r.status === 'DOING')   cls = ' class="row-doing"';
+        html += '<tr' + cls + '>' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td title="' + esc(r.propertyName) + '">' + esc(shortName(r.propertyName)) + '</td>' +
+          '<td style="white-space:nowrap">' + esc(r.assignedStaff) + '</td>' +
+          '<td>' + statusBadge(r.status) + '</td>' +
+          '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
+          '<td>' + (r.effectiveEndTime ? fmtTime(r.effectiveEndTime) : '') + '</td>' +
+          '</tr>';
+      });
+      html += '</tbody></table></div></div>';
+      return html;
     }
 
     function renderSummary() {
-      var filterStaff  = document.getElementById('filter-staff').value;
-      var filterStatus = document.getElementById('filter-status').value;
+      var search = (document.getElementById('summary-search').value || '').trim().toLowerCase();
+      var filterStatus = S.summaryFilter;
 
-      var rows = S.summaryRows.filter(function(r) {
-        if (filterStaff  && r.assignedStaff !== filterStaff)  return false;
-        if (filterStatus && r.status        !== filterStatus) return false;
-        return true;
-      });
+      var searchedRows = search
+        ? S.summaryRows.filter(function(r) {
+            return r.propertyName.toLowerCase().indexOf(search) >= 0;
+          })
+        : S.summaryRows;
 
-      var total = S.summaryRows.length;
-      var done  = S.summaryRows.filter(function(r) { return r.status === 'DONE';  }).length;
-      var doing = S.summaryRows.filter(function(r) { return r.status === 'DOING'; }).length;
-      var todo  = total - done - doing;
-      document.getElementById('summary-bar').innerHTML =
-        '<div class="sbar-item"><span class="sbar-n">' + total + '</span> 件</div>' +
-        '<div class="sbar-item"><span class="sbar-n" style="color:#155724">' + done  + '</span> 完了</div>' +
-        '<div class="sbar-item"><span class="sbar-n" style="color:#856404">' + doing + '</span> 作業中</div>' +
-        '<div class="sbar-item"><span class="sbar-n" style="color:#888">'   + todo  + '</span> 未着手</div>';
+      var totalCount   = searchedRows.length;
+      var doneCount    = searchedRows.filter(function(r) { return r.status === 'DONE';    }).length;
+      var doingCount   = searchedRows.filter(function(r) { return r.status === 'DOING';   }).length;
+      var todoCount    = searchedRows.filter(function(r) { return r.status === 'TODO';    }).length;
+      var problemCount = searchedRows.filter(function(r) { return r.status === 'PROBLEM'; }).length;
+
+      function cardHtml(label, count, status) {
+        var active = filterStatus === status ? ' stat-card-active' : '';
+        return '<button class="stat-card' + active + '" onclick="setFilter(\'' + status + '\')">' +
+          '<span class="stat-n">' + count + '</span> ' + label + '</button>';
+      }
+      document.getElementById('stat-cards').innerHTML =
+        '<button class="stat-card' + (filterStatus === '' ? ' stat-card-active' : '') +
+        '" onclick="setFilter(\'\')">' +
+        '<span class="stat-n">' + totalCount + '</span> 件</button>' +
+        cardHtml('完了',    doneCount,    'DONE') +
+        cardHtml('作業中',  doingCount,   'DOING') +
+        cardHtml('未着手',  todoCount,    'TODO') +
+        cardHtml('⚠ 問題', problemCount, 'PROBLEM');
+
+      var rows = filterStatus
+        ? searchedRows.filter(function(r) { return r.status === filterStatus; })
+        : searchedRows;
 
       if (!rows.length) {
-        document.getElementById('summary-table').hidden = true;
+        document.getElementById('summary-content').innerHTML = '';
         document.getElementById('summary-empty').hidden = false;
         return;
       }
-
       document.getElementById('summary-empty').hidden = true;
-      document.getElementById('summary-table').hidden = false;
 
-      var tbody = document.getElementById('summary-tbody');
-      tbody.innerHTML = '';
-      rows.forEach(function(r, i) {
-        var tr = document.createElement('tr');
-        tr.innerHTML =
-          '<td>' + esc(r.order || (i + 1)) + '</td>' +
-          '<td>' + esc(r.propertyName) + '</td>' +
-          '<td>' + esc(r.assignedStaff || '(未定)') + '</td>' +
-          '<td>' + statusBadge(r.status) + '</td>' +
-          '<td>' + fmtTime(r.startedAt) + '</td>' +
-          '<td>' + fmtTime(r.effectiveEndTime) + '</td>';
-        tbody.appendChild(tr);
+      var problemRows = rows.filter(function(r) { return r.status === 'PROBLEM'; });
+      var otherRows   = rows.filter(function(r) { return r.status !== 'PROBLEM'; });
+
+      var html = '';
+      if (problemRows.length)  html += buildProblemSection(problemRows);
+
+      var unassignedRows = otherRows.filter(function(r) { return !r.assignedStaff; });
+      if (unassignedRows.length) html += buildUnassignedSection(unassignedRows);
+
+      var staffMap   = {};
+      var staffOrder = [];
+      otherRows.filter(function(r) { return !!r.assignedStaff; }).forEach(function(r) {
+        if (!staffMap[r.assignedStaff]) {
+          staffMap[r.assignedStaff] = [];
+          staffOrder.push(r.assignedStaff);
+        }
+        staffMap[r.assignedStaff].push(r);
       });
+      staffOrder.forEach(function(staff) {
+        var sRows = staffMap[staff].slice().sort(function(a, b) {
+          return (a.order || 0) - (b.order || 0);
+        });
+        html += buildStaffSection(staff, sRows);
+      });
+
+      document.getElementById('summary-content').innerHTML = html;
     }
 
     function applySummaryData(r) {
       S.summaryRows = r.rows || [];
-      buildStaffFilter(S.summaryRows);
       renderSummary();
     }
 
-    // 起動時の初回ロード（ADMIN 確認兼用）
     function initSummary() {
       callApi({ action: 'getAdminSummary', date: S.today }).then(function(r) {
         document.getElementById('loading').hidden = true;
@@ -639,17 +814,18 @@
 
         document.getElementById('app').hidden = false;
         applySummaryData(r);
+        document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
+        startAutoRefresh();
       }).catch(function(e) {
         showError('通信エラー: ' + (e.message || '不明'));
       });
     }
 
-    // 更新ボタン用（エラー表示は inline）
     function reloadSummary() {
       document.getElementById('btn-reload').disabled = true;
       document.getElementById('summary-loading').hidden = false;
       document.getElementById('summary-err').hidden    = true;
-      document.getElementById('summary-table').hidden  = true;
+      document.getElementById('summary-content').innerHTML = '';
       document.getElementById('summary-empty').hidden  = true;
 
       callApi({ action: 'getAdminSummary', date: S.today }).then(function(r) {
@@ -664,6 +840,7 @@
           return;
         }
         applySummaryData(r);
+        document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
       }).catch(function(e) {
         document.getElementById('summary-loading').hidden = true;
         document.getElementById('btn-reload').disabled = false;
@@ -672,6 +849,36 @@
         el.hidden = false;
       });
     }
+
+    function silentReloadSummary() {
+      if (document.visibilityState !== 'visible') return;
+      if (S.currentTab !== 'summary') return;
+      var searchEl = document.getElementById('summary-search');
+      if (document.activeElement === searchEl) return;
+
+      var scrollY = window.scrollY;
+      callApi({ action: 'getAdminSummary', date: S.today })
+        .then(function(r) {
+          if (!r.ok) return;
+          S.summaryRows = r.rows || [];
+          renderSummary();
+          window.scrollTo(0, scrollY);
+          document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
+        }).catch(function() {});
+    }
+
+    function startAutoRefresh() {
+      clearInterval(autoRefreshTimer);
+      autoRefreshTimer = setInterval(silentReloadSummary, 60000);
+    }
+
+    document.addEventListener('visibilitychange', function() {
+      if (document.visibilityState === 'visible' && S.currentTab === 'summary') {
+        silentReloadSummary();
+      }
+    });
+
+    document.getElementById('summary-search').addEventListener('input', renderSummary);
 
     // ── 備品パネル ───────────────────────────────────────────────────
 
@@ -865,10 +1072,6 @@
       });
     }
 
-    // ── フィルタ変更 ─────────────────────────────────────────────────
-    document.getElementById('filter-staff').addEventListener('change',  renderSummary);
-    document.getElementById('filter-status').addEventListener('change', renderSummary);
-
     // ── LIFF 初期化 ──────────────────────────────────────────────────
     liff.init({ liffId: CFG.ADMIN_LIFF_ID }).then(function() {
       if (!liff.isLoggedIn()) { liff.login(); return; }
@@ -895,8 +1098,6 @@
       document.getElementById('header-date').textContent = S.today;
       initSupplyFilters();
 
-      // getAdminSummary が ADMIN チェックを兼ねる。
-      // unauthorized なら no-access を表示、ok なら app を表示して一覧を描画する。
       initSummary();
     }).catch(function(e) {
       showError(e.message || '不明なエラー（LIFF init 失敗）');
