@@ -935,6 +935,20 @@
     .manual-range-btn.active { background: var(--green); color: #fff; border-color: var(--green); }
     .manual-range-btn:active { opacity: 0.75; }
     .manual-filter-count { font-size: 0.8rem; color: var(--muted); }
+    .manual-group { display: flex; flex-direction: column; gap: 0.5rem; }
+    .manual-group-header {
+      font-weight: 600; font-size: 0.84rem; padding: 0.4rem 0.2rem 0.2rem;
+      color: var(--fg); border-bottom: 1px solid var(--border);
+      display: flex; align-items: baseline; gap: 0.4rem; margin-top: 0.4rem;
+    }
+    .manual-group:first-child .manual-group-header { margin-top: 0; }
+    .manual-group-count { font-size: 0.74rem; color: var(--muted); font-weight: 400; }
+    @keyframes manual-highlight-in {
+      0% { background-color: #fff9c4; }
+      70% { background-color: #fff9c4; }
+      100% { background-color: var(--card); }
+    }
+    .manual-row--highlight { animation: manual-highlight-in 3s ease-out; }
     .manual-dup-warning {
       background: #fff8e1; border: 1px solid #ffd54f; border-radius: 6px;
       padding: 0.5rem 0.7rem; font-size: 0.82rem; margin: 0.4rem 0;
@@ -1304,6 +1318,7 @@
       <div id="manual-filter-bar" class="manual-filter-bar" hidden>
         <select id="manual-filter-prop" class="manual-form-sel"></select>
         <div class="manual-filter-range">
+          <button class="manual-range-btn" data-range="7days">7日以内</button>
           <button class="manual-range-btn active" data-range="all">すべて</button>
           <button class="manual-range-btn" data-range="this-month">今月</button>
           <button class="manual-range-btn" data-range="next-month">来月</button>
@@ -1578,7 +1593,8 @@
       manualIsSpot: false,         // スポットモード
       manualChangeUid: null,       // インライン変更中の UID
       manualFilterProp: '',        // 絞り込み物件（'' = すべて）
-      manualFilterRange: 'all',    // 'all' | 'this-month' | 'next-month'
+      manualFilterRange: 'all',    // 'all' | '7days' | 'this-month' | 'next-month'
+      manualLastAddedKey: null,    // 'propName|dtend' — 追加後ハイライト用
       bulkRows: [],                // まとめて追加の行データ
       // 部屋割り振りパネル
       roomList:         null,  // { "PropA": ["101","201"], ... } | null（未取得）
@@ -2639,10 +2655,19 @@
       if (S.manualFilterProp) {
         all = all.filter(function(r) { return r.propName === S.manualFilterProp; });
       }
-      if (S.manualFilterRange === 'this-month' || S.manualFilterRange === 'next-month') {
+      var range = S.manualFilterRange;
+      if (range === '7days') {
+        var t = today();
+        var limitD = new Date();
+        limitD.setDate(limitD.getDate() + 6);
+        var limit = limitD.getFullYear() + '-' +
+          String(limitD.getMonth() + 1).padStart(2, '0') + '-' +
+          String(limitD.getDate()).padStart(2, '0');
+        all = all.filter(function(r) { return r.dtend >= t && r.dtend <= limit; });
+      } else if (range === 'this-month' || range === 'next-month') {
         var now = new Date();
         // 来月は必ず翌月1日から求める（月末で setMonth すると翌々月になるバグを防ぐ）
-        var base = (S.manualFilterRange === 'next-month')
+        var base = (range === 'next-month')
           ? new Date(now.getFullYear(), now.getMonth() + 1, 1)
           : now;
         var ym = base.getFullYear() + '-' + String(base.getMonth() + 1).padStart(2, '0');
@@ -2695,6 +2720,47 @@
       bar.querySelectorAll('.manual-range-btn').forEach(function(btn) {
         btn.classList.toggle('active', btn.dataset.range === S.manualFilterRange);
       });
+
+    }
+
+    function buildManualRowHtml(r) {
+      var isSpotRow  = !!(r.note && r.note.startsWith('[SPOT]'));
+      var chkin      = (!isSpotRow && r.dtstart) ? 'チェックイン: ' + esc(r.dtstart) : '';
+      var chkout     = (isSpotRow ? '清掃日: ' : 'チェックアウト: ') + esc(r.dtend);
+      var sameDayStr = (!isSpotRow && r.sameDay) ? ' / 同日イン: あり' : '';
+      var meta = [];
+      if (!isSpotRow) {
+        if (r.guestName) meta.push(esc(r.guestName));
+        if (r.note)      meta.push(esc(r.note));
+      }
+      var spotBadge = isSpotRow ? '<span class="manual-spot-badge">スポット</span>' : '';
+      var badge = manualBadgeHtml(r.uid);
+      var isChanging = (S.manualChangeUid === r.uid);
+      var rowKey = esc(r.propName) + '|' + esc(r.dtend);
+      var h = '<div class="manual-row" data-uid="' + esc(r.uid) + '" data-rowkey="' + rowKey + '">';
+      h += '<div class="manual-row-prop">' + esc(r.propName) + spotBadge + badge + '</div>';
+      h += '<div class="manual-row-dates">';
+      if (chkin) h += chkin + ' / ';
+      h += chkout + sameDayStr;
+      h += '</div>';
+      if (meta.length) h += '<div class="manual-row-meta">' + meta.join(' ／ ') + '</div>';
+      if (r.uid) {
+        h += '<div class="manual-row-actions">';
+        h += '<button class="btn-manual-chg" data-uid="' + esc(r.uid) + '">変更</button>';
+        h += '<button class="btn-manual-del" data-uid="' + esc(r.uid) + '" data-prop="' + esc(r.propName) + '">削除</button>';
+        h += '</div>';
+        if (isChanging) {
+          h += '<div class="manual-inline-change" id="manual-change-form-' + esc(r.uid) + '">';
+          h += '<label>新しいチェックアウト日</label>';
+          h += '<input type="date" id="manual-change-dtend-' + esc(r.uid) + '" value="' + esc(r.dtend) + '">';
+          h += '<div class="manual-inline-change-btns">';
+          h += '<button class="btn-manual-save btn-manual-change-submit" data-uid="' + esc(r.uid) + '" data-prop="' + esc(r.propName) + '" style="font-size:0.78rem">保存</button>';
+          h += '<button class="btn-manual-form-cancel btn-manual-change-close" data-uid="' + esc(r.uid) + '" style="font-size:0.78rem">閉じる</button>';
+          h += '</div></div>';
+        }
+      }
+      h += '</div>';
+      return h;
     }
 
     function renderManualList() {
@@ -2718,45 +2784,39 @@
         el.innerHTML = '<div class="manual-empty">この条件に一致する予約はありません</div>';
         return;
       }
-      var html = '';
+
+      // 物件ごとにグループ化（並び順を維持したまま最初の出現順でグループ順を決める）
+      var groups = [];
+      var groupMap = {};
       list.forEach(function(r) {
-        var isSpotRow  = !!(r.note && r.note.startsWith('[SPOT]'));
-        var chkin      = (!isSpotRow && r.dtstart) ? 'チェックイン: ' + esc(r.dtstart) : '';
-        var chkout     = (isSpotRow ? '清掃日: ' : 'チェックアウト: ') + esc(r.dtend);
-        var sameDayStr = (!isSpotRow && r.sameDay) ? ' / 同日イン: あり' : '';
-        var meta = [];
-        if (!isSpotRow) {
-          if (r.guestName) meta.push(esc(r.guestName));
-          if (r.note)      meta.push(esc(r.note));
+        if (!groupMap[r.propName]) {
+          groupMap[r.propName] = [];
+          groups.push(r.propName);
         }
-        var spotBadge = isSpotRow ? '<span class="manual-spot-badge">スポット</span>' : '';
-        var badge = manualBadgeHtml(r.uid);
-        var isChanging = (S.manualChangeUid === r.uid);
-        html += '<div class="manual-row" data-uid="' + esc(r.uid) + '">';
-        html += '<div class="manual-row-prop">' + esc(r.propName) + spotBadge + badge + '</div>';
-        html += '<div class="manual-row-dates">';
-        if (chkin) html += chkin + ' / ';
-        html += chkout + sameDayStr;
-        html += '</div>';
-        if (meta.length) html += '<div class="manual-row-meta">' + meta.join(' ／ ') + '</div>';
-        if (r.uid) {
-          html += '<div class="manual-row-actions">';
-          html += '<button class="btn-manual-chg" data-uid="' + esc(r.uid) + '">変更</button>';
-          html += '<button class="btn-manual-del" data-uid="' + esc(r.uid) + '" data-prop="' + esc(r.propName) + '">削除</button>';
-          html += '</div>';
-          if (isChanging) {
-            html += '<div class="manual-inline-change" id="manual-change-form-' + esc(r.uid) + '">';
-            html += '<label>新しいチェックアウト日</label>';
-            html += '<input type="date" id="manual-change-dtend-' + esc(r.uid) + '" value="' + esc(r.dtend) + '">';
-            html += '<div class="manual-inline-change-btns">';
-            html += '<button class="btn-manual-save btn-manual-change-submit" data-uid="' + esc(r.uid) + '" data-prop="' + esc(r.propName) + '" style="font-size:0.78rem">保存</button>';
-            html += '<button class="btn-manual-form-cancel btn-manual-change-close" data-uid="' + esc(r.uid) + '" style="font-size:0.78rem">閉じる</button>';
-            html += '</div></div>';
-          }
-        }
+        groupMap[r.propName].push(r);
+      });
+
+      var html = '';
+      groups.forEach(function(prop) {
+        var items = groupMap[prop];
+        html += '<div class="manual-group">';
+        html += '<div class="manual-group-header">' + esc(prop) +
+          ' <span class="manual-group-count">（' + items.length + '件）</span></div>';
+        items.forEach(function(r) { html += buildManualRowHtml(r); });
         html += '</div>';
       });
       el.innerHTML = html;
+
+      // 追加後ハイライト（`propName|dtend` で一致する最初の行）
+      if (S.manualLastAddedKey) {
+        var hKey = S.manualLastAddedKey;
+        el.querySelectorAll('.manual-row').forEach(function(row) {
+          if (row.dataset.rowkey === hKey) {
+            row.classList.add('manual-row--highlight');
+            setTimeout(function() { S.manualLastAddedKey = null; }, 3500);
+          }
+        });
+      }
 
       // イベント委任でボタンを処理
       el.querySelectorAll('.btn-manual-chg').forEach(function(btn) {
@@ -3117,6 +3177,10 @@
         // 保存成功直後にローカルリストに追加して重複判定をすぐ有効にする（loadManualReservations で消えない）
         if (!S.manualLocalAdds) S.manualLocalAdds = [];
         S.manualLocalAdds.push({ propName: propName, dtend: dtend });
+
+        // 追加後ハイライト用キーをセット（renderManualList でマッチした行にアニメーションを付ける）
+        S.manualLastAddedKey = propName + '|' + dtend;
+        setTimeout(function() { S.manualLastAddedKey = null; }, 6 * 60 * 1000); // 6分で安全消去
 
         if (continueAdding) {
           var dateLabel = dtend.slice(5, 10).replace('-', '/');
