@@ -16,8 +16,33 @@
   }
 
   var BOOL_COLS   = ['CalendarSyncEnabled', 'NotifyEnabled', 'AlbumRequired', 'Active', 'AnomalyMuted'];
-  var AMOUNT_COLS = ['CleaningUnitPrice', 'ExtraFee', 'FixedCleaningCost'];
+  var AMOUNT_COLS = [];
   var URL_COLS    = ['iCalURL', 'ManualUrl'];
+
+  var COL_LABELS = {
+    PropertyName:        '物件名',
+    iCalURL:             '予約カレンダー（iCal）URL',
+    ManualUrl:           'マニュアルURL',
+    ManualShortUrl:      'マニュアル短縮URL',
+    Source:              '予約元',
+    Area:                'エリア',
+    CheckinTime:         'チェックイン時間',
+    Password:            '入室情報（暗証番号など）',
+    Owner:               'オーナー',
+    LinenType:           'リネン種別',
+    DefaultCleaner:      '既定の清掃員',
+    CalendarId:          'Googleカレンダー ID',
+    CalendarSyncEnabled: 'カレンダー連携',
+    NotifyEnabled:       '通知',
+    AlbumRequired:       '写真アルバム必須',
+    OtherTags:           'その他タグ',
+    Active:              '有効',
+    AnomalyMuted:        '異常検知の対象外',
+    DisplayName:         '表示名',
+    AirhostListingCore:  'Airhost 照合キー',
+    CleanHours:          '清掃所要時間（時間）',
+    BillingTo:           '請求先'
+  };
 
   // cleaninghub コード.js と同じ判定: 空欄は有効、ON/TRUE/1/YES/ACTIVE は有効、それ以外は無効
   function isActive_(v) {
@@ -42,7 +67,7 @@
     },
     {
       label: 'オーナー',
-      cols: ['Owner', 'OwnerLineId']
+      cols: ['Owner']
     },
     {
       label: 'カレンダー',
@@ -54,7 +79,7 @@
     },
     {
       label: '請求',
-      cols: ['CleaningUnitPrice', 'ExtraFee', 'FixedCleaningCost', 'BillingTo', 'DefaultInvoiceDate', 'DefaultPaidDate']
+      cols: ['BillingTo']
     },
     {
       label: 'パスワード',
@@ -360,7 +385,7 @@
 
     var fieldErr = (t.fieldErr && t.fieldErr[col]) ? t.fieldErr[col] : '';
     var html = '<div class="pm-field">' +
-      '<label>' + esc(col) + (readOnly ? ' <span style="color:#aaa;font-size:0.75rem">(変更不可)</span>' : '') + '</label>';
+      '<label>' + esc(COL_LABELS[col] || col) + (readOnly ? ' <span style="color:#aaa;font-size:0.75rem">(変更不可)</span>' : '') + '</label>';
 
     if (readOnly) {
       html += '<input type="text" value="' + esc(currentVal) + '" disabled>';
