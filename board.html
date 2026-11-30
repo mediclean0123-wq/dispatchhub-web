@@ -10,13 +10,16 @@
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --green:  #00a84f;
-      --accent: #00a84f;
-      --fg:     #222;
-      --bg:     #f4f4f4;
-      --card:   #fff;
-      --border: #e0e0e0;
-      --muted:  #888;
+      --header-bg: #16315a;
+      --accent:    #2d8fd5;
+      --band-bg:   #8ec9e8;
+      --band-fg:   #16315a;
+      --green:     #00a84f;
+      --fg:        #1e2d3d;
+      --bg:        #eef5fb;
+      --card:      #fff;
+      --border:    #c8dded;
+      --muted:     #4a6480;
     }
     body {
       font-family: -apple-system, "Hiragino Sans", "Meiryo", sans-serif;
@@ -53,9 +56,27 @@
       font-size: 0.9rem; font-family: inherit; cursor: pointer; color: var(--muted);
     }
     .tab-btn.active {
-      color: var(--green); border-bottom: 3px solid var(--green);
+      color: var(--accent); border-bottom: 3px solid var(--accent);
       margin-bottom: -2px; font-weight: bold;
     }
+
+    /* ── アプリヘッダー ── */
+    .app-header {
+      background: var(--header-bg); color: #fff;
+      padding: 0.5rem 1rem; display: flex; align-items: center;
+      justify-content: space-between; gap: 0.5rem;
+    }
+    .app-header-title { font-size: 1rem; font-weight: bold; }
+    .app-header-right  { display: flex; align-items: center; gap: 0.5rem; }
+    .app-header-date   { font-size: 0.82rem; opacity: 0.9; }
+    .app-header-admin-link {
+      font-size: 0.78rem; font-family: inherit; font-weight: normal;
+      color: #fff; background: rgba(255,255,255,0.18);
+      border: 1px solid rgba(255,255,255,0.5); border-radius: 5px;
+      padding: 0.25rem 0.6rem; text-decoration: none; white-space: nowrap;
+      transition: background 0.15s;
+    }
+    .app-header-admin-link:hover { background: rgba(255,255,255,0.32); }
 
     /* ── パネル ── */
     .panel { padding: 0.75rem; }
@@ -297,6 +318,10 @@
     }
     .prog-section-title { font-size: 0.8rem; font-weight: bold; color: var(--muted); }
     .prog-section-remain { font-size: 0.72rem; color: var(--muted); }
+    .prog-section-problem .prog-section-header { border-bottom-color: #e57373; }
+    .prog-section-problem .prog-section-title  { color: #c62828; }
+    .prog-row-problem { background: #fde8e8 !important; border-color: #ef9a9a !important; }
+    .prog-row-problem .sched-prop-name { color: #c62828; }
 
     /* ── タイルグリッド ── */
     .prog-tiles-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; }
@@ -1144,6 +1169,14 @@
   <div id="app" hidden>
     <div id="session-banner" class="session-banner" hidden>
       ログインの有効期限が切れました。画面を開き直してください
+    </div>
+
+    <div class="app-header">
+      <span class="app-header-title">管理ボード</span>
+      <div class="app-header-right">
+        <span class="app-header-date" id="app-header-date"></span>
+        <a href="pc-admin.html" class="app-header-admin-link">PC管理画面</a>
+      </div>
     </div>
 
     <nav class="tabs">
@@ -2415,6 +2448,18 @@
       });
     }
 
+    // 同じ action+date の呼び出しが進行中なら結果を使い回す
+    var _inflightCalls = {};
+    function callApiOnce(body) {
+      var key = body.action + '|' + (body.date || '') + '|' + (body.fromDate || '') + '|' + (body.toDate || '');
+      if (_inflightCalls[key]) return _inflightCalls[key];
+      var prom = callApi(body);
+      _inflightCalls[key] = prom;
+      prom.then(function() { delete _inflightCalls[key]; })
+          .catch(function() { delete _inflightCalls[key]; });
+      return prom;
+    }
+
     // ── 物件名検索：複数日データ取得 ─────────────────────────────────
     function loadScheduleSearchData() {
       // 範囲データは loadScheduleTab が取得済み。未取得なら取得を開始して描画を待つ。
@@ -3396,7 +3441,7 @@
         ? Promise.resolve(null)
         : callApi({ action: 'getCleanerList' });
 
-      var progressProm = callApi({ action: 'getProgress', date: fromDate });
+      var progressProm = callApiOnce({ action: 'getProgress', date: fromDate });
 
       return Promise.all([
         callApi({ action: 'getScheduleRange', fromDate: fromDate, toDate: toDate, forceFresh: !!_forceFresh }),
@@ -3890,7 +3935,7 @@
 
       Promise.all([
         callApi({ action: 'getSchedule', date: S.progressDate, forceFresh: !!_forceFresh }),
-        callApi({ action: 'getProgress',  date: S.progressDate }),
+        callApiOnce({ action: 'getProgress', date: S.progressDate }),
         cleanerProm
       ]).then(function(res) {
         var sr = res[0], pr = res[1], cr = res[2];
@@ -4110,6 +4155,7 @@
          status === 'DOING' ? ' prog-row-doing' :
          status === 'ARRIVED' ? ' prog-row-arrived' :
          status === 'ALMOST' ? ' prog-row-almost' :
+         status === 'PROBLEM' ? ' prog-row-problem' :
          (status === 'TODO' && pd.linen === 'DONE') ? ' prog-row-linen-stage' : '');
 
       var numHtml = (typeof num !== 'undefined')
@@ -4148,23 +4194,32 @@
         return;
       }
 
-      var groups = {}, staffOrder = [];
-      items.forEach(function(item) {
-        var s = item.staff || '';
-        if (!groups[s]) { groups[s] = []; staffOrder.push(s); }
-        groups[s].push(item);
+      // PC管理画面と同じ順: 問題あり → 担当未定 → スタッフ別
+      var problemItems    = items.filter(function(i) {
+        return getEffectiveProgress(i.propertyName).status === 'PROBLEM';
       });
-      staffOrder.sort(function(a, b) {
-        if (a === '') return 1;   // 未担当（未設定）は最後
-        if (b === '') return -1;
-        return a < b ? -1 : a > b ? 1 : 0;
+      var unassignedItems = items.filter(function(i) {
+        return !i.staff && getEffectiveProgress(i.propertyName).status !== 'PROBLEM';
+      });
+      var assignedItems   = items.filter(function(i) {
+        return !!i.staff && getEffectiveProgress(i.propertyName).status !== 'PROBLEM';
       });
 
+      // スタッフ別グループ化
+      var staffGroups = {}, staffOrder = [];
+      assignedItems.forEach(function(item) {
+        var s = item.staff;
+        if (!staffGroups[s]) { staffGroups[s] = []; staffOrder.push(s); }
+        staffGroups[s].push(item);
+      });
+      staffOrder.sort(function(a, b) { return a < b ? -1 : a > b ? 1 : 0; });
+
       var html = '';
-      var inOrderMode  = !!S.progOrderMode;
-      var orderStaff   = S.progOrderMode || '';
-      staffOrder.forEach(function(staffName) {
-        var sItems = groups[staffName].slice().sort(function(a, b) {
+      var inOrderMode = !!S.progOrderMode;
+      var orderStaff  = S.progOrderMode || '';
+
+      function renderSection(sItems, staffName, extraCls) {
+        sItems = sItems.slice().sort(function(a, b) {
           return (a.order || 9999) - (b.order || 9999);
         });
 
@@ -4175,20 +4230,18 @@
         var remain = total - done;
         var undone = total - done;
 
-        // 「順番を決める」ボタン: ADMIN、スタッフ担当あり、順番モード中は他スタッフへ非表示
         var showOrderBtn = S.isAdmin && staffName && (!inOrderMode || orderStaff === staffName);
         var orderBtnHtml = showOrderBtn
           ? '<button class="btn-prog-order" onclick="enterProgOrderMode(\'' + staffName.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')">順番を決める</button>'
           : '';
 
-        html += '<div class="prog-section">' +
+        html += '<div class="prog-section' + (extraCls ? ' ' + extraCls : '') + '">' +
           '<div class="prog-section-header">' +
             '<span class="prog-section-title">' + esc(staffName || '未担当') + '</span>' +
             '<span class="prog-section-remain">残り' + remain + '件（完了 ' + done + '/' + total + '）</span>' +
             orderBtnHtml +
           '</div>';
 
-        // 順番モード中のスタッフに操作バーを表示
         if (inOrderMode && orderStaff === staffName) {
           var tapped = S.progTapList.length;
           html += '<div class="prog-order-bar">' +
@@ -4204,7 +4257,6 @@
         sItems.forEach(function(it, i) { numMap[it.propertyName] = i + 1; });
 
         if (isThisOrderMode) {
-          // タップ順番モード: 旧タイルスタイルを維持
           html += '<div class="prog-tiles prog-tiles-staff">';
           sItems.forEach(function(item) {
             var isDone = getEffectiveProgress(item.propertyName).status === 'DONE';
@@ -4240,7 +4292,6 @@
           });
           html += '</div>';
         } else {
-          // 通常表示: 統一行スタイル
           html += '<div class="prog-list">';
           sItems.forEach(function(item) {
             html += buildProgRow(item, numMap[item.propertyName], 'staff');
@@ -4248,6 +4299,12 @@
           html += '</div>';
         }
         html += '</div>';
+      }
+
+      if (problemItems.length)    renderSection(problemItems,    '⚠ 問題あり', 'prog-section-problem');
+      if (unassignedItems.length) renderSection(unassignedItems, '担当未定', '');
+      staffOrder.forEach(function(staffName) {
+        renderSection(staffGroups[staffName], staffName, '');
       });
 
       container.innerHTML = html;
@@ -5872,7 +5929,24 @@
       // 今後の清掃予定タブ：担当変更セレクト（change 委譲）
       document.getElementById('panel-schedule').addEventListener('change', function(e) {
         var sel = e.target.closest('[data-sched-assign-key]');
-        if (sel) { changeScheduleStaff(sel.dataset.schedAssignKey, sel.value); }
+        if (!sel) return;
+        var key = sel.dataset.schedAssignKey;
+        var parts = key.split('\t');
+        var propName = parts[0], date = parts[1];
+        var newStaff = sel.value;
+        // 変更前の担当者をデータモデルから取得
+        var oldStaff = '';
+        S.scheduleSearchItems.forEach(function(i) {
+          if (i.propertyName === propName && i.date === date) oldStaff = i.staff || '';
+        });
+        if (newStaff === oldStaff) return;
+        var oldLabel = oldStaff || '未担当';
+        var newLabel = newStaff || '未担当';
+        if (!confirm(propName + ' の担当を「' + oldLabel + '」→「' + newLabel + '」に変更しますか？')) {
+          sel.value = oldStaff;
+          return;
+        }
+        changeScheduleStaff(key, newStaff);
       });
 
       document.getElementById('btn-album-resend').addEventListener('click', function() {
@@ -5971,6 +6045,14 @@
       document.getElementById('loading').hidden = true;
       document.getElementById('app').hidden     = false;
 
+      // ヘッダーの日付を設定
+      var _hd = document.getElementById('app-header-date');
+      if (_hd) {
+        var _dow = ['日','月','火','水','木','金','土'];
+        var _now = new Date();
+        _hd.textContent = (_now.getMonth()+1) + '/' + _now.getDate() + '（' + _dow[_now.getDay()] + '）';
+      }
+
       loadProgress();
       startProgressTimer();
 
@@ -5983,39 +6065,8 @@
         }
       }).catch(function() {});
 
-      // 案A: ボタンを先に表示（データ取得後に再判定）
+      // 部屋番号振り分けボタン: データはパネルを開いたときに初めて取得する
       document.getElementById('btn-open-room-assign').hidden = false;
-      // 案B: getRoomList と getRoomAssignStatus を並行取得
-      Promise.all([
-        callApi({ action: 'getRoomList' }),
-        callApi({ action: 'getRoomAssignStatus' })
-      ]).then(function(results) {
-        var rl = results[0], ras = results[1];
-        if (!rl.ok || !rl.rooms || Object.keys(rl.rooms).length === 0) {
-          document.getElementById('btn-open-room-assign').hidden = true;
-          return;
-        }
-        if (!ras.ok) {
-          document.getElementById('btn-open-room-assign').hidden = true;
-          return;
-        }
-        S.roomList         = rl.rooms;
-        S.raRows           = ras.rows || [];
-        S.raAssignedByDate = ras.assignedRoomsByDate || {};
-        updateRoomAssignBadge();
-
-        // stale データを描画後、forceFresh で1回だけ再取得する（無限ループしない）
-        if (ras.stale) {
-          callApi({ action: 'getRoomAssignStatus', forceFresh: true }).then(function(ras2) {
-            if (!ras2.ok) return;
-            S.raRows           = ras2.rows || [];
-            S.raAssignedByDate = ras2.assignedRoomsByDate || {};
-            updateRoomAssignBadge();
-          }).catch(function() {});
-        }
-      }).catch(function() {
-        document.getElementById('btn-open-room-assign').hidden = true;
-      });
     }).catch(function(e) {
       document.getElementById('loading').hidden = true;
       var el = document.getElementById('error');
