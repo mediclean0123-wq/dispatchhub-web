@@ -9,6 +9,7 @@
   <script src="pc-master.js"></script>
   <script src="pc-master-sheets.js"></script>
   <script src="pc-assign.js"></script>
+  <script src="pc-admin-summary.js"></script>
   <script src="pc-manual.js"></script>
   <style>
     [hidden] { display: none !important; }
@@ -336,6 +337,49 @@
       background: var(--accent); color: #fff; border: none; border-radius: 8px;
       font-size: 0.9rem; font-family: inherit; cursor: pointer; font-weight: bold;
     }
+
+    /* ── 統合テーブル (Phase C) ── */
+    .sum-tbl-wrap {
+      border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+      box-shadow: 0 2px 6px rgba(30,60,100,0.07); margin-bottom: 0.6rem;
+    }
+    .sum-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; background: var(--card); }
+    .sum-tbl th {
+      background: var(--th-bg); padding: 0.35rem 0.6rem; text-align: left;
+      font-size: 0.78rem; color: var(--muted); border-bottom: 1px solid var(--border);
+      white-space: nowrap; overflow: hidden;
+    }
+    .sum-tbl td {
+      padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--border);
+      font-size: 0.84rem; vertical-align: middle; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap;
+    }
+    .sum-tbl tbody tr:last-child td { border-bottom: none; }
+    .sum-sec-hd td {
+      padding: 0.3rem 0.75rem; font-size: 0.84rem; font-weight: bold;
+      border-bottom: 1px solid var(--border); overflow: visible; white-space: nowrap;
+    }
+    .sum-sec-hd--problem    td { background: var(--s-prob-bg);  color: var(--s-prob-fg); }
+    .sum-sec-hd--unassigned td { background: var(--s-doing-bg); color: var(--s-doing-fg); }
+    .sum-sec-hd--staff      td { background: var(--band-bg);    color: var(--band-fg); }
+    .sum-sec-hd--area       td { background: #e8f0fb;           color: #16315a; }
+    .sum-view-row { display: flex; gap: 0.4rem; margin-bottom: 0.5rem; align-items: center; }
+    .sum-view-btn {
+      padding: 0.28rem 0.75rem; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--card); color: var(--muted); font-size: 0.82rem;
+      font-family: inherit; cursor: pointer; transition: background 0.1s;
+    }
+    .sum-view-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: bold; }
+    .sum-chip-row { display: flex; gap: 0.4rem; margin-bottom: 0.6rem; flex-wrap: wrap; align-items: center; }
+    .sum-chip {
+      padding: 0.2rem 0.6rem; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted); font-size: 0.8rem;
+      font-family: inherit; cursor: pointer; transition: background 0.1s;
+    }
+    .sum-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: bold; }
+    .sum-chip--problem.active    { background: var(--s-prob-fg); border-color: var(--s-prob-fg); }
+    .sum-chip--unassigned.active { background: #c47600; border-color: #c47600; }
+    .sum-checkin-time { font-size: 0.75rem; color: var(--muted); margin-left: 0.3rem; opacity: 0.85; }
   </style>
 </head>
 <body>
@@ -391,6 +435,7 @@
 
     <!-- 今日の一覧パネル -->
     <div class="panel" id="panel-summary">
+      <div id="summary-view-row" class="sum-view-row"></div>
       <div class="summary-top">
         <div class="stat-cards" id="stat-cards"></div>
         <div class="summary-controls">
@@ -399,6 +444,7 @@
           <button class="btn-reload" id="btn-reload" onclick="reloadSummary()">更新</button>
         </div>
       </div>
+      <div id="summary-chip-row" class="sum-chip-row"></div>
       <div id="summary-notices"></div>
       <div class="summary-hints">
         <span class="summary-hint-item">手入力予約は<a href="https://liff.line.me/2012021038-TOsuVg6o" target="_blank" rel="noopener noreferrer">管理ボードの清掃スケジュール</a>から</span>
@@ -510,6 +556,8 @@
       today:              null,
       summaryRows:        [],
       summaryFilter:      '',
+      summaryView:        'staff',
+      summaryChips:       { incomplete: false, problem: false, unassigned: false },
       supplyRows:         [],
       currentTab:         'summary',
       currentGrp:         'daily',
@@ -743,86 +791,95 @@
       renderSummary();
     }
 
-    function buildProblemSection(rows) {
-      var html = '<div class="sum-section sum-section-problem">' +
-        '<div class="sum-section-hd"><span>⚠ 問題あり ' + rows.length + ' 件</span></div>' +
-        '<div class="tbl-wrap"><table>' +
-        '<thead><tr><th>-</th><th>物件</th><th>担当者</th><th>状態</th><th>種別</th><th>メモ</th></tr></thead>' +
-        '<tbody>';
-      rows.forEach(function(r) {
-        var typeJa = PROBLEM_TYPE_JA[r.problemType] || r.problemType || '—';
-        html += '<tr class="row-problem">' +
-          '<td>-</td>' +
-          '<td title="' + esc(r.propertyName) + '">' + esc(shortName(r.propertyName)) + '</td>' +
-          '<td style="white-space:nowrap">' + esc(r.assignedStaff || '(未定)') + '</td>' +
-          '<td>' + statusBadge('PROBLEM') + '</td>' +
-          '<td>' + esc(typeJa) + '</td>' +
-          '<td>' + esc(r.problemMemo || '—') + '</td>' +
-          '</tr>';
-      });
-      html += '</tbody></table></div></div>';
-      return html;
-    }
-
-    function buildUnassignedSection(rows) {
-      var sorted = rows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
-      var html = '<div class="sum-section sum-section-unassigned">' +
-        '<div class="sum-section-hd">' +
-        '<span>⚠ 担当未定 ' + rows.length + ' 件</span>' +
-        '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>' +
-        '</div>' +
-        '<div class="tbl-wrap"><table>' +
-        '<thead><tr><th>順</th><th>物件</th><th>担当者</th><th>状態</th><th>開始</th><th>完了</th></tr></thead>' +
-        '<tbody>';
-      sorted.forEach(function(r, i) {
-        html += '<tr>' +
-          '<td>' + (i + 1) + '</td>' +
-          '<td title="' + esc(r.propertyName) + '">' + esc(shortName(r.propertyName)) + '</td>' +
-          '<td style="white-space:nowrap"><span style="color:#888">(未定)</span></td>' +
-          '<td>' + statusBadge(r.status) + '</td>' +
-          '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
-          '<td>' + (r.effectiveEndTime ? fmtTime(r.effectiveEndTime) : '') + '</td>' +
-          '</tr>';
-      });
-      html += '</tbody></table></div></div>';
-      return html;
-    }
-
-    function buildStaffSection(staff, rows) {
-      var doneCount  = rows.filter(function(r) { return r.status === 'DONE';  }).length;
-      var doingCount = rows.filter(function(r) { return r.status === 'DOING'; }).length;
-      var detail = '';
-      if (doneCount || doingCount) {
-        var parts = [];
-        if (doneCount)  parts.push('完了 ' + doneCount + ' 件');
-        if (doingCount) parts.push('作業中 ' + doingCount + ' 件');
-        detail = '（' + parts.join('・') + '）';
+    function buildSummaryRow_(r, idx) {
+      var cls = '';
+      if (r.status === 'DONE')    cls = ' class="row-done"';
+      if (r.status === 'DOING')   cls = ' class="row-doing"';
+      if (r.status === 'PROBLEM') cls = ' class="row-problem"';
+      var statusHtml;
+      if (r.status === 'PROBLEM' && r.problemType) {
+        var typeJa = PROBLEM_TYPE_JA[r.problemType] || r.problemType;
+        statusHtml = '<span class="badge badge-problem" title="' + esc(r.problemMemo || '') + '">⚠ ' + esc(typeJa) + '</span>';
+      } else {
+        statusHtml = statusBadge(r.status);
       }
-      var html = '<div class="sum-section sum-section-staff">' +
-        '<div class="sum-section-hd">' + esc(staff) + ' ' + rows.length + ' 件' + detail + '</div>' +
-        '<div class="tbl-wrap"><table>' +
-        '<thead><tr><th>順</th><th>物件</th><th>担当者</th><th>状態</th><th>開始</th><th>完了</th></tr></thead>' +
-        '<tbody>';
-      rows.forEach(function(r, i) {
-        var cls = '';
-        if (r.status === 'DONE')    cls = ' class="row-done"';
-        if (r.status === 'DOING')   cls = ' class="row-doing"';
-        html += '<tr' + cls + '>' +
-          '<td>' + (i + 1) + '</td>' +
-          '<td title="' + esc(r.propertyName) + '">' + esc(shortName(r.propertyName)) + '</td>' +
-          '<td style="white-space:nowrap">' + esc(r.assignedStaff) + '</td>' +
-          '<td>' + statusBadge(r.status) + '</td>' +
-          '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
-          '<td>' + (r.effectiveEndTime ? fmtTime(r.effectiveEndTime) : '') + '</td>' +
-          '</tr>';
+      var propHtml = esc(shortName(r.propertyName));
+      if (S.summaryView === 'time' && r.checkinTime) {
+        propHtml += ' <span class="sum-checkin-time">' + esc(r.checkinTime) + '</span>';
+      }
+      return '<tr' + cls + '>' +
+        '<td>' + idx + '</td>' +
+        '<td title="' + esc(r.propertyName) + '">' + propHtml + '</td>' +
+        '<td>' + esc(r.assignedStaff || '(未定)') + '</td>' +
+        '<td>' + statusHtml + '</td>' +
+        '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
+        '<td>' + (r.effectiveEndTime ? fmtTime(r.effectiveEndTime) : '') + '</td>' +
+        '<td>' + esc(r.area || '') + '</td>' +
+        '</tr>';
+    }
+
+    function buildUnifiedTable_(allRows) {
+      var COLS = 7;
+      var pas  = window.PcAdminSummary;
+      var view = S.summaryView;
+
+      var problemRows    = allRows.filter(function(r) { return r.status === 'PROBLEM'; });
+      var unassignedRows = allRows.filter(function(r) { return !r.assignedStaff && r.status !== 'PROBLEM'; });
+      var otherRows      = allRows.filter(function(r) { return !!r.assignedStaff && r.status !== 'PROBLEM'; });
+
+      var sortedOthers = pas ? pas.sortRowsForView_(otherRows, view) : otherRows;
+      var groups       = pas ? pas.groupRowsForView_(sortedOthers, view)
+                             : [{ key: '__time__', label: '', rows: sortedOthers }];
+
+      var html = '<div class="sum-tbl-wrap"><table class="sum-tbl">' +
+        '<colgroup>' +
+        '<col style="width:4%"><col style="width:33%"><col style="width:14%">' +
+        '<col style="width:11%"><col style="width:8%"><col style="width:8%"><col style="width:10%">' +
+        '</colgroup>' +
+        '<thead><tr>' +
+        '<th>順</th><th>物件</th><th>担当者</th><th>状態</th><th>開始</th><th>完了</th><th>エリア</th>' +
+        '</tr></thead><tbody>';
+
+      if (problemRows.length) {
+        html += '<tr class="sum-sec-hd sum-sec-hd--problem"><td colspan="' + COLS + '">⚠ 問題あり ' + problemRows.length + ' 件</td></tr>';
+        problemRows.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
+      }
+
+      if (unassignedRows.length) {
+        var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
+        html += '<tr class="sum-sec-hd sum-sec-hd--unassigned"><td colspan="' + COLS + '">' +
+          '⚠ 担当未定 ' + uSorted.length + ' 件 ' +
+          '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>' +
+          '</td></tr>';
+        uSorted.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
+      }
+
+      groups.forEach(function(grp) {
+        if (grp.key === '__time__') {
+          grp.rows.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
+        } else {
+          var hdClass = view === 'area' ? 'sum-sec-hd--area' : 'sum-sec-hd--staff';
+          var doneC   = grp.rows.filter(function(r) { return r.status === 'DONE'; }).length;
+          var doingC  = grp.rows.filter(function(r) { return r.status === 'DOING'; }).length;
+          var detail  = '';
+          if (doneC || doingC) {
+            var parts = [];
+            if (doneC)  parts.push('完了 ' + doneC + ' 件');
+            if (doingC) parts.push('作業中 ' + doingC + ' 件');
+            detail = '（' + parts.join('・') + '）';
+          }
+          html += '<tr class="sum-sec-hd ' + hdClass + '"><td colspan="' + COLS + '">' +
+            esc(grp.label) + ' ' + grp.rows.length + ' 件' + detail + '</td></tr>';
+          grp.rows.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
+        }
       });
-      html += '</tbody></table></div></div>';
+
+      html += '</tbody></table></div>';
       return html;
     }
 
     function renderSummary() {
       var search = (document.getElementById('summary-search').value || '').trim().toLowerCase();
-      var filterStatus = S.summaryFilter;
 
       var searchedRows = search
         ? S.summaryRows.filter(function(r) {
@@ -837,14 +894,14 @@
       var problemCount = searchedRows.filter(function(r) { return r.status === 'PROBLEM'; }).length;
 
       function cardHtml(label, count, status, extraCls) {
-        var active = filterStatus === status ? ' stat-card-active' : '';
+        var active = S.summaryFilter === status ? ' stat-card-active' : '';
         var extra  = extraCls ? ' ' + extraCls : '';
         return '<button class="stat-card' + active + extra + '" onclick="setFilter(\'' + status + '\')">' +
           '<span class="stat-n">' + count + '</span> ' + label + '</button>';
       }
       var probCls = problemCount > 0 ? 'stat-card-alert' : 'stat-card-quiet';
       document.getElementById('stat-cards').innerHTML =
-        '<button class="stat-card' + (filterStatus === '' ? ' stat-card-active' : '') +
+        '<button class="stat-card' + (S.summaryFilter === '' ? ' stat-card-active' : '') +
         '" onclick="setFilter(\'\')">' +
         '<span class="stat-n">' + totalCount + '</span> 件</button>' +
         cardHtml('完了',   doneCount,    'DONE') +
@@ -852,9 +909,29 @@
         cardHtml('未着手', todoCount,    'TODO') +
         cardHtml('問題',   problemCount, 'PROBLEM', probCls);
 
-      var rows = filterStatus
-        ? searchedRows.filter(function(r) { return r.status === filterStatus; })
-        : searchedRows;
+      var viewEl = document.getElementById('summary-view-row');
+      if (viewEl) {
+        viewEl.innerHTML =
+          '<button class="sum-view-btn' + (S.summaryView === 'staff' ? ' active' : '') + '" onclick="setView(\'staff\')">スタッフ別</button>' +
+          '<button class="sum-view-btn' + (S.summaryView === 'area'  ? ' active' : '') + '" onclick="setView(\'area\')">エリア別</button>' +
+          '<button class="sum-view-btn' + (S.summaryView === 'time'  ? ' active' : '') + '" onclick="setView(\'time\')">時間順</button>';
+      }
+
+      var chipEl = document.getElementById('summary-chip-row');
+      if (chipEl) {
+        var ch = S.summaryChips;
+        chipEl.innerHTML =
+          '<button class="sum-chip' + (ch.incomplete  ? ' active' : '') + '" onclick="toggleChip(\'incomplete\')">未完了のみ</button>' +
+          '<button class="sum-chip sum-chip--problem' + (ch.problem    ? ' active' : '') + '" onclick="toggleChip(\'problem\')">問題</button>' +
+          '<button class="sum-chip sum-chip--unassigned' + (ch.unassigned ? ' active' : '') + '" onclick="toggleChip(\'unassigned\')">担当未定</button>';
+      }
+
+      var pas  = window.PcAdminSummary;
+      var rows = pas
+        ? pas.applySummaryFilters_(searchedRows, S.summaryFilter, S.summaryChips)
+        : (S.summaryFilter
+            ? searchedRows.filter(function(r) { return r.status === S.summaryFilter; })
+            : searchedRows);
 
       if (!rows.length) {
         document.getElementById('summary-content').innerHTML = '';
@@ -862,33 +939,7 @@
         return;
       }
       document.getElementById('summary-empty').hidden = true;
-
-      var problemRows = rows.filter(function(r) { return r.status === 'PROBLEM'; });
-      var otherRows   = rows.filter(function(r) { return r.status !== 'PROBLEM'; });
-
-      var html = '';
-      if (problemRows.length)  html += buildProblemSection(problemRows);
-
-      var unassignedRows = otherRows.filter(function(r) { return !r.assignedStaff; });
-      if (unassignedRows.length) html += buildUnassignedSection(unassignedRows);
-
-      var staffMap   = {};
-      var staffOrder = [];
-      otherRows.filter(function(r) { return !!r.assignedStaff; }).forEach(function(r) {
-        if (!staffMap[r.assignedStaff]) {
-          staffMap[r.assignedStaff] = [];
-          staffOrder.push(r.assignedStaff);
-        }
-        staffMap[r.assignedStaff].push(r);
-      });
-      staffOrder.forEach(function(staff) {
-        var sRows = staffMap[staff].slice().sort(function(a, b) {
-          return (a.order || 0) - (b.order || 0);
-        });
-        html += buildStaffSection(staff, sRows);
-      });
-
-      document.getElementById('summary-content').innerHTML = html;
+      document.getElementById('summary-content').innerHTML = buildUnifiedTable_(rows);
     }
 
     function applySummaryData(r) {
@@ -896,8 +947,27 @@
       renderSummary();
     }
 
+    function setView(v) {
+      S.summaryView = v;
+      renderSummary();
+    }
+
+    function toggleChip(chip) {
+      S.summaryChips[chip] = !S.summaryChips[chip];
+      renderSummary();
+    }
+
+    var _summaryPending = null;
+    function fetchAdminSummary_(date) {
+      if (_summaryPending) return _summaryPending;
+      _summaryPending = callApi({ action: 'getAdminSummary', date: date })
+        .then(function(r)  { _summaryPending = null; return r; })
+        .catch(function(e) { _summaryPending = null; throw e; });
+      return _summaryPending;
+    }
+
     function initSummary() {
-      callApi({ action: 'getAdminSummary', date: S.today }).then(function(r) {
+      fetchAdminSummary_(S.today).then(function(r) {
         document.getElementById('loading').hidden = true;
 
         if (r.error === 'unauthorized') {
@@ -935,7 +1005,7 @@
       document.getElementById('summary-content').innerHTML = '';
       document.getElementById('summary-empty').hidden  = true;
 
-      callApi({ action: 'getAdminSummary', date: S.today }).then(function(r) {
+      fetchAdminSummary_(S.today).then(function(r) {
         document.getElementById('summary-loading').hidden = true;
         document.getElementById('btn-reload').disabled = false;
 
@@ -964,7 +1034,7 @@
       if (document.activeElement === searchEl) return;
 
       var scrollY = window.scrollY;
-      callApi({ action: 'getAdminSummary', date: S.today })
+      fetchAdminSummary_(S.today)
         .then(function(r) {
           if (!r.ok) return;
           S.summaryRows = r.rows || [];
