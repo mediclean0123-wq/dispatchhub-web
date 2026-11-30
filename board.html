@@ -3499,6 +3499,20 @@
           S.cancelLastErrorByUid   = cs.lastErrorByUid      || {};
           renderScheduleList();
         }).catch(function() {});
+
+        // 初回のみ部屋番号振り分け状態をロード（ボタン表示/非表示の判定）
+        if (S.roomList === null) {
+          Promise.all([
+            callApi({ action: 'getRoomList' }),
+            callApi({ action: 'getRoomAssignStatus' })
+          ]).then(function(res) {
+            if (!res[0].ok || !res[1].ok) return;
+            S.roomList         = res[0].rooms || {};
+            S.raRows           = res[1].rows  || [];
+            S.raAssignedByDate = res[1].assignedRoomsByDate || {};
+            updateRoomAssignBadge();
+          }).catch(function() {});
+        }
       }).catch(function(e) {
         S.scheduleSearchLoading = false;
         if (e.isUnauthorized) { handleUnauthorized(); return; }
@@ -4230,7 +4244,7 @@
         var remain = total - done;
         var undone = total - done;
 
-        var showOrderBtn = S.isAdmin && staffName && (!inOrderMode || orderStaff === staffName);
+        var showOrderBtn = S.isAdmin && staffName && !extraCls && staffName !== '担当未定' && (!inOrderMode || orderStaff === staffName);
         var orderBtnHtml = showOrderBtn
           ? '<button class="btn-prog-order" onclick="enterProgOrderMode(\'' + staffName.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')">順番を決める</button>'
           : '';
@@ -6065,7 +6079,7 @@
         }
       }).catch(function() {});
 
-      // 部屋番号振り分けボタン: データはパネルを開いたときに初めて取得する
+      // 部屋番号振り分けボタン: まず即表示し、スケジュールタブ初回ロードで getRoomList/getRoomAssignStatus 後に可視性を更新
       document.getElementById('btn-open-room-assign').hidden = false;
     }).catch(function(e) {
       document.getElementById('loading').hidden = true;
