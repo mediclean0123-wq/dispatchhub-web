@@ -9,6 +9,7 @@
   <script src="pc-master.js"></script>
   <script src="pc-master-sheets.js"></script>
   <script src="pc-assign.js"></script>
+  <script src="pc-manual.js"></script>
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -379,6 +380,7 @@
       <div class="tab-row" id="tab-row-daily">
         <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
         <button class="tab-btn" data-tab="assign" onclick="switchTab('assign')">アサイン</button>
+        <button class="tab-btn" data-tab="manual" onclick="switchTab('manual')">手入力予約</button>
       </div>
       <div class="tab-row" id="tab-row-admin" hidden>
         <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品<span id="supply-tab-badge" class="tab-badge" hidden></span></button>
@@ -455,6 +457,9 @@
 
     <!-- 翌日アサイン決めパネル -->
     <div class="panel" id="panel-assign" hidden></div>
+
+    <!-- 手入力予約パネル -->
+    <div class="panel" id="panel-manual" hidden></div>
   </div>
 
   <!-- トースト通知 -->
@@ -660,7 +665,8 @@
     var masterMounted = false;
     var sheetsMounted = false;
     var assignMounted = false;
-    var TAB_GRP = { summary: 'daily', assign: 'daily', supply: 'admin', master: 'admin', sheets: 'admin' };
+    var manualMounted = false;
+    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', supply: 'admin', master: 'admin', sheets: 'admin' };
 
     function syncGrpUi(grp) {
       document.querySelectorAll('.grp-btn').forEach(function(btn) {
@@ -692,6 +698,7 @@
       document.getElementById('panel-master').hidden  = (tab !== 'master');
       document.getElementById('panel-sheets').hidden  = (tab !== 'sheets');
       document.getElementById('panel-assign').hidden  = (tab !== 'assign');
+      document.getElementById('panel-manual').hidden  = (tab !== 'manual');
       if (tab === 'supply' && !S.supplyLoaded) {
         S.supplyLoaded = true;
         loadSupply();
@@ -707,6 +714,10 @@
       if (tab === 'assign' && !assignMounted && window.PcAssign) {
         assignMounted = true;
         window.PcAssign.mount(document.getElementById('panel-assign'), callApi);
+      }
+      if (tab === 'manual' && !manualMounted && window.PcManual) {
+        manualMounted = true;
+        window.PcManual.mount(document.getElementById('panel-manual'), callApi);
       }
     }
 
