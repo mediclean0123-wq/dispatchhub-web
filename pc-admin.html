@@ -379,6 +379,7 @@
     .sum-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: bold; }
     .sum-chip--problem.active    { background: var(--s-prob-fg); border-color: var(--s-prob-fg); }
     .sum-chip--unassigned.active { background: #c47600; border-color: #c47600; }
+    .sum-checkin-time { font-size: 0.75rem; color: var(--muted); margin-left: 0.3rem; opacity: 0.85; }
   </style>
 </head>
 <body>
@@ -802,9 +803,13 @@
       } else {
         statusHtml = statusBadge(r.status);
       }
+      var propHtml = esc(shortName(r.propertyName));
+      if (S.summaryView === 'time' && r.checkinTime) {
+        propHtml += ' <span class="sum-checkin-time">' + esc(r.checkinTime) + '</span>';
+      }
       return '<tr' + cls + '>' +
         '<td>' + idx + '</td>' +
-        '<td title="' + esc(r.propertyName) + '">' + esc(shortName(r.propertyName)) + '</td>' +
+        '<td title="' + esc(r.propertyName) + '">' + propHtml + '</td>' +
         '<td>' + esc(r.assignedStaff || '(未定)') + '</td>' +
         '<td>' + statusHtml + '</td>' +
         '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
