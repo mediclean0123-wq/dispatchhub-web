@@ -308,6 +308,19 @@
       font-size: 0.9rem; padding: 0.6rem;
     }
 
+    /* ── 写真スキップモーダル・photoUnconfirmed バッジ（C2） ── */
+    .photo-modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.45); display:flex; align-items:flex-end; z-index:200; }
+    .photo-modal { background:#fff; width:100%; border-radius:16px 16px 0 0; padding:20px 16px 32px; max-height:80vh; overflow-y:auto; }
+    .photo-modal-title { font-size:1rem; font-weight:600; margin-bottom:12px; }
+    .photo-modal-msg { color:#e65c00; font-size:0.9rem; margin-bottom:14px; }
+    .photo-skip-reason-btn { display:block; width:100%; text-align:left; padding:10px 14px; margin-bottom:8px; border:1.5px solid #ccc; border-radius:8px; background:#fff; font-size:0.95rem; cursor:pointer; }
+    .photo-skip-reason-btn.selected { border-color:#1a73e8; background:#e8f0fe; color:#1a73e8; }
+    .photo-skip-other-textarea { width:100%; box-sizing:border-box; padding:8px; border:1px solid #ccc; border-radius:6px; font-size:0.9rem; margin-top:6px; }
+    .photo-skip-err { color:#c00; font-size:0.85rem; margin-top:6px; }
+    .photo-modal-actions { display:flex; gap:8px; margin-top:14px; }
+    .photo-modal-actions .btn { flex:1; }
+    .photo-unconfirmed-badge { display:inline-block; background:#e65c00; color:#fff; font-size:0.72rem; padding:1px 6px; border-radius:10px; margin-left:6px; vertical-align:middle; }
+
     /* ── 車割りバナー（C） ── */
     #vehicle-banner { margin: 0.75rem 1rem 0; }
     .vehicle-banner-inner {
@@ -493,6 +506,19 @@
       ownerDraftCopy:      'コピー',
       ownerDraftCopied:    'コピーしました！',
       ownerDraftNoUrl:     'アルバム URL が設定されていません。',
+      // 写真枚数チェック / スキップ（C2）
+      photoCheckZero:              '写真が0枚です。理由を選んでください。',
+      photoSkipReasonLabel:        '写真なしの理由（必須）',
+      photoSkipNO_PHOTO_NEEDED:    '写真は不要な清掃です',
+      photoSkipSENT_OTHER_WAY:     '別の方法で送信済み',
+      photoSkipUPLOAD_LATER:       '後でアップロードする',
+      photoSkipOTHER:              'その他',
+      photoSkipOtherLabel:         '詳細（必須）',
+      photoSkipConfirm:            '確定',
+      photoSkipCancel:             'キャンセル',
+      photoUnconfirmedBadge:       '写真未確認',
+      photoSkipReasonRequired:     '理由を選んでください。',
+      photoSkipOtherRequired:      '詳細を入力してください。',
     },
     en: {
       appTitle:            'Cleaning Schedule',
@@ -617,6 +643,19 @@
       ownerDraftCopy:      'Copy',
       ownerDraftCopied:    'Copied!',
       ownerDraftNoUrl:     'No album URL set.',
+      // Photo check / skip (C2)
+      photoCheckZero:              'No photos found. Please select a reason.',
+      photoSkipReasonLabel:        'Reason for no photos (required)',
+      photoSkipNO_PHOTO_NEEDED:    'No photos needed for this job',
+      photoSkipSENT_OTHER_WAY:     'Sent via other method',
+      photoSkipUPLOAD_LATER:       'Will upload later',
+      photoSkipOTHER:              'Other',
+      photoSkipOtherLabel:         'Details (required)',
+      photoSkipConfirm:            'Confirm',
+      photoSkipCancel:             'Cancel',
+      photoUnconfirmedBadge:       'Photo unconfirmed',
+      photoSkipReasonRequired:     'Please select a reason.',
+      photoSkipOtherRequired:      'Please enter details.',
     }
   };
   var LANG = 'en';
@@ -628,6 +667,13 @@
     { id: 'NOT_NEEDED',   key: 'skipReasonNOT_NEEDED' },
     { id: 'DEFERRED',     key: 'skipReasonDEFERRED' },
     { id: 'OTHER',        key: 'skipReasonOTHER' }
+  ];
+
+  var PHOTO_SKIP_REASONS = [
+    { id: 'NO_PHOTO_NEEDED', key: 'photoSkipNO_PHOTO_NEEDED' },
+    { id: 'SENT_OTHER_WAY',  key: 'photoSkipSENT_OTHER_WAY' },
+    { id: 'UPLOAD_LATER',    key: 'photoSkipUPLOAD_LATER' },
+    { id: 'OTHER',           key: 'photoSkipOTHER' }
   ];
 
   // ── ユーティリティ ───────────────────────────────────────────────────
@@ -684,7 +730,13 @@
     handoverBusy:    false,
     handoverSaved:   false,
     // 完了通知（C3）: null | 'sending' | 'sent' | 'already' | 'error'
-    notifyState:     null
+    notifyState:     null,
+    // 写真枚数チェック（C2）
+    photoCheckBusy:  false,
+    photoModalOpen:  false,
+    photoSkipReason: null,
+    photoSkipMemo:   '',
+    photoSkipErr:    ''
   };
 
   // ── API ─────────────────────────────────────────────────────────────
@@ -803,6 +855,7 @@
           '</div>' +
         '</div>' +
         '<span class="badge badge-' + status.toLowerCase() + '">' + escHtml(t(status)) + '</span>' +
+        (row.photoUnconfirmed ? '<span class="photo-unconfirmed-badge">' + escHtml(t('photoUnconfirmedBadge')) + '</span>' : '') +
         '<span class="chevron">›</span>' +
       '</div>';
     }).join('');
@@ -825,6 +878,11 @@
     S.handoverBusy  = false;
     S.handoverSaved = false;
     S.notifyState   = S.rows[idx].finishNotifiedAt ? 'already' : null;
+    S.photoCheckBusy = false;
+    S.photoModalOpen  = false;
+    S.photoSkipReason = null;
+    S.photoSkipMemo   = '';
+    S.photoSkipErr    = '';
     renderDetail();
     document.getElementById('list-view').hidden    = true;
     document.getElementById('vehicle-banner').hidden = true;
@@ -990,7 +1048,7 @@
     if (status === 'TODO') {
       btnHtml = '<button id="btn-start" class="btn btn-start">' + escHtml(t('btnStart')) + '</button>';
     } else if (status === 'DOING') {
-      var finishDisabled = hasPending ? ' disabled' : '';
+      var finishDisabled = (hasPending || S.photoCheckBusy) ? ' disabled' : '';
       btnHtml =
         '<button id="btn-almost" class="btn btn-almost">' + escHtml(t('btnAlmost')) + '</button>' +
         '<div class="btn-row" style="margin-top:0.5rem">' +
@@ -998,7 +1056,7 @@
           '<button id="btn-finish" class="btn btn-finish"' + finishDisabled + '>' + escHtml(t('btnFinish')) + '</button>' +
         '</div>';
     } else if (status === 'ALMOST') {
-      var finishDisabledA = hasPending ? ' disabled' : '';
+      var finishDisabledA = (hasPending || S.photoCheckBusy) ? ' disabled' : '';
       btnHtml =
         '<button id="btn-finish" class="btn btn-finish"' + finishDisabledA + '>' + escHtml(t('btnFinish')) + '</button>' +
         '<button id="btn-undo-almost" class="btn btn-undo" style="margin-top:0.5rem">' + escHtml(t('btnUndoAlmost')) + '</button>';
@@ -1042,6 +1100,48 @@
 
       (prepBtnHtml ? '<div>' + prepBtnHtml + '</div>' : '') +
       '<div id="detail-btn-area">' + btnHtml + '</div>';
+
+    // 写真スキップモーダル（C2）
+    var modalEl = document.getElementById('photo-modal-container');
+    if (S.photoModalOpen) {
+      var pReasonBtns = PHOTO_SKIP_REASONS.map(function(r) {
+        var sel = S.photoSkipReason === r.id ? ' selected' : '';
+        return '<button class="photo-skip-reason-btn' + sel + '" data-preason="' + r.id + '">' +
+          (S.photoSkipReason === r.id ? '● ' : '○ ') + escHtml(t(r.key)) + '</button>';
+      }).join('');
+      var pOtherHtml = S.photoSkipReason === 'OTHER'
+        ? '<textarea id="photo-skip-other" class="photo-skip-other-textarea" rows="2" placeholder="' +
+          escHtml(t('photoSkipOtherLabel')) + '">' + escHtml(S.photoSkipMemo) + '</textarea>'
+        : '';
+      var pErrHtml = S.photoSkipErr ? '<div class="photo-skip-err">' + escHtml(S.photoSkipErr) + '</div>' : '';
+      if (modalEl) {
+        modalEl.innerHTML = '<div class="photo-modal-overlay"><div class="photo-modal">' +
+          '<div class="photo-modal-title">' + escHtml(t('photoSkipReasonLabel')) + '</div>' +
+          '<div class="photo-modal-msg">' + escHtml(t('photoCheckZero')) + '</div>' +
+          pReasonBtns + pOtherHtml + pErrHtml +
+          '<div class="photo-modal-actions">' +
+            '<button class="btn btn-undo" id="btn-photo-skip-cancel">' + escHtml(t('photoSkipCancel')) + '</button>' +
+            '<button class="btn btn-finish" id="btn-photo-skip-confirm">' + escHtml(t('photoSkipConfirm')) + '</button>' +
+          '</div></div></div>';
+        modalEl.hidden = false;
+        document.getElementById('btn-photo-skip-confirm').onclick = function() { doPhotoSkipConfirm(); };
+        document.getElementById('btn-photo-skip-cancel').onclick  = function() { doPhotoSkipCancel(); };
+        modalEl.querySelectorAll('[data-preason]').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            S.photoSkipReason = btn.dataset.preason;
+            S.photoSkipErr    = '';
+            if (S.photoSkipReason !== 'OTHER') S.photoSkipMemo = '';
+            renderDetail();
+          });
+        });
+        var pOtherTA = document.getElementById('photo-skip-other');
+        if (pOtherTA) {
+          pOtherTA.addEventListener('input', function() { S.photoSkipMemo = pOtherTA.value; });
+        }
+      }
+    } else {
+      if (modalEl) { modalEl.innerHTML = ''; modalEl.hidden = true; }
+    }
 
     // イベント登録
     document.getElementById('btn-back').onclick = function() {
@@ -1359,10 +1459,34 @@
   }
 
   function doFinish() {
-    setDetailBusy(true);
-    updateProgress({ status: 'DONE', finishedAt: nowIso() }, function() {
-      doNotifyCleaningDone();
-    });
+    var photoUrl = (S.row && S.row.photoUrl) ? S.row.photoUrl : '';
+    if (!photoUrl) {
+      setDetailBusy(true);
+      updateProgress({ status: 'DONE', finishedAt: nowIso() }, function() { doNotifyCleaningDone(); });
+      return;
+    }
+    S.photoCheckBusy = true;
+    renderDetail();
+    callApi({ action: 'checkDropboxPhotoCount', propertyName: S.row.propertyName,
+              date: S.today, photoUrl: photoUrl })
+      .then(function(data) {
+        S.photoCheckBusy = false;
+        if (data.ok && data.count === 0 && !data.skipped) {
+          S.photoModalOpen  = true;
+          S.photoSkipReason = null;
+          S.photoSkipMemo   = '';
+          S.photoSkipErr    = '';
+          renderDetail();
+        } else {
+          setDetailBusy(true);
+          updateProgress({ status: 'DONE', finishedAt: nowIso() }, function() { doNotifyCleaningDone(); });
+        }
+      })
+      .catch(function() {
+        S.photoCheckBusy = false;
+        setDetailBusy(true);
+        updateProgress({ status: 'DONE', finishedAt: nowIso() }, function() { doNotifyCleaningDone(); });
+      });
   }
 
   function doNotifyCleaningDone() {
@@ -1380,6 +1504,33 @@
       S.notifyState = 'error';
       renderDetail();
     });
+  }
+
+  function doPhotoSkipConfirm() {
+    if (!S.photoSkipReason) {
+      S.photoSkipErr = t('photoSkipReasonRequired');
+      renderDetail();
+      return;
+    }
+    if (S.photoSkipReason === 'OTHER' && !S.photoSkipMemo.trim()) {
+      S.photoSkipErr = t('photoSkipOtherRequired');
+      renderDetail();
+      return;
+    }
+    S.photoModalOpen = false;
+    var skipReason = S.photoSkipReason === 'OTHER'
+      ? 'OTHER:' + S.photoSkipMemo.trim()
+      : S.photoSkipReason;
+    var unconfirmed = S.photoSkipReason === 'UPLOAD_LATER';
+    setDetailBusy(true);
+    updateProgress({ status: 'DONE', finishedAt: nowIso(),
+                     photoSkipReason: skipReason, photoUnconfirmed: unconfirmed },
+      function() { doNotifyCleaningDone(); });
+  }
+
+  function doPhotoSkipCancel() {
+    S.photoModalOpen = false;
+    renderDetail();
   }
 
   function doUndoStart() {
@@ -1476,6 +1627,7 @@
       if (fields.status    !== undefined) prog.status    = fields.status;
       if (fields.startedAt !== undefined) prog.startedAt = fields.startedAt;
       if (fields.finishedAt!== undefined) prog.finishedAt= fields.finishedAt;
+      if (fields.photoUnconfirmed !== undefined) row.photoUnconfirmed = fields.photoUnconfirmed;
       row.progress = prog;
       renderDetail();
       renderListBadge();
@@ -1508,6 +1660,17 @@
     if (badge) {
       badge.className  = 'badge badge-' + status.toLowerCase();
       badge.textContent = t(status);
+    }
+    var existingPUBadge = card.querySelector('.photo-unconfirmed-badge');
+    if (S.row.photoUnconfirmed) {
+      if (!existingPUBadge) {
+        var nb = document.createElement('span');
+        nb.className = 'photo-unconfirmed-badge';
+        nb.textContent = t('photoUnconfirmedBadge');
+        if (badge) badge.parentNode.insertBefore(nb, badge.nextSibling);
+      }
+    } else {
+      if (existingPUBadge) existingPUBadge.remove();
     }
   }
 
@@ -1827,5 +1990,6 @@
     showError(t('errLoad') + (err.message ? ' (' + err.message + ')' : ''));
   });
 </script>
+<div id="photo-modal-container" hidden></div>
 </body>
 </html>
