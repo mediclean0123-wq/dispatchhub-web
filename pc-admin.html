@@ -389,6 +389,16 @@
       max-width: 120px; width: 100%; cursor: pointer;
     }
     .staff-sel:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ── 前回担当ヒント（D-3） ── */
+    .prev-staff-hint {
+      font-size: 0.75rem; color: var(--muted); margin-top: 0.15rem; white-space: nowrap;
+    }
+    .prev-staff-btn {
+      font-size: 0.75rem; cursor: pointer; color: var(--accent);
+      background: none; border: none; padding: 0 0.1rem; text-decoration: underline;
+    }
+    .prev-staff-btn:disabled { opacity: 0.5; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -803,6 +813,17 @@
       renderSummary();
     }
 
+    function buildStaffCell_(r) {
+      var html = buildStaffSelect_(r.propertyName, r.assignedStaff || '');
+      if (r.prevStaff) {
+        var disBtn = S.staffChangePending ? ' disabled' : '';
+        html += '<div class="prev-staff-hint">前回: ' + esc(r.prevStaff) +
+          ' <button class="prev-staff-btn"' + disBtn +
+          ' data-prop="' + esc(r.propertyName) + '" data-prev="' + esc(r.prevStaff) + '">→</button></div>';
+      }
+      return html;
+    }
+
     function buildStaffSelect_(propertyName, currentStaff) {
       var opts = '<option value="">（未定）</option>';
       var inList = false;
@@ -840,7 +861,7 @@
       return '<tr' + cls + '>' +
         '<td>' + idx + '</td>' +
         '<td title="' + esc(r.propertyName) + '">' + propHtml + '</td>' +
-        '<td>' + buildStaffSelect_(r.propertyName, r.assignedStaff || '') + '</td>' +
+        '<td>' + buildStaffCell_(r) + '</td>' +
         '<td>' + statusHtml + '</td>' +
         '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
         '<td>' + (r.effectiveEndTime ? fmtTime(r.effectiveEndTime) : '') + '</td>' +
@@ -1170,6 +1191,63 @@
         renderSummary();
         showToast('通信エラー: ' + (e.message || '不明'));
       });
+    });
+
+    // ── 前回担当ワンクリック割り当て（D-3） ──────────────────────────────
+
+    document.getElementById('panel-summary').addEventListener('click', function(e) {
+      var btn = e.target;
+      if (!btn || !btn.classList.contains('prev-staff-btn')) return;
+      if (S.staffChangePending) return;
+
+      var propName = btn.getAttribute('data-prop') || '';
+      var newStaff = btn.getAttribute('data-prev') || '';
+      var oldStaff = '';
+      S.summaryRows.forEach(function(r) {
+        if (r.propertyName === propName) oldStaff = r.assignedStaff || '';
+      });
+      if (newStaff === oldStaff) {
+        showToast('すでに前回と同じ担当者です');
+        return;
+      }
+
+      S.staffChangePending = true;
+      var oldUpdatedAt = S.summaryLatestUpdatedAt;
+      S.summaryRows.forEach(function(r) {
+        if (r.propertyName === propName) r.assignedStaff = newStaff;
+      });
+      renderSummary();
+
+      var rows = S.summaryRows.map(function(r) {
+        return { propertyName: r.propertyName, uid: '', staff: r.assignedStaff || '', order: r.order || 0 };
+      });
+      callApi({ action: 'saveAssignments', date: S.today, rows: rows, knownUpdatedAt: oldUpdatedAt || '' })
+        .then(function(res) {
+          S.staffChangePending = false;
+          if (res.ok) {
+            if (res.latestUpdatedAt) S.summaryLatestUpdatedAt = res.latestUpdatedAt;
+            showToast('前回と同じ担当者を割り当てました');
+            return;
+          }
+          S.summaryRows.forEach(function(r) {
+            if (r.propertyName === propName) r.assignedStaff = oldStaff;
+          });
+          S.summaryLatestUpdatedAt = oldUpdatedAt;
+          renderSummary();
+          if (res.error === 'conflict') {
+            showToast('他の人が先に保存しました。再読込してください');
+          } else {
+            showToast('担当変更エラー: ' + (res.error || '不明'));
+          }
+        }).catch(function(e) {
+          S.staffChangePending = false;
+          S.summaryRows.forEach(function(r) {
+            if (r.propertyName === propName) r.assignedStaff = oldStaff;
+          });
+          S.summaryLatestUpdatedAt = oldUpdatedAt;
+          renderSummary();
+          showToast('通信エラー: ' + (e.message || '不明'));
+        });
     });
 
     // ── 備品未確認バッジ ──────────────────────────────────────────────
