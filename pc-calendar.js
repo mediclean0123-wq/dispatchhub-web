@@ -7,6 +7,8 @@
  *
  * データ元：DispatchHub の getCalendarMonth（CleanSchedule を読むだけ）。
  * 各日のマスに 清掃件数 / 担当あり / 担当なし を色分けで表示する。
+ * 担当あり/なしの判定は GAS 側で、日付ポップアップ（getAdminSummary）と同じ基準
+ * （Assignments シートの上書きを優先）で算出される。画面はその結果を表示するだけ。
  * 日付クリックで、その日の一覧（既存 getAdminSummary＝今日の一覧と同じ）をポップアップ表示する。
  * CleanSchedule 更新中（updating:true）は「更新中」と出して再読み込みを促す。
  */
