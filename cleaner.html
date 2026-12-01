@@ -307,6 +307,26 @@
       background: var(--blue); color: #fff;
       font-size: 0.9rem; padding: 0.6rem;
     }
+
+    /* ── 車割りバナー（C） ── */
+    #vehicle-banner { margin: 0.75rem 1rem 0; }
+    .vehicle-banner-inner {
+      background: #e8f5e9; border: 1px solid #a5d6a7;
+      border-radius: 10px; padding: 0.75rem 1rem;
+    }
+    .vehicle-banner-title {
+      font-size: 0.75rem; font-weight: bold; color: #2e7d32;
+      text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.4rem;
+    }
+    .vehicle-slot {
+      display: flex; flex-wrap: wrap; align-items: center;
+      gap: 0.25rem 0.5rem; padding: 0.3rem 0;
+      font-size: 0.9rem; border-top: 1px solid #c8e6c9;
+    }
+    .vehicle-slot:first-of-type { border-top: none; }
+    .veh-role { font-weight: bold; color: #1b5e20; min-width: 4.5rem; }
+    .veh-name { font-weight: bold; }
+    .veh-meta { color: var(--muted); font-size: 0.85rem; }
   </style>
 </head>
 <body>
@@ -332,6 +352,9 @@
     <h1 id="hdr-title"></h1>
     <span class="date-label" id="hdr-date"></span>
   </div>
+
+  <!-- 車割りバナー -->
+  <div id="vehicle-banner" hidden></div>
 
   <!-- 一覧ビュー -->
   <div id="list-view"></div>
@@ -438,6 +461,18 @@
       supplyInvalidQty:    '数量は 1〜999 の整数で入力してください。',
       supplyMemoTooLong:   'メモは90文字以内で入力してください。',
       supplyMemoNewline:   'メモに改行は使えません。',
+
+      // 車割りバナー（C）
+      vehicleBannerTitle:              '今日の車割り',
+      vehicleDriver:                   'ドライバー',
+      vehiclePassenger:                '同乗',
+      vehicleSlotAM:                   '午前',
+      vehicleSlotPM:                   '午後',
+      vehicleSlotALL:                  '終日',
+      vehicleLocationGARAGE:           '倉庫',
+      vehicleLocationPARKING_METER:    'P メーター',
+      vehicleLocationNEARBY_PARKING:   '近隣駐車場',
+      vehicleLocationIN_SERVICE:       '稼働中',
 
       // ALMOST ボタン / 引き継ぎメモ / 車割りバナー（C1）
       btnAlmost:           '⏳ あと20分',
@@ -550,6 +585,18 @@
       supplyInvalidQty:    'Please enter an integer between 1 and 999.',
       supplyMemoTooLong:   'Note must be 90 characters or less.',
       supplyMemoNewline:   'Note cannot contain line breaks.',
+
+      // Vehicle banner (C)
+      vehicleBannerTitle:              'My Vehicle Today',
+      vehicleDriver:                   'Driver',
+      vehiclePassenger:                'Passenger',
+      vehicleSlotAM:                   'Morning',
+      vehicleSlotPM:                   'Afternoon',
+      vehicleSlotALL:                  'All day',
+      vehicleLocationGARAGE:           'Garage',
+      vehicleLocationPARKING_METER:    'Parking meter',
+      vehicleLocationNEARBY_PARKING:   'Nearby parking',
+      vehicleLocationIN_SERVICE:       'In service',
 
       // ALMOST ボタン / 引き継ぎメモ / 車割りバナー（C1）
       btnAlmost:           '⏳ 20 min left',
@@ -690,11 +737,52 @@
       });
   }
 
+  // ── 車割りバナー ─────────────────────────────────────────────────────
+  function renderVehicleBanner() {
+    var el = document.getElementById('vehicle-banner');
+    var slots = S.vehicleBoard && S.vehicleBoard.slots;
+    if (!slots || !slots.length) { el.hidden = true; return; }
+
+    function locLabel(loc) {
+      if (!loc) return '';
+      var key = 'vehicleLocation' + loc;
+      var v = t(key);
+      return v !== key ? v : loc;
+    }
+    function slotLabel(slot) {
+      if (slot === 'AM')  return t('vehicleSlotAM');
+      if (slot === 'PM')  return t('vehicleSlotPM');
+      if (slot === 'ALL') return t('vehicleSlotALL');
+      return slot;
+    }
+
+    el.innerHTML =
+      '<div class="vehicle-banner-inner">' +
+      '<div class="vehicle-banner-title">' + escHtml(t('vehicleBannerTitle')) + '</div>' +
+      slots.map(function(s) {
+        var role = s.isDriver ? t('vehicleDriver') : t('vehiclePassenger');
+        var loc  = locLabel(s.location);
+        var pax  = s.isDriver && s.passengers && s.passengers.length
+          ? s.passengers.join(', ')
+          : (!s.isDriver && s.driver ? s.driver : '');
+        var meta = slotLabel(s.slot) + (loc ? ' · ' + loc : '');
+        return '<div class="vehicle-slot">' +
+          '<span class="veh-role">'  + escHtml(role)         + '</span>' +
+          '<span class="veh-name">'  + escHtml(s.vehicleName) + '</span>' +
+          '<span class="veh-meta">'  + escHtml(meta)          + '</span>' +
+          (pax ? '<span class="veh-meta">' + escHtml(pax) + '</span>' : '') +
+        '</div>';
+      }).join('') +
+      '</div>';
+    el.hidden = false;
+  }
+
   // ── 一覧レンダリング ─────────────────────────────────────────────────
   function renderList() {
     document.getElementById('detail-view').hidden = true;
     document.getElementById('prep-view').hidden   = true;
     document.getElementById('list-view').hidden   = false;
+    renderVehicleBanner();
     document.getElementById('hdr-title').textContent = t('appTitle');
     document.getElementById('hdr-date').textContent  = S.today;
 
@@ -738,9 +826,10 @@
     S.handoverSaved = false;
     S.notifyState   = S.rows[idx].finishNotifiedAt ? 'already' : null;
     renderDetail();
-    document.getElementById('list-view').hidden   = true;
-    document.getElementById('prep-view').hidden   = true;
-    document.getElementById('detail-view').hidden = false;
+    document.getElementById('list-view').hidden    = true;
+    document.getElementById('vehicle-banner').hidden = true;
+    document.getElementById('prep-view').hidden    = true;
+    document.getElementById('detail-view').hidden  = false;
     window.scrollTo(0, 0);
   }
 
@@ -1451,9 +1540,10 @@
     S.prepSelectedItem = null;
     S.prepBusy         = false;
 
-    document.getElementById('detail-view').hidden = true;
-    document.getElementById('list-view').hidden   = true;
-    document.getElementById('prep-view').hidden   = false;
+    document.getElementById('detail-view').hidden   = true;
+    document.getElementById('list-view').hidden     = true;
+    document.getElementById('vehicle-banner').hidden = true;
+    document.getElementById('prep-view').hidden     = false;
     document.getElementById('hdr-title').textContent = t('prepTitle');
     document.getElementById('hdr-date').textContent  = S.today;
     window.scrollTo(0, 0);
