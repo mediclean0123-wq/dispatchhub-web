@@ -229,7 +229,8 @@
       padding: 0.32rem 0.5rem; border: 1px solid var(--border); border-radius: 6px;
       font-size: 0.88rem; font-family: inherit; background: var(--card); min-width: 140px;
     }
-    .summary-last-updated { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+    .summary-last-updated  { font-size: 0.78rem; color: var(--muted);       white-space: nowrap; }
+    .summary-assign-updated { font-size: 0.78rem; color: var(--accent-dark); white-space: nowrap; }
 
     /* ── セクション ── */
     .sum-section { margin-bottom: 0.6rem; }
@@ -475,6 +476,7 @@
         <div class="summary-controls">
           <input type="search" id="summary-search" class="summary-search" placeholder="物件名で検索">
           <span id="summary-last-updated" class="summary-last-updated"></span>
+          <span id="summary-assign-updated" class="summary-assign-updated"></span>
           <button class="btn-reload" id="btn-reload" onclick="reloadSummary()">更新</button>
         </div>
       </div>
@@ -600,6 +602,7 @@
       pendingSupplyCount:     0,
       cleaners:               [],
       summaryLatestUpdatedAt: null,
+      summaryLatestUpdatedBy: '',
       staffChangePending:     false,
       summarySelected:        {}
     };
@@ -1032,6 +1035,8 @@
     function applySummaryData(r) {
       S.summaryRows = r.rows || [];
       if (r.latestUpdatedAt !== undefined) S.summaryLatestUpdatedAt = r.latestUpdatedAt || null;
+      if (r.latestUpdatedBy !== undefined) S.summaryLatestUpdatedBy = r.latestUpdatedBy || '';
+      updateAssignUpdatedLabel_();
       renderSummary();
     }
 
@@ -1139,7 +1144,9 @@
           if (!S.staffChangePending) {
             S.summaryRows = r.rows || [];
             if (r.latestUpdatedAt !== undefined) S.summaryLatestUpdatedAt = r.latestUpdatedAt || null;
+            if (r.latestUpdatedBy !== undefined) S.summaryLatestUpdatedBy = r.latestUpdatedBy || '';
             renderSummary();
+            updateAssignUpdatedLabel_();
           }
           window.scrollTo(0, scrollY);
           document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
@@ -1158,6 +1165,19 @@
     });
 
     document.getElementById('summary-search').addEventListener('input', renderSummary);
+
+    // ── 担当更新履歴ラベル（D-4） ─────────────────────────────────────
+
+    function updateAssignUpdatedLabel_() {
+      var el = document.getElementById('summary-assign-updated');
+      if (!el) return;
+      if (!S.summaryLatestUpdatedAt) { el.textContent = ''; return; }
+      var time = fmtTime(S.summaryLatestUpdatedAt);
+      if (time === '—') { el.textContent = ''; return; }
+      el.textContent = S.summaryLatestUpdatedBy
+        ? '担当更新: ' + S.summaryLatestUpdatedBy + ' ' + time
+        : '担当更新: ' + time;
+    }
 
     // ── 一括割り当て（D-2） ───────────────────────────────────────────
 
@@ -1224,6 +1244,7 @@
             var n = props.length;
             S.summarySelected = {};
             renderSummary();
+            updateAssignUpdatedLabel_();
             showToast(n + ' 件の担当を変更しました。反映まで最大5分かかります');
             return;
           }
@@ -1307,6 +1328,7 @@
         S.staffChangePending = false;
         if (res.ok) {
           if (res.latestUpdatedAt) S.summaryLatestUpdatedAt = res.latestUpdatedAt;
+          updateAssignUpdatedLabel_();
           showToast('担当を変更しました。反映まで最大5分かかります');
           return;
         }
@@ -1364,6 +1386,7 @@
           S.staffChangePending = false;
           if (res.ok) {
             if (res.latestUpdatedAt) S.summaryLatestUpdatedAt = res.latestUpdatedAt;
+            updateAssignUpdatedLabel_();
             showToast('前回と同じ担当者を割り当てました');
             return;
           }
