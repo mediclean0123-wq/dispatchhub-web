@@ -287,6 +287,26 @@
     }
     .handover-char-count { font-size: 0.8rem; color: var(--muted); text-align: right; margin-bottom: 0.4rem; }
     .handover-saved-msg { color: var(--green); font-size: 0.9rem; font-weight: bold; margin-bottom: 0.4rem; }
+
+    /* ── 完了通知 / オーナー下書き（C3） ── */
+    .notify-status {
+      font-size: 0.85rem; padding: 0.5rem 0.75rem; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card);
+    }
+    .notify-status-sending { color: var(--muted); }
+    .notify-status-sent    { color: var(--green); font-weight: bold; }
+    .notify-status-already { color: var(--muted); }
+    .notify-status-error   { color: var(--red); }
+    .owner-draft-text {
+      font-family: inherit; font-size: 0.9rem; white-space: pre-wrap;
+      word-break: break-all; background: #f8f8f8; border-radius: 6px;
+      padding: 0.6rem; margin-bottom: 0.6rem; border: 1px solid var(--border);
+    }
+    .owner-draft-no-url { font-size: 0.9rem; color: var(--muted); }
+    .btn-copy {
+      background: var(--blue); color: #fff;
+      font-size: 0.9rem; padding: 0.6rem;
+    }
   </style>
 </head>
 <body>
@@ -429,6 +449,15 @@
       handoverSave:        'メモを保存',
       handoverSaved:       '✓ 保存しました',
       errHandoverTooLong:  'メモは200文字以内で入力してください。',
+      // 完了通知 / オーナー下書き（C3）
+      notifyStatusSending: '⏳ 通知を送信中...',
+      notifyStatusSent:    '✅ 通知を送信しました',
+      notifyStatusAlready: '✓ 通知済み',
+      notifyStatusError:   '⚠ 通知の送信に失敗しました',
+      ownerDraftTitle:     'オーナー向け連絡文の下書き',
+      ownerDraftCopy:      'コピー',
+      ownerDraftCopied:    'コピーしました！',
+      ownerDraftNoUrl:     'アルバム URL が設定されていません。',
     },
     en: {
       appTitle:            'Cleaning Schedule',
@@ -532,6 +561,15 @@
       handoverSave:        'Save note',
       handoverSaved:       '✓ Saved',
       errHandoverTooLong:  'Note must be 200 characters or less.',
+      // Completion notification / owner draft (C3)
+      notifyStatusSending: '⏳ Sending notification...',
+      notifyStatusSent:    '✅ Notification sent',
+      notifyStatusAlready: '✓ Already notified',
+      notifyStatusError:   '⚠ Notification failed',
+      ownerDraftTitle:     'Owner message draft',
+      ownerDraftCopy:      'Copy',
+      ownerDraftCopied:    'Copied!',
+      ownerDraftNoUrl:     'No album URL set.',
     }
   };
   var LANG = 'en';
@@ -597,7 +635,9 @@
     // 引き継ぎメモ（C1）
     handoverInput:   '',       // textarea の現在値
     handoverBusy:    false,
-    handoverSaved:   false
+    handoverSaved:   false,
+    // 完了通知（C3）: null | 'sending' | 'sent' | 'already' | 'error'
+    notifyState:     null
   };
 
   // ── API ─────────────────────────────────────────────────────────────
@@ -696,6 +736,7 @@
     S.handoverInput = (S.rows[idx].handoverMemo) || '';
     S.handoverBusy  = false;
     S.handoverSaved = false;
+    S.notifyState   = S.rows[idx].finishNotifiedAt ? 'already' : null;
     renderDetail();
     document.getElementById('list-view').hidden   = true;
     document.getElementById('prep-view').hidden   = true;
@@ -826,6 +867,35 @@
       '</div>';
     }
 
+    // 完了通知ステータス（C3）
+    var notifyStatusHtml = '';
+    if (status === 'DONE' && S.notifyState !== null) {
+      var nsText = S.notifyState === 'sending' ? t('notifyStatusSending')
+                 : S.notifyState === 'sent'    ? t('notifyStatusSent')
+                 : S.notifyState === 'already' ? t('notifyStatusAlready')
+                 :                               t('notifyStatusError');
+      notifyStatusHtml = '<div class="notify-status notify-status-' + S.notifyState + '">' +
+        escHtml(nsText) + '</div>';
+    }
+
+    // オーナー向け連絡文の下書き（C3）
+    var ownerDraftHtml = '';
+    if (status === 'DONE') {
+      if (row.photoUrl) {
+        var draftText = 'Cleaning is complete.\nPlease check the photo album.\nAlbum: ' + row.photoUrl + '\n\n' + S.today + ' ' + row.propertyName;
+        ownerDraftHtml = '<div class="detail-card">' +
+          '<h2>' + escHtml(t('ownerDraftTitle')) + '</h2>' +
+          '<pre class="owner-draft-text">' + escHtml(draftText) + '</pre>' +
+          '<button id="btn-copy-draft" class="btn btn-copy">' + escHtml(t('ownerDraftCopy')) + '</button>' +
+        '</div>';
+      } else {
+        ownerDraftHtml = '<div class="detail-card">' +
+          '<h2>' + escHtml(t('ownerDraftTitle')) + '</h2>' +
+          '<p class="owner-draft-no-url">' + escHtml(t('ownerDraftNoUrl')) + '</p>' +
+        '</div>';
+      }
+    }
+
     // ボタン
     var btnHtml = '';
     if (status === 'TODO') {
@@ -877,6 +947,8 @@
         progressInfo +
       '</div>' +
 
+      notifyStatusHtml +
+      ownerDraftHtml +
       handoverHtml +
 
       (prepBtnHtml ? '<div>' + prepBtnHtml + '</div>' : '') +
@@ -919,6 +991,20 @@
 
     var btnSaveHandover = document.getElementById('btn-save-handover');
     if (btnSaveHandover) btnSaveHandover.onclick = function() { doSaveHandover(); };
+
+    var btnCopyDraft = document.getElementById('btn-copy-draft');
+    if (btnCopyDraft) {
+      btnCopyDraft.onclick = function() {
+        var draft = 'Cleaning is complete.\nPlease check the photo album.\nAlbum: ' +
+          (S.row.photoUrl || '') + '\n\n' + S.today + ' ' + S.row.propertyName;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(draft).then(function() {
+            btnCopyDraft.textContent = t('ownerDraftCopied');
+            setTimeout(function() { btnCopyDraft.textContent = t('ownerDraftCopy'); }, 2000);
+          }).catch(function() {});
+        }
+      };
+    }
 
     var btnPrepare = document.getElementById('btn-prepare');
     if (btnPrepare) btnPrepare.onclick = function() { openPrepView(); };
@@ -1185,7 +1271,26 @@
 
   function doFinish() {
     setDetailBusy(true);
-    updateProgress({ status: 'DONE', finishedAt: nowIso() });
+    updateProgress({ status: 'DONE', finishedAt: nowIso() }, function() {
+      doNotifyCleaningDone();
+    });
+  }
+
+  function doNotifyCleaningDone() {
+    S.notifyState = 'sending';
+    renderDetail();
+    callApi({
+      action:       'notifyCleaningDone',
+      propertyName: S.row.propertyName,
+      date:         S.today
+    }).then(function(data) {
+      S.notifyState = data.ok ? (data.notified ? 'sent' : 'already') : 'error';
+      if (data.finishNotifiedAt) S.row.finishNotifiedAt = data.finishNotifiedAt;
+      renderDetail();
+    }).catch(function() {
+      S.notifyState = 'error';
+      renderDetail();
+    });
   }
 
   function doUndoStart() {
@@ -1256,7 +1361,7 @@
     });
   }
 
-  function updateProgress(fields) {
+  function updateProgress(fields, afterDoneCallback) {
     var row  = S.row;
     var prog = row.progress || {};
     callApi({
@@ -1285,6 +1390,7 @@
       row.progress = prog;
       renderDetail();
       renderListBadge();
+      if (afterDoneCallback && fields.status === 'DONE') afterDoneCallback();
     }).catch(function(err) {
       if (err.isUnauthorized) {
         showError(t('errUnauth'));
