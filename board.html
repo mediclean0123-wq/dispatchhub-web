@@ -426,6 +426,14 @@
     .prog-checkin-badge-in  { background: #e3f2fd; color: #1565c0; }
     .prog-checkin-badge-out { background: #eeeeee; color: #888; }
 
+    /* ── 進捗確認 車割りチップ（担当者が乗る車・同乗者） ── */
+    .prog-veh-chip {
+      font-size: 0.68rem; color: var(--muted);
+      margin: 0.1rem 0 0.05rem; padding: 0 0.1rem;
+      display: flex; flex-wrap: wrap; gap: 0.1rem 0.3rem; align-items: center;
+    }
+    .prog-veh-chip .prog-veh-sep { color: var(--border); }
+
     /* ── 進捗確認 統一行スタイル ── */
     .prog-list { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.5rem; }
     .prog-row {
@@ -3947,12 +3955,18 @@
         ? Promise.resolve(null)
         : callApi({ action: 'getCleanerList' });
 
+      // 車割り（担当者が乗る車）。ADMIN 専用 API なので、取れなくても
+      // 進捗表示は止めない（失敗時は null にして車チップを出さないだけ）。
+      var vehicleProm = callApi({ action: 'getVehicleBoard', date: S.progressDate })
+        .catch(function() { return null; });
+
       Promise.all([
         callApi({ action: 'getSchedule', date: S.progressDate, forceFresh: !!_forceFresh }),
         callApiOnce({ action: 'getProgress', date: S.progressDate }),
-        cleanerProm
+        cleanerProm,
+        vehicleProm
       ]).then(function(res) {
-        var sr = res[0], pr = res[1], cr = res[2];
+        var sr = res[0], pr = res[1], cr = res[2], vb = res[3];
         if (cr && cr.ok) S.cleaners = cr.cleaners;
         if (!sr.ok) { toast('進捗確認の読み込みに失敗しました'); return; }
         S.isAdmin = true;
@@ -4002,18 +4016,23 @@
 
         S.progressAssignUpdatedAt = sr.latestUpdatedAt || null;
 
+        // 担当者名 → 乗る車スロット一覧（車チップ用）
+        var vehByStaff = (vb && vb.ok) ? buildVehicleByStaff_(vb.vehicles) : {};
+
         S.progressItems = unique.map(function(row) {
-          var pn  = String(row[H.pn]  || '').trim();
-          var uid = String(row[H.uid] || '').trim();
-          var a   = am[pn + '\t' + uid] || am['pn\t' + pn];
-          var sdc = H.sdc >= 0 ? String(row[H.sdc] || '').trim() : '';
+          var pn    = String(row[H.pn]  || '').trim();
+          var uid   = String(row[H.uid] || '').trim();
+          var a     = am[pn + '\t' + uid] || am['pn\t' + pn];
+          var sdc   = H.sdc >= 0 ? String(row[H.sdc] || '').trim() : '';
+          var staff = a ? String(a.staff || '') : String(row[H.fs] || '').trim();
           return {
             propertyName: pn,
             uid:          uid,
-            staff:        a ? String(a.staff || '') : String(row[H.fs] || '').trim(),
+            staff:        staff,
             order:        a ? (Number(a.order) || 0) : (Number(row[H.ord]) || 0),
             isSameDayIn:  sdc === 'Yes',
-            area:         H.area >= 0 ? String(row[H.area] || '').trim() : ''
+            area:         H.area >= 0 ? String(row[H.area] || '').trim() : '',
+            vehicles:     vehByStaff[staff.trim()] || []
           };
         });
 
@@ -4104,6 +4123,55 @@
       return marks;
     }
 
+    // getVehicleBoard のレスポンスから「担当者名 → 乗る車スロット一覧」を作る。
+    // 名前の照合は前後の空白だけ取り除いた完全一致。運転者が同乗者欄にも
+    // 重複して書かれている場合は運転者を優先して1件にまとめる。
+    function buildVehicleByStaff_(vbVehicles) {
+      var map = {};
+      (vbVehicles || []).forEach(function(v) {
+        ['amSlot', 'pmSlot', 'allSlot'].forEach(function(sk) {
+          var s = v[sk];
+          if (!s) return;
+          var vname = v.vehicleId === 'CARSHARE'
+            ? ('タイムズカーシェア' + (v.carshareLabel ? ' ' + v.carshareLabel : ''))
+            : v.name;
+          var driver = String(s.driver || '').trim();
+          var seen = {}, everyone = [];
+          [driver].concat(s.passengers || []).forEach(function(n) {
+            var t = String(n || '').trim();
+            if (t !== '' && !seen[t]) { seen[t] = true; everyone.push(t); }
+          });
+          everyone.forEach(function(person, idx) {
+            var members = everyone.filter(function(_, j) { return j !== idx; });
+            if (!map[person]) map[person] = [];
+            map[person].push({
+              slot:        s.slot,
+              vehicleName: vname,
+              isDriver:    person === driver,
+              driver:      driver,
+              members:     members
+            });
+          });
+        });
+      });
+      return map;
+    }
+
+    // 物件カードに出す車割りチップの HTML。乗る車がなければ空文字。
+    function buildVehicleChip_(vehicles) {
+      if (!vehicles || !vehicles.length) return '';
+      var parts = vehicles.map(function(v) {
+        var slotLbl = v.slot === 'AM' ? 'AM' : v.slot === 'PM' ? 'PM' : '終日';
+        var role    = v.isDriver ? '運転' : '同乗';
+        var withTxt = (v.members && v.members.length)
+          ? ' ｜' + v.members.map(function(m) { return esc(m); }).join('･')
+          : '';
+        return '🚗' + slotLbl + ' ' + esc(v.vehicleName) + '（' + role + '）' + withTxt;
+      });
+      return '<div class="prog-veh-chip">' +
+        parts.join('<span class="prog-veh-sep">/</span>') + '</div>';
+    }
+
     function buildProgTile(item, view, num) {
       var pd     = getEffectiveProgress(item.propertyName);
       var status = pd.status || 'TODO';
@@ -4154,6 +4222,7 @@
         stageLbl +
         checkinBadge +
         '<div class="' + staffCls + '">' + esc(staffDisp) + '</div>' +
+        buildVehicleChip_(item.vehicles) +
         '<div class="prog-tile-marks">' + marks + '</div>' +
       '</button>';
     }
@@ -4198,6 +4267,7 @@
           taskHtml +
           marksWrap +
         '</div>' +
+        buildVehicleChip_(item.vehicles) +
       '</div>';
     }
 
