@@ -12,6 +12,7 @@
   <script src="pc-admin-summary.js"></script>
   <script src="pc-manual.js"></script>
   <script src="pc-vehicle.js"></script>
+  <script src="pc-sales.js"></script>
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -68,18 +69,21 @@
       font-size: 0.65rem; color: rgba(255,255,255,0.45);
       padding: 0.6rem 0.75rem 0.2rem; white-space: nowrap;
     }
-    .sidebar-btn {
+    /* `.sidebar ` 前置でセレクタの詳細度を上げ、light 背景用の .tab-btn の色指定
+       （color: var(--muted) / color: var(--accent)）に勝たせる。これがないと
+       未選択は暗い文字、選択中は青地に青文字になって読めない */
+    .sidebar .sidebar-btn {
       display: block; width: 100%; text-align: left;
       padding: 0.52rem 0.75rem;
       border: none; background: transparent;
-      color: rgba(255,255,255,0.72);
+      color: rgba(255,255,255,0.88);
       font-size: 0.88rem; font-family: inherit;
       cursor: pointer;
       transition: background 0.15s, color 0.15s;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .sidebar-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
-    .sidebar-btn.active {
+    .sidebar .sidebar-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .sidebar .sidebar-btn.active {
       background: var(--accent); color: #fff; font-weight: bold;
       border-bottom: none; margin-bottom: 0;
     }
@@ -504,6 +508,9 @@
         <button class="sidebar-btn tab-btn" data-tab="supply"  onclick="switchTab('supply')">備品<span id="supply-tab-badge" class="tab-badge" hidden></span></button>
         <button class="sidebar-btn tab-btn" data-tab="master"  onclick="switchTab('master')">物件</button>
         <button class="sidebar-btn tab-btn" data-tab="sheets"  onclick="switchTab('sheets')">マスター</button>
+        <hr class="sidebar-sep">
+        <div class="sidebar-sec-label">分析</div>
+        <button class="sidebar-btn tab-btn" data-tab="sales"   onclick="switchTab('sales')">売上</button>
       </nav>
 
       <!-- メインコンテンツ -->
@@ -587,6 +594,9 @@
 
         <!-- 配車パネル -->
         <div class="panel" id="panel-vehicle" hidden></div>
+
+        <!-- 売上パネル -->
+        <div class="panel" id="panel-sales" hidden></div>
 
       </div><!-- /.main-content -->
     </div><!-- /.app-body -->
@@ -823,7 +833,9 @@
     var assignMounted  = false;
     var manualMounted  = false;
     var vehicleMounted = false;
-    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', supply: 'admin', master: 'admin', sheets: 'admin' };
+    var salesMounted   = false;
+    // 売上(sales)は視覚的には「分析」区切りだが、グループUIは既存の admin を流用する
+    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', supply: 'admin', master: 'admin', sheets: 'admin', sales: 'admin' };
 
     function syncGrpUi(grp) {
       document.querySelectorAll('.grp-btn').forEach(function(btn) {
@@ -857,6 +869,11 @@
       document.getElementById('panel-assign').hidden  = (tab !== 'assign');
       document.getElementById('panel-manual').hidden  = (tab !== 'manual');
       document.getElementById('panel-vehicle').hidden = (tab !== 'vehicle');
+      document.getElementById('panel-sales').hidden   = (tab !== 'sales');
+      if (tab === 'sales' && !salesMounted && window.PcSales) {
+        salesMounted = true;
+        window.PcSales.mount(document.getElementById('panel-sales'), callApi);
+      }
       if (tab === 'vehicle' && !vehicleMounted && window.PcVehicle) {
         vehicleMounted = true;
         window.PcVehicle.mount(document.getElementById('panel-vehicle'), callApi);
