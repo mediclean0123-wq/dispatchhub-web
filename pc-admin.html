@@ -13,6 +13,7 @@
   <script src="pc-manual.js"></script>
   <script src="pc-vehicle.js"></script>
   <script src="pc-sales.js"></script>
+  <script src="pc-calendar.js"></script>
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -510,7 +511,8 @@
         <button class="sidebar-btn tab-btn" data-tab="sheets"  onclick="switchTab('sheets')">マスター</button>
         <hr class="sidebar-sep">
         <div class="sidebar-sec-label">分析</div>
-        <button class="sidebar-btn tab-btn" data-tab="sales"   onclick="switchTab('sales')">売上</button>
+        <button class="sidebar-btn tab-btn" data-tab="sales"    onclick="switchTab('sales')">売上</button>
+        <button class="sidebar-btn tab-btn" data-tab="calendar" onclick="switchTab('calendar')">カレンダー</button>
       </nav>
 
       <!-- メインコンテンツ -->
@@ -597,6 +599,9 @@
 
         <!-- 売上パネル -->
         <div class="panel" id="panel-sales" hidden></div>
+
+        <!-- カレンダーパネル -->
+        <div class="panel" id="panel-calendar" hidden></div>
 
       </div><!-- /.main-content -->
     </div><!-- /.app-body -->
@@ -834,8 +839,9 @@
     var manualMounted  = false;
     var vehicleMounted = false;
     var salesMounted   = false;
-    // 売上(sales)は視覚的には「分析」区切りだが、グループUIは既存の admin を流用する
-    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', supply: 'admin', master: 'admin', sheets: 'admin', sales: 'admin' };
+    var calendarMounted = false;
+    // 売上(sales)・カレンダー(calendar)は視覚的には「分析」区切りだが、グループUIは既存の admin を流用する
+    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', supply: 'admin', master: 'admin', sheets: 'admin', sales: 'admin', calendar: 'admin' };
 
     function syncGrpUi(grp) {
       document.querySelectorAll('.grp-btn').forEach(function(btn) {
@@ -870,9 +876,14 @@
       document.getElementById('panel-manual').hidden  = (tab !== 'manual');
       document.getElementById('panel-vehicle').hidden = (tab !== 'vehicle');
       document.getElementById('panel-sales').hidden   = (tab !== 'sales');
+      document.getElementById('panel-calendar').hidden = (tab !== 'calendar');
       if (tab === 'sales' && !salesMounted && window.PcSales) {
         salesMounted = true;
         window.PcSales.mount(document.getElementById('panel-sales'), callApi);
+      }
+      if (tab === 'calendar' && !calendarMounted && window.PcCalendar) {
+        calendarMounted = true;
+        window.PcCalendar.mount(document.getElementById('panel-calendar'), callApi);
       }
       if (tab === 'vehicle' && !vehicleMounted && window.PcVehicle) {
         vehicleMounted = true;
