@@ -270,6 +270,23 @@
     }
     .registered-item:last-child { border-bottom: none; }
     .registered-no-item { font-size: 0.9rem; color: var(--muted); }
+
+    /* ── 引き継ぎメモ ── */
+    .btn-almost { background: var(--amber); color: #fff; }
+    .handover-prev-card {
+      background: #fffbeb; border: 1px solid #fde68a;
+      border-radius: 10px; padding: 1rem;
+    }
+    .handover-prev-card h2 { font-size: 0.95rem; color: #92400e; margin-bottom: 0.4rem; }
+    .handover-prev-text { font-size: 0.95rem; white-space: pre-wrap; word-break: break-all; }
+    .handover-prev-by { font-size: 0.8rem; color: var(--muted); margin-top: 0.3rem; }
+    .handover-textarea {
+      width: 100%; padding: 0.6rem; border-radius: 8px;
+      border: 1px solid var(--border); font-family: inherit;
+      font-size: 0.95rem; resize: none; margin-bottom: 0.4rem;
+    }
+    .handover-char-count { font-size: 0.8rem; color: var(--muted); text-align: right; margin-bottom: 0.4rem; }
+    .handover-saved-msg { color: var(--green); font-size: 0.9rem; font-weight: bold; margin-bottom: 0.4rem; }
   </style>
 </head>
 <body>
@@ -401,6 +418,17 @@
       supplyInvalidQty:    '数量は 1〜999 の整数で入力してください。',
       supplyMemoTooLong:   'メモは90文字以内で入力してください。',
       supplyMemoNewline:   'メモに改行は使えません。',
+
+      // ALMOST ボタン / 引き継ぎメモ / 車割りバナー（C1）
+      btnAlmost:           '⏳ あと20分',
+      btnUndoAlmost:       '清掃に戻す',
+      prevHandoverTitle:   '前回の清掃員からのメモ',
+      prevHandoverByLabel: function(name) { return name + 'より'; },
+      handoverTitle:       '次の清掃員へのメモ',
+      handoverPlaceholder: 'メモを残す...',
+      handoverSave:        'メモを保存',
+      handoverSaved:       '✓ 保存しました',
+      errHandoverTooLong:  'メモは200文字以内で入力してください。',
     },
     en: {
       appTitle:            'Cleaning Schedule',
@@ -493,9 +521,20 @@
       supplyInvalidQty:    'Please enter an integer between 1 and 999.',
       supplyMemoTooLong:   'Note must be 90 characters or less.',
       supplyMemoNewline:   'Note cannot contain line breaks.',
+
+      // ALMOST ボタン / 引き継ぎメモ / 車割りバナー（C1）
+      btnAlmost:           '⏳ 20 min left',
+      btnUndoAlmost:       'Back to cleaning',
+      prevHandoverTitle:   'Note from last cleaner',
+      prevHandoverByLabel: function(name) { return 'by ' + name; },
+      handoverTitle:       'Note for next cleaner',
+      handoverPlaceholder: 'Leave a note...',
+      handoverSave:        'Save note',
+      handoverSaved:       '✓ Saved',
+      errHandoverTooLong:  'Note must be 200 characters or less.',
     }
   };
-  var LANG = 'ja';
+  var LANG = 'en';
   function t(key) { var d = DICT[LANG] || DICT.ja; var v = d[key]; return (v !== undefined) ? v : key; }
 
   var SKIP_REASONS = [
@@ -541,6 +580,7 @@
     rows:            [],
     row:             null,
     busy:            false,
+    vehicleBoard:    null,     // 車割りバナー用（C4 で使用）
     // 次回の準備
     supplyItems:     [],       // getSupplyMasterItems の結果
     prepRegistered:  [],       // 今セッションで登録した備品（表示用）
@@ -553,7 +593,11 @@
     skipOtherMemo:   '',
     skipBusy:        false,
     deliverBusyIds:  {},       // deliver 中の requestId → true
-    skipResultMsgs:  []        // 持ち越し結果メッセージ [{ item, msg }]
+    skipResultMsgs:  [],       // 持ち越し結果メッセージ [{ item, msg }]
+    // 引き継ぎメモ（C1）
+    handoverInput:   '',       // textarea の現在値
+    handoverBusy:    false,
+    handoverSaved:   false
   };
 
   // ── API ─────────────────────────────────────────────────────────────
@@ -593,7 +637,7 @@
     callApi({ action: 'getCleanerSchedule', date: S.today })
       .then(function(data) {
         if (!data.ok) throw new Error(data.error || 'load_failed');
-        LANG = (data.staffLang === 'en') ? 'en' : 'ja';
+        S.vehicleBoard = data.vehicleBoard || null;
         S.rows = (data.rows || []).slice().sort(function(a, b) {
           return (a.order || 0) - (b.order || 0);
         });
@@ -649,6 +693,9 @@
     S.skipReason    = null;
     S.skipOtherMemo = '';
     S.skipResultMsgs = [];
+    S.handoverInput = (S.rows[idx].handoverMemo) || '';
+    S.handoverBusy  = false;
+    S.handoverSaved = false;
     renderDetail();
     document.getElementById('list-view').hidden   = true;
     document.getElementById('prep-view').hidden   = true;
@@ -745,6 +792,40 @@
       detailRow(t('startedAt'),  escHtml(t('startedAtVal')(prog.startedAt))) +
       detailRow(t('finishedAt'), escHtml(t('finishedAtVal')(prog.finishedAt)));
 
+    // 前回引き継ぎメモ
+    var prevHandoverHtml = '';
+    if (row.prevHandoverMemo) {
+      prevHandoverHtml = '<div class="handover-prev-card">' +
+        '<h2>' + escHtml(t('prevHandoverTitle')) + '</h2>' +
+        '<div class="handover-prev-text">' + escHtml(row.prevHandoverMemo) + '</div>' +
+        (row.prevHandoverMemoBy
+          ? '<div class="handover-prev-by">' + escHtml(t('prevHandoverByLabel')(row.prevHandoverMemoBy)) + '</div>'
+          : '') +
+      '</div>';
+    }
+
+    // 引き継ぎメモ入力（DONE のとき）
+    var handoverHtml = '';
+    if (status === 'DONE') {
+      var saveBusy = S.handoverBusy ? ' disabled' : '';
+      var charCount = S.handoverInput.length;
+      handoverHtml = '<div class="detail-card">' +
+        '<h2>' + escHtml(t('handoverTitle')) + '</h2>' +
+        '<textarea id="handover-input" class="handover-textarea" rows="3" maxlength="200"' +
+          ' placeholder="' + escHtml(t('handoverPlaceholder')) + '">' +
+          escHtml(S.handoverInput) +
+        '</textarea>' +
+        '<div id="handover-char-count" class="handover-char-count">' + charCount + ' / 200</div>' +
+        (S.handoverSaved
+          ? '<div class="handover-saved-msg">' + escHtml(t('handoverSaved')) + '</div>'
+          : '') +
+        '<div id="handover-err" style="color:var(--red);font-size:0.85rem" hidden></div>' +
+        '<button id="btn-save-handover" class="btn btn-prepare" style="font-size:0.95rem;padding:0.75rem"' + saveBusy + '>' +
+          escHtml(t('handoverSave')) +
+        '</button>' +
+      '</div>';
+    }
+
     // ボタン
     var btnHtml = '';
     if (status === 'TODO') {
@@ -752,17 +833,23 @@
     } else if (status === 'DOING') {
       var finishDisabled = hasPending ? ' disabled' : '';
       btnHtml =
-        '<div class="btn-row">' +
+        '<button id="btn-almost" class="btn btn-almost">' + escHtml(t('btnAlmost')) + '</button>' +
+        '<div class="btn-row" style="margin-top:0.5rem">' +
           '<button id="btn-undo-start" class="btn btn-undo">' + escHtml(t('btnUndoStart')) + '</button>' +
           '<button id="btn-finish" class="btn btn-finish"' + finishDisabled + '>' + escHtml(t('btnFinish')) + '</button>' +
         '</div>';
+    } else if (status === 'ALMOST') {
+      var finishDisabledA = hasPending ? ' disabled' : '';
+      btnHtml =
+        '<button id="btn-finish" class="btn btn-finish"' + finishDisabledA + '>' + escHtml(t('btnFinish')) + '</button>' +
+        '<button id="btn-undo-almost" class="btn btn-undo" style="margin-top:0.5rem">' + escHtml(t('btnUndoAlmost')) + '</button>';
     } else if (status === 'DONE') {
       btnHtml = '<button id="btn-undo-finish" class="btn btn-undo">' + escHtml(t('btnUndoFinish')) + '</button>';
     }
 
-    // 「次回の準備」ボタン（DOING または DONE のとき）
+    // 「次回の準備」ボタン（DOING・ALMOST・DONE のとき）
     var prepBtnHtml = '';
-    if (status === 'DOING' || status === 'DONE') {
+    if (status === 'DOING' || status === 'ALMOST' || status === 'DONE') {
       prepBtnHtml = '<button id="btn-prepare" class="btn btn-prepare">' + escHtml(t('btnPrepare')) + '</button>';
     }
 
@@ -774,6 +861,8 @@
         '<h2>' + escHtml(row.propertyName) + '</h2>' +
         infoRows +
       '</div>' +
+
+      prevHandoverHtml +
 
       carryHtml +
       timeHtml +
@@ -787,6 +876,8 @@
         '<h2>' + escHtml(t('progress')) + '</h2>' +
         progressInfo +
       '</div>' +
+
+      handoverHtml +
 
       (prepBtnHtml ? '<div>' + prepBtnHtml + '</div>' : '') +
       '<div id="detail-btn-area">' + btnHtml + '</div>';
@@ -809,6 +900,25 @@
 
     var btnUndoFinish = document.getElementById('btn-undo-finish');
     if (btnUndoFinish) btnUndoFinish.onclick = function() { doUndoFinish(); };
+
+    var btnAlmostEl = document.getElementById('btn-almost');
+    if (btnAlmostEl) btnAlmostEl.onclick = function() { doAlmost(); };
+
+    var btnUndoAlmostEl = document.getElementById('btn-undo-almost');
+    if (btnUndoAlmostEl) btnUndoAlmostEl.onclick = function() { doUndoAlmost(); };
+
+    var handoverInputEl = document.getElementById('handover-input');
+    if (handoverInputEl) {
+      handoverInputEl.addEventListener('input', function() {
+        S.handoverInput = handoverInputEl.value;
+        var cnt = document.getElementById('handover-char-count');
+        if (cnt) cnt.textContent = handoverInputEl.value.length + ' / 200';
+        S.handoverSaved = false;
+      });
+    }
+
+    var btnSaveHandover = document.getElementById('btn-save-handover');
+    if (btnSaveHandover) btnSaveHandover.onclick = function() { doSaveHandover(); };
 
     var btnPrepare = document.getElementById('btn-prepare');
     if (btnPrepare) btnPrepare.onclick = function() { openPrepView(); };
@@ -1088,6 +1198,64 @@
     updateProgress({ status: 'DOING', finishedAt: '' });
   }
 
+  function doAlmost() {
+    setDetailBusy(true);
+    updateProgress({ status: 'ALMOST' });
+  }
+
+  function doUndoAlmost() {
+    setDetailBusy(true);
+    updateProgress({ status: 'DOING' });
+  }
+
+  function doSaveHandover() {
+    var inputEl = document.getElementById('handover-input');
+    var memo = inputEl ? inputEl.value : S.handoverInput;
+    if (memo.length > 200) {
+      var errEl = document.getElementById('handover-err');
+      if (errEl) { errEl.textContent = t('errHandoverTooLong'); errEl.hidden = false; }
+      return;
+    }
+    S.handoverInput = memo;
+    S.handoverBusy  = true;
+    S.handoverSaved = false;
+    renderDetail();
+    callApi({
+      action:         'cleanerUpdateProgress',
+      propertyName:   S.row.propertyName,
+      date:           S.today,
+      fields:         { handoverMemo: memo },
+      knownUpdatedAt: (S.row.progress || {}).updatedAt || ''
+    }).then(function(data) {
+      S.handoverBusy = false;
+      if (!data.ok) {
+        if (data.error === 'conflict') {
+          alert(t('errConflict'));
+          return loadScheduleAndRefreshDetail();
+        }
+        S.handoverSaved = false;
+        renderDetail();
+        var errEl = document.getElementById('handover-err');
+        if (errEl) { errEl.textContent = apiErrorMsg(null, data.error); errEl.hidden = false; }
+        return;
+      }
+      if (S.row.progress) S.row.progress.updatedAt = data.updatedAt || S.row.progress.updatedAt;
+      S.row.handoverMemo = memo;
+      S.handoverSaved = true;
+      renderDetail();
+    }).catch(function(err) {
+      S.handoverBusy = false;
+      if (err.isUnauthorized) {
+        showError(t('errUnauth'));
+      } else {
+        S.handoverSaved = false;
+        renderDetail();
+        var errEl = document.getElementById('handover-err');
+        if (errEl) { errEl.textContent = apiErrorMsg(err, ''); errEl.hidden = false; }
+      }
+    });
+  }
+
   function updateProgress(fields) {
     var row  = S.row;
     var prog = row.progress || {};
@@ -1128,7 +1296,7 @@
   }
 
   function setDetailBusy(on) {
-    ['btn-start','btn-finish','btn-undo-start','btn-undo-finish'].forEach(function(id) {
+    ['btn-start','btn-finish','btn-undo-start','btn-undo-finish','btn-almost','btn-undo-almost'].forEach(function(id) {
       var el = document.getElementById(id);
       if (el) el.disabled = on;
     });
@@ -1153,12 +1321,15 @@
     callApi({ action: 'getCleanerSchedule', date: S.today })
       .then(function(data) {
         if (!data.ok) return;
+        if (data.vehicleBoard !== undefined) S.vehicleBoard = data.vehicleBoard || null;
         S.rows = (data.rows || []).slice().sort(function(a, b) {
           return (a.order || 0) - (b.order || 0);
         });
         var refreshed = S.rows.find(function(r) { return r.propertyName === prev.propertyName; });
         if (refreshed) {
           S.row = refreshed;
+          S.handoverInput = S.row.handoverMemo || '';
+          S.handoverSaved = false;
           renderDetail();
           if (toastMsg) showToast(toastMsg);
         }
