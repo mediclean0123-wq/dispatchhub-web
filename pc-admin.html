@@ -229,7 +229,8 @@
       padding: 0.32rem 0.5rem; border: 1px solid var(--border); border-radius: 6px;
       font-size: 0.88rem; font-family: inherit; background: var(--card); min-width: 140px;
     }
-    .summary-last-updated { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+    .summary-last-updated  { font-size: 0.78rem; color: var(--muted);       white-space: nowrap; }
+    .summary-assign-updated { font-size: 0.78rem; color: var(--accent-dark); white-space: nowrap; }
 
     /* ── セクション ── */
     .sum-section { margin-bottom: 0.6rem; }
@@ -380,6 +381,40 @@
     .sum-chip--problem.active    { background: var(--s-prob-fg); border-color: var(--s-prob-fg); }
     .sum-chip--unassigned.active { background: #c47600; border-color: #c47600; }
     .sum-checkin-time { font-size: 0.75rem; color: var(--muted); margin-left: 0.3rem; opacity: 0.85; }
+
+    /* ── 担当ドロップダウン（D-1） ── */
+    .staff-sel {
+      font-size: 0.84rem; font-family: inherit;
+      border: 1px solid var(--border); border-radius: 4px;
+      padding: 0.1rem 0.2rem; background: var(--card);
+      max-width: 120px; width: 100%; cursor: pointer;
+    }
+    .staff-sel:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ── 前回担当ヒント（D-3） ── */
+    .prev-staff-hint {
+      font-size: 0.75rem; color: var(--muted); margin-top: 0.15rem; white-space: nowrap;
+    }
+    .prev-staff-btn {
+      font-size: 0.75rem; cursor: pointer; color: var(--accent);
+      background: none; border: none; padding: 0 0.1rem; text-decoration: underline;
+    }
+    .prev-staff-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ── 一括割り当てバー（D-2） ── */
+    #summary-bulk-bar {
+      display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+      background: #fff8e1; border: 1px solid #ffe082; border-radius: 6px;
+      padding: 0.4rem 0.75rem; margin-bottom: 0.5rem;
+    }
+    .bulk-count { font-size: 0.88rem; font-weight: bold; color: var(--fg); white-space: nowrap; }
+    .bulk-sel {
+      font-size: 0.84rem; font-family: inherit;
+      border: 1px solid var(--border); border-radius: 4px;
+      padding: 0.1rem 0.2rem; background: var(--card);
+    }
+    .btn-sm { font-size: 0.82rem; padding: 0.2rem 0.6rem; }
+    .sum-row-chk { cursor: pointer; width: 1rem; height: 1rem; }
   </style>
 </head>
 <body>
@@ -441,6 +476,7 @@
         <div class="summary-controls">
           <input type="search" id="summary-search" class="summary-search" placeholder="物件名で検索">
           <span id="summary-last-updated" class="summary-last-updated"></span>
+          <span id="summary-assign-updated" class="summary-assign-updated"></span>
           <button class="btn-reload" id="btn-reload" onclick="reloadSummary()">更新</button>
         </div>
       </div>
@@ -452,6 +488,7 @@
       </div>
       <div id="summary-loading" class="loading-inline" hidden>読み込み中...</div>
       <div id="summary-err" class="err-msg" hidden></div>
+      <div id="summary-bulk-bar" hidden></div>
       <div id="summary-content"></div>
       <div id="summary-empty" class="msg" hidden>該当する物件がありません</div>
     </div>
@@ -552,17 +589,22 @@
   <script>
     var CFG = window.DISPATCH_CONFIG || {};
     var S = {
-      idToken:            null,
-      today:              null,
-      summaryRows:        [],
-      summaryFilter:      '',
-      summaryView:        'staff',
-      summaryChips:       { incomplete: false, problem: false, unassigned: false },
-      supplyRows:         [],
-      currentTab:         'summary',
-      currentGrp:         'daily',
-      supplyLoaded:       false,
-      pendingSupplyCount: 0
+      idToken:                null,
+      today:                  null,
+      summaryRows:            [],
+      summaryFilter:          '',
+      summaryView:            'staff',
+      summaryChips:           { incomplete: false, problem: false, unassigned: false },
+      supplyRows:             [],
+      currentTab:             'summary',
+      currentGrp:             'daily',
+      supplyLoaded:           false,
+      pendingSupplyCount:     0,
+      cleaners:               [],
+      summaryLatestUpdatedAt: null,
+      summaryLatestUpdatedBy: '',
+      staffChangePending:     false,
+      summarySelected:        {}
     };
     var lastTabInGrp = { daily: 'summary', admin: 'supply' };
     var supplyActionTarget = null;
@@ -791,6 +833,35 @@
       renderSummary();
     }
 
+    function buildStaffCell_(r) {
+      var html = buildStaffSelect_(r.propertyName, r.assignedStaff || '');
+      if (r.prevStaff) {
+        var disBtn = S.staffChangePending ? ' disabled' : '';
+        html += '<div class="prev-staff-hint">前回: ' + esc(r.prevStaff) +
+          ' <button class="prev-staff-btn"' + disBtn +
+          ' data-prop="' + esc(r.propertyName) + '" data-prev="' + esc(r.prevStaff) + '">→</button></div>';
+      }
+      return html;
+    }
+
+    function buildStaffSelect_(propertyName, currentStaff) {
+      var opts = '<option value="">（未定）</option>';
+      var inList = false;
+      S.cleaners.forEach(function(c) {
+        opts += '<option value="' + esc(c) + '"' + (c === currentStaff ? ' selected' : '') + '>' + esc(c) + '</option>';
+        if (c === currentStaff) inList = true;
+      });
+      if (currentStaff && !inList) {
+        opts = '<option value="">（未定）</option>' +
+               '<option value="' + esc(currentStaff) + '" selected>' + esc(currentStaff) + '</option>';
+        S.cleaners.forEach(function(c) {
+          opts += '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+        });
+      }
+      var dis = S.staffChangePending ? ' disabled' : '';
+      return '<select class="staff-sel" data-prop="' + esc(propertyName) + '" data-old="' + esc(currentStaff) + '"' + dis + '>' + opts + '</select>';
+    }
+
     function buildSummaryRow_(r, idx) {
       var cls = '';
       if (r.status === 'DONE')    cls = ' class="row-done"';
@@ -807,10 +878,15 @@
       if (S.summaryView === 'time' && r.checkinTime) {
         propHtml += ' <span class="sum-checkin-time">' + esc(r.checkinTime) + '</span>';
       }
+      var chkDis = S.staffChangePending ? ' disabled' : '';
+      var isChecked = S.summarySelected[r.propertyName] ? ' checked' : '';
+      var chk = '<input type="checkbox" class="sum-row-chk"' + isChecked + chkDis +
+        ' data-prop="' + esc(r.propertyName) + '">';
       return '<tr' + cls + '>' +
+        '<td>' + chk + '</td>' +
         '<td>' + idx + '</td>' +
         '<td title="' + esc(r.propertyName) + '">' + propHtml + '</td>' +
-        '<td>' + esc(r.assignedStaff || '(未定)') + '</td>' +
+        '<td>' + buildStaffCell_(r) + '</td>' +
         '<td>' + statusHtml + '</td>' +
         '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
         '<td>' + (r.effectiveEndTime ? fmtTime(r.effectiveEndTime) : '') + '</td>' +
@@ -819,7 +895,7 @@
     }
 
     function buildUnifiedTable_(allRows) {
-      var COLS = 7;
+      var COLS = 8;
       var pas  = window.PcAdminSummary;
       var view = S.summaryView;
 
@@ -831,12 +907,17 @@
       var groups       = pas ? pas.groupRowsForView_(sortedOthers, view)
                              : [{ key: '__time__', label: '', rows: sortedOthers }];
 
+      var visibleProps = allRows.map(function(r) { return r.propertyName; });
+      var selAll = visibleProps.length > 0 && visibleProps.every(function(p) { return S.summarySelected[p]; });
+      var selAllAttr = selAll ? ' checked' : '';
+
       var html = '<div class="sum-tbl-wrap"><table class="sum-tbl">' +
         '<colgroup>' +
-        '<col style="width:4%"><col style="width:33%"><col style="width:14%">' +
+        '<col style="width:3%"><col style="width:4%"><col style="width:30%"><col style="width:14%">' +
         '<col style="width:11%"><col style="width:8%"><col style="width:8%"><col style="width:10%">' +
         '</colgroup>' +
         '<thead><tr>' +
+        '<th><input type="checkbox" id="sum-select-all" onclick="toggleSelectAll()"' + selAllAttr + '></th>' +
         '<th>順</th><th>物件</th><th>担当者</th><th>状態</th><th>開始</th><th>完了</th><th>エリア</th>' +
         '</tr></thead><tbody>';
 
@@ -936,14 +1017,26 @@
       if (!rows.length) {
         document.getElementById('summary-content').innerHTML = '';
         document.getElementById('summary-empty').hidden = false;
+        updateBulkBar_();
         return;
       }
       document.getElementById('summary-empty').hidden = true;
       document.getElementById('summary-content').innerHTML = buildUnifiedTable_(rows);
+      // indeterminate: 一部だけ選択されているとき
+      var allChkEl = document.getElementById('sum-select-all');
+      if (allChkEl) {
+        var vProps = rows.map(function(r) { return r.propertyName; });
+        var selN = vProps.filter(function(p) { return S.summarySelected[p]; }).length;
+        allChkEl.indeterminate = selN > 0 && selN < vProps.length;
+      }
+      updateBulkBar_();
     }
 
     function applySummaryData(r) {
       S.summaryRows = r.rows || [];
+      if (r.latestUpdatedAt !== undefined) S.summaryLatestUpdatedAt = r.latestUpdatedAt || null;
+      if (r.latestUpdatedBy !== undefined) S.summaryLatestUpdatedBy = r.latestUpdatedBy || '';
+      updateAssignUpdatedLabel_();
       renderSummary();
     }
 
@@ -967,7 +1060,12 @@
     }
 
     function initSummary() {
-      fetchAdminSummary_(S.today).then(function(r) {
+      Promise.all([
+        fetchAdminSummary_(S.today),
+        callApi({ action: 'getCleanerList' })
+      ]).then(function(results) {
+        var r  = results[0];
+        var cr = results[1];
         document.getElementById('loading').hidden = true;
 
         if (r.error === 'unauthorized') {
@@ -986,6 +1084,12 @@
         if (!r.ok) {
           showError('データの取得に失敗しました（' + (r.error || '不明') + '）');
           return;
+        }
+
+        if (cr.ok) {
+          S.cleaners = (cr.cleaners || []).map(function(c) {
+            return typeof c === 'object' ? (c.name || '') : String(c || '');
+          }).filter(Boolean);
         }
 
         document.getElementById('app').hidden = false;
@@ -1037,8 +1141,13 @@
       fetchAdminSummary_(S.today)
         .then(function(r) {
           if (!r.ok) return;
-          S.summaryRows = r.rows || [];
-          renderSummary();
+          if (!S.staffChangePending) {
+            S.summaryRows = r.rows || [];
+            if (r.latestUpdatedAt !== undefined) S.summaryLatestUpdatedAt = r.latestUpdatedAt || null;
+            if (r.latestUpdatedBy !== undefined) S.summaryLatestUpdatedBy = r.latestUpdatedBy || '';
+            renderSummary();
+            updateAssignUpdatedLabel_();
+          }
           window.scrollTo(0, scrollY);
           document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
         }).catch(function() {});
@@ -1056,6 +1165,251 @@
     });
 
     document.getElementById('summary-search').addEventListener('input', renderSummary);
+
+    // ── 担当更新履歴ラベル（D-4） ─────────────────────────────────────
+
+    function updateAssignUpdatedLabel_() {
+      var el = document.getElementById('summary-assign-updated');
+      if (!el) return;
+      if (!S.summaryLatestUpdatedAt) { el.textContent = ''; return; }
+      var time = fmtTime(S.summaryLatestUpdatedAt);
+      if (time === '—') { el.textContent = ''; return; }
+      el.textContent = S.summaryLatestUpdatedBy
+        ? '担当更新: ' + S.summaryLatestUpdatedBy + ' ' + time
+        : '担当更新: ' + time;
+    }
+
+    // ── 一括割り当て（D-2） ───────────────────────────────────────────
+
+    function updateBulkBar_() {
+      var bulkBar = document.getElementById('summary-bulk-bar');
+      if (!bulkBar) return;
+      var selectedCount = Object.keys(S.summarySelected).length;
+      if (selectedCount === 0) { bulkBar.hidden = true; bulkBar.innerHTML = ''; return; }
+      var pendingDis = S.staffChangePending ? ' disabled' : '';
+      var opts = '<option value="">担当者を選ぶ</option>';
+      S.cleaners.forEach(function(c) {
+        opts += '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+      });
+      bulkBar.hidden = false;
+      bulkBar.innerHTML =
+        '<span class="bulk-count">' + selectedCount + ' 件選択中</span>' +
+        '<select id="bulk-staff-sel" class="bulk-sel"' + pendingDis + '>' + opts + '</select>' +
+        '<button class="btn-primary btn-sm" onclick="doBulkAssign()"' + pendingDis + '>一括割り当て</button>' +
+        '<button class="btn-secondary btn-sm" onclick="clearBulkSelect()"' + pendingDis + '>選択解除</button>';
+    }
+
+    function toggleSelectAll() {
+      var chk     = document.getElementById('sum-select-all');
+      var allChks = document.querySelectorAll('#summary-content .sum-row-chk');
+      allChks.forEach(function(c) {
+        var pn = c.getAttribute('data-prop');
+        if (chk.checked) { S.summarySelected[pn] = true; c.checked = true; }
+        else             { delete S.summarySelected[pn]; c.checked = false; }
+      });
+      updateBulkBar_();
+    }
+
+    function clearBulkSelect() {
+      S.summarySelected = {};
+      renderSummary();
+    }
+
+    function doBulkAssign() {
+      if (S.staffChangePending) return;
+      var sel = document.getElementById('bulk-staff-sel');
+      var newStaff = sel ? sel.value : '';
+      if (!newStaff) { showToast('担当者を選んでください'); return; }
+      var props = Object.keys(S.summarySelected);
+      if (!props.length) return;
+      if (!confirm(props.length + ' 件を「' + newStaff + '」に変更しますか？')) return;
+
+      S.staffChangePending = true;
+      var oldUpdatedAt   = S.summaryLatestUpdatedAt;
+      var oldStaffByProp = {};
+      S.summaryRows.forEach(function(r) { oldStaffByProp[r.propertyName] = r.assignedStaff || ''; });
+      S.summaryRows.forEach(function(r) {
+        if (S.summarySelected[r.propertyName]) r.assignedStaff = newStaff;
+      });
+      renderSummary();
+
+      var rows = S.summaryRows.map(function(r) {
+        return { propertyName: r.propertyName, uid: '', staff: r.assignedStaff || '', order: r.order || 0 };
+      });
+      callApi({ action: 'saveAssignments', date: S.today, rows: rows, knownUpdatedAt: oldUpdatedAt || '' })
+        .then(function(res) {
+          S.staffChangePending = false;
+          if (res.ok) {
+            if (res.latestUpdatedAt) S.summaryLatestUpdatedAt = res.latestUpdatedAt;
+            var n = props.length;
+            S.summarySelected = {};
+            renderSummary();
+            updateAssignUpdatedLabel_();
+            showToast(n + ' 件の担当を変更しました。反映まで最大5分かかります');
+            return;
+          }
+          S.summaryRows.forEach(function(r) { r.assignedStaff = oldStaffByProp[r.propertyName]; });
+          S.summaryLatestUpdatedAt = oldUpdatedAt;
+          renderSummary();
+          if (res.error === 'conflict') {
+            showToast('他の人が先に保存しました。再読込してください');
+          } else {
+            showToast('一括変更エラー: ' + (res.error || '不明'));
+          }
+        }).catch(function(e) {
+          S.staffChangePending = false;
+          S.summaryRows.forEach(function(r) { r.assignedStaff = oldStaffByProp[r.propertyName]; });
+          S.summaryLatestUpdatedAt = oldUpdatedAt;
+          renderSummary();
+          showToast('通信エラー: ' + (e.message || '不明'));
+        });
+    }
+
+    // ── 担当ドロップダウン変更（D-1） ──────────────────────────────────
+
+    document.getElementById('panel-summary').addEventListener('change', function(e) {
+      var sel = e.target;
+      // ── チェックボックス行選択（D-2）
+      if (sel && sel.classList.contains('sum-row-chk')) {
+        var pn = sel.getAttribute('data-prop') || '';
+        if (sel.checked) { S.summarySelected[pn] = true; }
+        else             { delete S.summarySelected[pn]; }
+        updateBulkBar_();
+        // 全選択チェックボックスの状態を更新
+        var allChkEl = document.getElementById('sum-select-all');
+        if (allChkEl) {
+          var vChks = document.querySelectorAll('#summary-content .sum-row-chk');
+          var total = vChks.length, selN = 0;
+          vChks.forEach(function(c) { if (c.checked) selN++; });
+          allChkEl.checked       = selN > 0 && selN === total;
+          allChkEl.indeterminate = selN > 0 && selN < total;
+        }
+        return;
+      }
+      if (!sel || !sel.classList.contains('staff-sel')) return;
+      if (S.staffChangePending) {
+        sel.value = sel.getAttribute('data-old') || '';
+        return;
+      }
+
+      var propName = sel.getAttribute('data-prop') || '';
+      var newStaff = sel.value;
+      var oldStaff = '';
+      S.summaryRows.forEach(function(r) {
+        if (r.propertyName === propName) oldStaff = r.assignedStaff || '';
+      });
+      if (newStaff === oldStaff) return;
+
+      var oldLabel = oldStaff || '（未定）';
+      var newLabel = newStaff || '（未定）';
+      if (!confirm(propName + ' の担当を「' + oldLabel + '」→「' + newLabel + '」に変更しますか？')) {
+        sel.value = oldStaff;
+        return;
+      }
+
+      S.staffChangePending = true;
+      var oldUpdatedAt = S.summaryLatestUpdatedAt;
+
+      S.summaryRows.forEach(function(r) {
+        if (r.propertyName === propName) r.assignedStaff = newStaff;
+      });
+      renderSummary();
+
+      var rows = S.summaryRows.map(function(r) {
+        return { propertyName: r.propertyName, uid: '', staff: r.assignedStaff || '', order: r.order || 0 };
+      });
+
+      callApi({
+        action: 'saveAssignments',
+        date: S.today,
+        rows: rows,
+        knownUpdatedAt: oldUpdatedAt || ''
+      }).then(function(res) {
+        S.staffChangePending = false;
+        if (res.ok) {
+          if (res.latestUpdatedAt) S.summaryLatestUpdatedAt = res.latestUpdatedAt;
+          updateAssignUpdatedLabel_();
+          showToast('担当を変更しました。反映まで最大5分かかります');
+          return;
+        }
+        S.summaryRows.forEach(function(r) {
+          if (r.propertyName === propName) r.assignedStaff = oldStaff;
+        });
+        S.summaryLatestUpdatedAt = oldUpdatedAt;
+        renderSummary();
+        if (res.error === 'conflict') {
+          showToast('他の人が先に保存しました。再読込してください');
+        } else {
+          showToast('担当変更エラー: ' + (res.error || '不明'));
+        }
+      }).catch(function(e) {
+        S.staffChangePending = false;
+        S.summaryRows.forEach(function(r) {
+          if (r.propertyName === propName) r.assignedStaff = oldStaff;
+        });
+        S.summaryLatestUpdatedAt = oldUpdatedAt;
+        renderSummary();
+        showToast('通信エラー: ' + (e.message || '不明'));
+      });
+    });
+
+    // ── 前回担当ワンクリック割り当て（D-3） ──────────────────────────────
+
+    document.getElementById('panel-summary').addEventListener('click', function(e) {
+      var btn = e.target;
+      if (!btn || !btn.classList.contains('prev-staff-btn')) return;
+      if (S.staffChangePending) return;
+
+      var propName = btn.getAttribute('data-prop') || '';
+      var newStaff = btn.getAttribute('data-prev') || '';
+      var oldStaff = '';
+      S.summaryRows.forEach(function(r) {
+        if (r.propertyName === propName) oldStaff = r.assignedStaff || '';
+      });
+      if (newStaff === oldStaff) {
+        showToast('すでに前回と同じ担当者です');
+        return;
+      }
+
+      S.staffChangePending = true;
+      var oldUpdatedAt = S.summaryLatestUpdatedAt;
+      S.summaryRows.forEach(function(r) {
+        if (r.propertyName === propName) r.assignedStaff = newStaff;
+      });
+      renderSummary();
+
+      var rows = S.summaryRows.map(function(r) {
+        return { propertyName: r.propertyName, uid: '', staff: r.assignedStaff || '', order: r.order || 0 };
+      });
+      callApi({ action: 'saveAssignments', date: S.today, rows: rows, knownUpdatedAt: oldUpdatedAt || '' })
+        .then(function(res) {
+          S.staffChangePending = false;
+          if (res.ok) {
+            if (res.latestUpdatedAt) S.summaryLatestUpdatedAt = res.latestUpdatedAt;
+            updateAssignUpdatedLabel_();
+            showToast('前回と同じ担当者を割り当てました');
+            return;
+          }
+          S.summaryRows.forEach(function(r) {
+            if (r.propertyName === propName) r.assignedStaff = oldStaff;
+          });
+          S.summaryLatestUpdatedAt = oldUpdatedAt;
+          renderSummary();
+          if (res.error === 'conflict') {
+            showToast('他の人が先に保存しました。再読込してください');
+          } else {
+            showToast('担当変更エラー: ' + (res.error || '不明'));
+          }
+        }).catch(function(e) {
+          S.staffChangePending = false;
+          S.summaryRows.forEach(function(r) {
+            if (r.propertyName === propName) r.assignedStaff = oldStaff;
+          });
+          S.summaryLatestUpdatedAt = oldUpdatedAt;
+          renderSummary();
+          showToast('通信エラー: ' + (e.message || '不明'));
+        });
+    });
 
     // ── 備品未確認バッジ ──────────────────────────────────────────────
 
