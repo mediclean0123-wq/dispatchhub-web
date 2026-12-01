@@ -380,6 +380,15 @@
     .sum-chip--problem.active    { background: var(--s-prob-fg); border-color: var(--s-prob-fg); }
     .sum-chip--unassigned.active { background: #c47600; border-color: #c47600; }
     .sum-checkin-time { font-size: 0.75rem; color: var(--muted); margin-left: 0.3rem; opacity: 0.85; }
+
+    /* ── 担当ドロップダウン（D-1） ── */
+    .staff-sel {
+      font-size: 0.84rem; font-family: inherit;
+      border: 1px solid var(--border); border-radius: 4px;
+      padding: 0.1rem 0.2rem; background: var(--card);
+      max-width: 120px; width: 100%; cursor: pointer;
+    }
+    .staff-sel:disabled { opacity: 0.5; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -552,17 +561,20 @@
   <script>
     var CFG = window.DISPATCH_CONFIG || {};
     var S = {
-      idToken:            null,
-      today:              null,
-      summaryRows:        [],
-      summaryFilter:      '',
-      summaryView:        'staff',
-      summaryChips:       { incomplete: false, problem: false, unassigned: false },
-      supplyRows:         [],
-      currentTab:         'summary',
-      currentGrp:         'daily',
-      supplyLoaded:       false,
-      pendingSupplyCount: 0
+      idToken:                null,
+      today:                  null,
+      summaryRows:            [],
+      summaryFilter:          '',
+      summaryView:            'staff',
+      summaryChips:           { incomplete: false, problem: false, unassigned: false },
+      supplyRows:             [],
+      currentTab:             'summary',
+      currentGrp:             'daily',
+      supplyLoaded:           false,
+      pendingSupplyCount:     0,
+      cleaners:               [],
+      summaryLatestUpdatedAt: null,
+      staffChangePending:     false
     };
     var lastTabInGrp = { daily: 'summary', admin: 'supply' };
     var supplyActionTarget = null;
@@ -791,6 +803,24 @@
       renderSummary();
     }
 
+    function buildStaffSelect_(propertyName, currentStaff) {
+      var opts = '<option value="">（未定）</option>';
+      var inList = false;
+      S.cleaners.forEach(function(c) {
+        opts += '<option value="' + esc(c) + '"' + (c === currentStaff ? ' selected' : '') + '>' + esc(c) + '</option>';
+        if (c === currentStaff) inList = true;
+      });
+      if (currentStaff && !inList) {
+        opts = '<option value="">（未定）</option>' +
+               '<option value="' + esc(currentStaff) + '" selected>' + esc(currentStaff) + '</option>';
+        S.cleaners.forEach(function(c) {
+          opts += '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+        });
+      }
+      var dis = S.staffChangePending ? ' disabled' : '';
+      return '<select class="staff-sel" data-prop="' + esc(propertyName) + '" data-old="' + esc(currentStaff) + '"' + dis + '>' + opts + '</select>';
+    }
+
     function buildSummaryRow_(r, idx) {
       var cls = '';
       if (r.status === 'DONE')    cls = ' class="row-done"';
@@ -810,7 +840,7 @@
       return '<tr' + cls + '>' +
         '<td>' + idx + '</td>' +
         '<td title="' + esc(r.propertyName) + '">' + propHtml + '</td>' +
-        '<td>' + esc(r.assignedStaff || '(未定)') + '</td>' +
+        '<td>' + buildStaffSelect_(r.propertyName, r.assignedStaff || '') + '</td>' +
         '<td>' + statusHtml + '</td>' +
         '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
         '<td>' + (r.effectiveEndTime ? fmtTime(r.effectiveEndTime) : '') + '</td>' +
@@ -944,6 +974,7 @@
 
     function applySummaryData(r) {
       S.summaryRows = r.rows || [];
+      if (r.latestUpdatedAt !== undefined) S.summaryLatestUpdatedAt = r.latestUpdatedAt || null;
       renderSummary();
     }
 
@@ -967,7 +998,12 @@
     }
 
     function initSummary() {
-      fetchAdminSummary_(S.today).then(function(r) {
+      Promise.all([
+        fetchAdminSummary_(S.today),
+        callApi({ action: 'getCleanerList' })
+      ]).then(function(results) {
+        var r  = results[0];
+        var cr = results[1];
         document.getElementById('loading').hidden = true;
 
         if (r.error === 'unauthorized') {
@@ -986,6 +1022,12 @@
         if (!r.ok) {
           showError('データの取得に失敗しました（' + (r.error || '不明') + '）');
           return;
+        }
+
+        if (cr.ok) {
+          S.cleaners = (cr.cleaners || []).map(function(c) {
+            return typeof c === 'object' ? (c.name || '') : String(c || '');
+          }).filter(Boolean);
         }
 
         document.getElementById('app').hidden = false;
@@ -1037,8 +1079,11 @@
       fetchAdminSummary_(S.today)
         .then(function(r) {
           if (!r.ok) return;
-          S.summaryRows = r.rows || [];
-          renderSummary();
+          if (!S.staffChangePending) {
+            S.summaryRows = r.rows || [];
+            if (r.latestUpdatedAt !== undefined) S.summaryLatestUpdatedAt = r.latestUpdatedAt || null;
+            renderSummary();
+          }
           window.scrollTo(0, scrollY);
           document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
         }).catch(function() {});
@@ -1056,6 +1101,76 @@
     });
 
     document.getElementById('summary-search').addEventListener('input', renderSummary);
+
+    // ── 担当ドロップダウン変更（D-1） ──────────────────────────────────
+
+    document.getElementById('panel-summary').addEventListener('change', function(e) {
+      var sel = e.target;
+      if (!sel || !sel.classList.contains('staff-sel')) return;
+      if (S.staffChangePending) {
+        sel.value = sel.getAttribute('data-old') || '';
+        return;
+      }
+
+      var propName = sel.getAttribute('data-prop') || '';
+      var newStaff = sel.value;
+      var oldStaff = '';
+      S.summaryRows.forEach(function(r) {
+        if (r.propertyName === propName) oldStaff = r.assignedStaff || '';
+      });
+      if (newStaff === oldStaff) return;
+
+      var oldLabel = oldStaff || '（未定）';
+      var newLabel = newStaff || '（未定）';
+      if (!confirm(propName + ' の担当を「' + oldLabel + '」→「' + newLabel + '」に変更しますか？')) {
+        sel.value = oldStaff;
+        return;
+      }
+
+      S.staffChangePending = true;
+      var oldUpdatedAt = S.summaryLatestUpdatedAt;
+
+      S.summaryRows.forEach(function(r) {
+        if (r.propertyName === propName) r.assignedStaff = newStaff;
+      });
+      renderSummary();
+
+      var rows = S.summaryRows.map(function(r) {
+        return { propertyName: r.propertyName, uid: '', staff: r.assignedStaff || '', order: r.order || 0 };
+      });
+
+      callApi({
+        action: 'saveAssignments',
+        date: S.today,
+        rows: rows,
+        knownUpdatedAt: oldUpdatedAt || ''
+      }).then(function(res) {
+        S.staffChangePending = false;
+        if (res.ok) {
+          if (res.latestUpdatedAt) S.summaryLatestUpdatedAt = res.latestUpdatedAt;
+          showToast('担当を変更しました。反映まで最大5分かかります');
+          return;
+        }
+        S.summaryRows.forEach(function(r) {
+          if (r.propertyName === propName) r.assignedStaff = oldStaff;
+        });
+        S.summaryLatestUpdatedAt = oldUpdatedAt;
+        renderSummary();
+        if (res.error === 'conflict') {
+          showToast('他の人が先に保存しました。再読込してください');
+        } else {
+          showToast('担当変更エラー: ' + (res.error || '不明'));
+        }
+      }).catch(function(e) {
+        S.staffChangePending = false;
+        S.summaryRows.forEach(function(r) {
+          if (r.propertyName === propName) r.assignedStaff = oldStaff;
+        });
+        S.summaryLatestUpdatedAt = oldUpdatedAt;
+        renderSummary();
+        showToast('通信エラー: ' + (e.message || '不明'));
+      });
+    });
 
     // ── 備品未確認バッジ ──────────────────────────────────────────────
 
