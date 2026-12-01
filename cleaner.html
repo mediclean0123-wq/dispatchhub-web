@@ -270,6 +270,63 @@
     }
     .registered-item:last-child { border-bottom: none; }
     .registered-no-item { font-size: 0.9rem; color: var(--muted); }
+
+    /* ── 引き継ぎメモ ── */
+    .btn-almost { background: var(--amber); color: #fff; }
+    .handover-prev-card {
+      background: #fffbeb; border: 1px solid #fde68a;
+      border-radius: 10px; padding: 1rem;
+    }
+    .handover-prev-card h2 { font-size: 0.95rem; color: #92400e; margin-bottom: 0.4rem; }
+    .handover-prev-text { font-size: 0.95rem; white-space: pre-wrap; word-break: break-all; }
+    .handover-prev-by { font-size: 0.8rem; color: var(--muted); margin-top: 0.3rem; }
+    .handover-textarea {
+      width: 100%; padding: 0.6rem; border-radius: 8px;
+      border: 1px solid var(--border); font-family: inherit;
+      font-size: 0.95rem; resize: none; margin-bottom: 0.4rem;
+    }
+    .handover-char-count { font-size: 0.8rem; color: var(--muted); text-align: right; margin-bottom: 0.4rem; }
+    .handover-saved-msg { color: var(--green); font-size: 0.9rem; font-weight: bold; margin-bottom: 0.4rem; }
+
+    /* ── 完了通知 / オーナー下書き（C3） ── */
+    .notify-status {
+      font-size: 0.85rem; padding: 0.5rem 0.75rem; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card);
+    }
+    .notify-status-sending { color: var(--muted); }
+    .notify-status-sent    { color: var(--green); font-weight: bold; }
+    .notify-status-already { color: var(--muted); }
+    .notify-status-error   { color: var(--red); }
+    .owner-draft-text {
+      font-family: inherit; font-size: 0.9rem; white-space: pre-wrap;
+      word-break: break-all; background: #f8f8f8; border-radius: 6px;
+      padding: 0.6rem; margin-bottom: 0.6rem; border: 1px solid var(--border);
+    }
+    .owner-draft-no-url { font-size: 0.9rem; color: var(--muted); }
+    .btn-copy {
+      background: var(--blue); color: #fff;
+      font-size: 0.9rem; padding: 0.6rem;
+    }
+
+    /* ── 車割りバナー（C） ── */
+    #vehicle-banner { margin: 0.75rem 1rem 0; }
+    .vehicle-banner-inner {
+      background: #e8f5e9; border: 1px solid #a5d6a7;
+      border-radius: 10px; padding: 0.75rem 1rem;
+    }
+    .vehicle-banner-title {
+      font-size: 0.75rem; font-weight: bold; color: #2e7d32;
+      text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.4rem;
+    }
+    .vehicle-slot {
+      display: flex; flex-wrap: wrap; align-items: center;
+      gap: 0.25rem 0.5rem; padding: 0.3rem 0;
+      font-size: 0.9rem; border-top: 1px solid #c8e6c9;
+    }
+    .vehicle-slot:first-of-type { border-top: none; }
+    .veh-role { font-weight: bold; color: #1b5e20; min-width: 4.5rem; }
+    .veh-name { font-weight: bold; }
+    .veh-meta { color: var(--muted); font-size: 0.85rem; }
   </style>
 </head>
 <body>
@@ -295,6 +352,9 @@
     <h1 id="hdr-title"></h1>
     <span class="date-label" id="hdr-date"></span>
   </div>
+
+  <!-- 車割りバナー -->
+  <div id="vehicle-banner" hidden></div>
 
   <!-- 一覧ビュー -->
   <div id="list-view"></div>
@@ -401,6 +461,38 @@
       supplyInvalidQty:    '数量は 1〜999 の整数で入力してください。',
       supplyMemoTooLong:   'メモは90文字以内で入力してください。',
       supplyMemoNewline:   'メモに改行は使えません。',
+
+      // 車割りバナー（C）
+      vehicleBannerTitle:              '今日の車割り',
+      vehicleDriver:                   'ドライバー',
+      vehiclePassenger:                '同乗',
+      vehicleSlotAM:                   '午前',
+      vehicleSlotPM:                   '午後',
+      vehicleSlotALL:                  '終日',
+      vehicleLocationGARAGE:           '倉庫',
+      vehicleLocationPARKING_METER:    'P メーター',
+      vehicleLocationNEARBY_PARKING:   '近隣駐車場',
+      vehicleLocationIN_SERVICE:       '稼働中',
+
+      // ALMOST ボタン / 引き継ぎメモ / 車割りバナー（C1）
+      btnAlmost:           '⏳ あと20分',
+      btnUndoAlmost:       '清掃に戻す',
+      prevHandoverTitle:   '前回の清掃員からのメモ',
+      prevHandoverByLabel: function(name) { return name + 'より'; },
+      handoverTitle:       '次の清掃員へのメモ',
+      handoverPlaceholder: 'メモを残す...',
+      handoverSave:        'メモを保存',
+      handoverSaved:       '✓ 保存しました',
+      errHandoverTooLong:  'メモは200文字以内で入力してください。',
+      // 完了通知 / オーナー下書き（C3）
+      notifyStatusSending: '⏳ 通知を送信中...',
+      notifyStatusSent:    '✅ 通知を送信しました',
+      notifyStatusAlready: '✓ 通知済み',
+      notifyStatusError:   '⚠ 通知の送信に失敗しました',
+      ownerDraftTitle:     'オーナー向け連絡文の下書き',
+      ownerDraftCopy:      'コピー',
+      ownerDraftCopied:    'コピーしました！',
+      ownerDraftNoUrl:     'アルバム URL が設定されていません。',
     },
     en: {
       appTitle:            'Cleaning Schedule',
@@ -493,9 +585,41 @@
       supplyInvalidQty:    'Please enter an integer between 1 and 999.',
       supplyMemoTooLong:   'Note must be 90 characters or less.',
       supplyMemoNewline:   'Note cannot contain line breaks.',
+
+      // Vehicle banner (C)
+      vehicleBannerTitle:              'My Vehicle Today',
+      vehicleDriver:                   'Driver',
+      vehiclePassenger:                'Passenger',
+      vehicleSlotAM:                   'Morning',
+      vehicleSlotPM:                   'Afternoon',
+      vehicleSlotALL:                  'All day',
+      vehicleLocationGARAGE:           'Garage',
+      vehicleLocationPARKING_METER:    'Parking meter',
+      vehicleLocationNEARBY_PARKING:   'Nearby parking',
+      vehicleLocationIN_SERVICE:       'In service',
+
+      // ALMOST ボタン / 引き継ぎメモ / 車割りバナー（C1）
+      btnAlmost:           '⏳ 20 min left',
+      btnUndoAlmost:       'Back to cleaning',
+      prevHandoverTitle:   'Note from last cleaner',
+      prevHandoverByLabel: function(name) { return 'by ' + name; },
+      handoverTitle:       'Note for next cleaner',
+      handoverPlaceholder: 'Leave a note...',
+      handoverSave:        'Save note',
+      handoverSaved:       '✓ Saved',
+      errHandoverTooLong:  'Note must be 200 characters or less.',
+      // Completion notification / owner draft (C3)
+      notifyStatusSending: '⏳ Sending notification...',
+      notifyStatusSent:    '✅ Notification sent',
+      notifyStatusAlready: '✓ Already notified',
+      notifyStatusError:   '⚠ Notification failed',
+      ownerDraftTitle:     'Owner message draft',
+      ownerDraftCopy:      'Copy',
+      ownerDraftCopied:    'Copied!',
+      ownerDraftNoUrl:     'No album URL set.',
     }
   };
-  var LANG = 'ja';
+  var LANG = 'en';
   function t(key) { var d = DICT[LANG] || DICT.ja; var v = d[key]; return (v !== undefined) ? v : key; }
 
   var SKIP_REASONS = [
@@ -541,6 +665,7 @@
     rows:            [],
     row:             null,
     busy:            false,
+    vehicleBoard:    null,     // 車割りバナー用（C4 で使用）
     // 次回の準備
     supplyItems:     [],       // getSupplyMasterItems の結果
     prepRegistered:  [],       // 今セッションで登録した備品（表示用）
@@ -553,7 +678,13 @@
     skipOtherMemo:   '',
     skipBusy:        false,
     deliverBusyIds:  {},       // deliver 中の requestId → true
-    skipResultMsgs:  []        // 持ち越し結果メッセージ [{ item, msg }]
+    skipResultMsgs:  [],       // 持ち越し結果メッセージ [{ item, msg }]
+    // 引き継ぎメモ（C1）
+    handoverInput:   '',       // textarea の現在値
+    handoverBusy:    false,
+    handoverSaved:   false,
+    // 完了通知（C3）: null | 'sending' | 'sent' | 'already' | 'error'
+    notifyState:     null
   };
 
   // ── API ─────────────────────────────────────────────────────────────
@@ -593,7 +724,7 @@
     callApi({ action: 'getCleanerSchedule', date: S.today })
       .then(function(data) {
         if (!data.ok) throw new Error(data.error || 'load_failed');
-        LANG = (data.staffLang === 'en') ? 'en' : 'ja';
+        S.vehicleBoard = data.vehicleBoard || null;
         S.rows = (data.rows || []).slice().sort(function(a, b) {
           return (a.order || 0) - (b.order || 0);
         });
@@ -606,11 +737,52 @@
       });
   }
 
+  // ── 車割りバナー ─────────────────────────────────────────────────────
+  function renderVehicleBanner() {
+    var el = document.getElementById('vehicle-banner');
+    var slots = S.vehicleBoard && S.vehicleBoard.slots;
+    if (!slots || !slots.length) { el.hidden = true; return; }
+
+    function locLabel(loc) {
+      if (!loc) return '';
+      var key = 'vehicleLocation' + loc;
+      var v = t(key);
+      return v !== key ? v : loc;
+    }
+    function slotLabel(slot) {
+      if (slot === 'AM')  return t('vehicleSlotAM');
+      if (slot === 'PM')  return t('vehicleSlotPM');
+      if (slot === 'ALL') return t('vehicleSlotALL');
+      return slot;
+    }
+
+    el.innerHTML =
+      '<div class="vehicle-banner-inner">' +
+      '<div class="vehicle-banner-title">' + escHtml(t('vehicleBannerTitle')) + '</div>' +
+      slots.map(function(s) {
+        var role = s.isDriver ? t('vehicleDriver') : t('vehiclePassenger');
+        var loc  = locLabel(s.location);
+        var pax  = s.isDriver && s.passengers && s.passengers.length
+          ? s.passengers.join(', ')
+          : (!s.isDriver && s.driver ? s.driver : '');
+        var meta = slotLabel(s.slot) + (loc ? ' · ' + loc : '');
+        return '<div class="vehicle-slot">' +
+          '<span class="veh-role">'  + escHtml(role)         + '</span>' +
+          '<span class="veh-name">'  + escHtml(s.vehicleName) + '</span>' +
+          '<span class="veh-meta">'  + escHtml(meta)          + '</span>' +
+          (pax ? '<span class="veh-meta">' + escHtml(pax) + '</span>' : '') +
+        '</div>';
+      }).join('') +
+      '</div>';
+    el.hidden = false;
+  }
+
   // ── 一覧レンダリング ─────────────────────────────────────────────────
   function renderList() {
     document.getElementById('detail-view').hidden = true;
     document.getElementById('prep-view').hidden   = true;
     document.getElementById('list-view').hidden   = false;
+    renderVehicleBanner();
     document.getElementById('hdr-title').textContent = t('appTitle');
     document.getElementById('hdr-date').textContent  = S.today;
 
@@ -649,10 +821,15 @@
     S.skipReason    = null;
     S.skipOtherMemo = '';
     S.skipResultMsgs = [];
+    S.handoverInput = (S.rows[idx].handoverMemo) || '';
+    S.handoverBusy  = false;
+    S.handoverSaved = false;
+    S.notifyState   = S.rows[idx].finishNotifiedAt ? 'already' : null;
     renderDetail();
-    document.getElementById('list-view').hidden   = true;
-    document.getElementById('prep-view').hidden   = true;
-    document.getElementById('detail-view').hidden = false;
+    document.getElementById('list-view').hidden    = true;
+    document.getElementById('vehicle-banner').hidden = true;
+    document.getElementById('prep-view').hidden    = true;
+    document.getElementById('detail-view').hidden  = false;
     window.scrollTo(0, 0);
   }
 
@@ -745,6 +922,69 @@
       detailRow(t('startedAt'),  escHtml(t('startedAtVal')(prog.startedAt))) +
       detailRow(t('finishedAt'), escHtml(t('finishedAtVal')(prog.finishedAt)));
 
+    // 前回引き継ぎメモ
+    var prevHandoverHtml = '';
+    if (row.prevHandoverMemo) {
+      prevHandoverHtml = '<div class="handover-prev-card">' +
+        '<h2>' + escHtml(t('prevHandoverTitle')) + '</h2>' +
+        '<div class="handover-prev-text">' + escHtml(row.prevHandoverMemo) + '</div>' +
+        (row.prevHandoverMemoBy
+          ? '<div class="handover-prev-by">' + escHtml(t('prevHandoverByLabel')(row.prevHandoverMemoBy)) + '</div>'
+          : '') +
+      '</div>';
+    }
+
+    // 引き継ぎメモ入力（DONE のとき）
+    var handoverHtml = '';
+    if (status === 'DONE') {
+      var saveBusy = S.handoverBusy ? ' disabled' : '';
+      var charCount = S.handoverInput.length;
+      handoverHtml = '<div class="detail-card">' +
+        '<h2>' + escHtml(t('handoverTitle')) + '</h2>' +
+        '<textarea id="handover-input" class="handover-textarea" rows="3" maxlength="200"' +
+          ' placeholder="' + escHtml(t('handoverPlaceholder')) + '">' +
+          escHtml(S.handoverInput) +
+        '</textarea>' +
+        '<div id="handover-char-count" class="handover-char-count">' + charCount + ' / 200</div>' +
+        (S.handoverSaved
+          ? '<div class="handover-saved-msg">' + escHtml(t('handoverSaved')) + '</div>'
+          : '') +
+        '<div id="handover-err" style="color:var(--red);font-size:0.85rem" hidden></div>' +
+        '<button id="btn-save-handover" class="btn btn-prepare" style="font-size:0.95rem;padding:0.75rem"' + saveBusy + '>' +
+          escHtml(t('handoverSave')) +
+        '</button>' +
+      '</div>';
+    }
+
+    // 完了通知ステータス（C3）
+    var notifyStatusHtml = '';
+    if (status === 'DONE' && S.notifyState !== null) {
+      var nsText = S.notifyState === 'sending' ? t('notifyStatusSending')
+                 : S.notifyState === 'sent'    ? t('notifyStatusSent')
+                 : S.notifyState === 'already' ? t('notifyStatusAlready')
+                 :                               t('notifyStatusError');
+      notifyStatusHtml = '<div class="notify-status notify-status-' + S.notifyState + '">' +
+        escHtml(nsText) + '</div>';
+    }
+
+    // オーナー向け連絡文の下書き（C3）
+    var ownerDraftHtml = '';
+    if (status === 'DONE') {
+      if (row.photoUrl) {
+        var draftText = 'Cleaning is complete.\nPlease check the photo album.\nAlbum: ' + row.photoUrl + '\n\n' + S.today + ' ' + row.propertyName;
+        ownerDraftHtml = '<div class="detail-card">' +
+          '<h2>' + escHtml(t('ownerDraftTitle')) + '</h2>' +
+          '<pre class="owner-draft-text">' + escHtml(draftText) + '</pre>' +
+          '<button id="btn-copy-draft" class="btn btn-copy">' + escHtml(t('ownerDraftCopy')) + '</button>' +
+        '</div>';
+      } else {
+        ownerDraftHtml = '<div class="detail-card">' +
+          '<h2>' + escHtml(t('ownerDraftTitle')) + '</h2>' +
+          '<p class="owner-draft-no-url">' + escHtml(t('ownerDraftNoUrl')) + '</p>' +
+        '</div>';
+      }
+    }
+
     // ボタン
     var btnHtml = '';
     if (status === 'TODO') {
@@ -752,17 +992,23 @@
     } else if (status === 'DOING') {
       var finishDisabled = hasPending ? ' disabled' : '';
       btnHtml =
-        '<div class="btn-row">' +
+        '<button id="btn-almost" class="btn btn-almost">' + escHtml(t('btnAlmost')) + '</button>' +
+        '<div class="btn-row" style="margin-top:0.5rem">' +
           '<button id="btn-undo-start" class="btn btn-undo">' + escHtml(t('btnUndoStart')) + '</button>' +
           '<button id="btn-finish" class="btn btn-finish"' + finishDisabled + '>' + escHtml(t('btnFinish')) + '</button>' +
         '</div>';
+    } else if (status === 'ALMOST') {
+      var finishDisabledA = hasPending ? ' disabled' : '';
+      btnHtml =
+        '<button id="btn-finish" class="btn btn-finish"' + finishDisabledA + '>' + escHtml(t('btnFinish')) + '</button>' +
+        '<button id="btn-undo-almost" class="btn btn-undo" style="margin-top:0.5rem">' + escHtml(t('btnUndoAlmost')) + '</button>';
     } else if (status === 'DONE') {
       btnHtml = '<button id="btn-undo-finish" class="btn btn-undo">' + escHtml(t('btnUndoFinish')) + '</button>';
     }
 
-    // 「次回の準備」ボタン（DOING または DONE のとき）
+    // 「次回の準備」ボタン（DOING・ALMOST・DONE のとき）
     var prepBtnHtml = '';
-    if (status === 'DOING' || status === 'DONE') {
+    if (status === 'DOING' || status === 'ALMOST' || status === 'DONE') {
       prepBtnHtml = '<button id="btn-prepare" class="btn btn-prepare">' + escHtml(t('btnPrepare')) + '</button>';
     }
 
@@ -774,6 +1020,8 @@
         '<h2>' + escHtml(row.propertyName) + '</h2>' +
         infoRows +
       '</div>' +
+
+      prevHandoverHtml +
 
       carryHtml +
       timeHtml +
@@ -787,6 +1035,10 @@
         '<h2>' + escHtml(t('progress')) + '</h2>' +
         progressInfo +
       '</div>' +
+
+      notifyStatusHtml +
+      ownerDraftHtml +
+      handoverHtml +
 
       (prepBtnHtml ? '<div>' + prepBtnHtml + '</div>' : '') +
       '<div id="detail-btn-area">' + btnHtml + '</div>';
@@ -809,6 +1061,39 @@
 
     var btnUndoFinish = document.getElementById('btn-undo-finish');
     if (btnUndoFinish) btnUndoFinish.onclick = function() { doUndoFinish(); };
+
+    var btnAlmostEl = document.getElementById('btn-almost');
+    if (btnAlmostEl) btnAlmostEl.onclick = function() { doAlmost(); };
+
+    var btnUndoAlmostEl = document.getElementById('btn-undo-almost');
+    if (btnUndoAlmostEl) btnUndoAlmostEl.onclick = function() { doUndoAlmost(); };
+
+    var handoverInputEl = document.getElementById('handover-input');
+    if (handoverInputEl) {
+      handoverInputEl.addEventListener('input', function() {
+        S.handoverInput = handoverInputEl.value;
+        var cnt = document.getElementById('handover-char-count');
+        if (cnt) cnt.textContent = handoverInputEl.value.length + ' / 200';
+        S.handoverSaved = false;
+      });
+    }
+
+    var btnSaveHandover = document.getElementById('btn-save-handover');
+    if (btnSaveHandover) btnSaveHandover.onclick = function() { doSaveHandover(); };
+
+    var btnCopyDraft = document.getElementById('btn-copy-draft');
+    if (btnCopyDraft) {
+      btnCopyDraft.onclick = function() {
+        var draft = 'Cleaning is complete.\nPlease check the photo album.\nAlbum: ' +
+          (S.row.photoUrl || '') + '\n\n' + S.today + ' ' + S.row.propertyName;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(draft).then(function() {
+            btnCopyDraft.textContent = t('ownerDraftCopied');
+            setTimeout(function() { btnCopyDraft.textContent = t('ownerDraftCopy'); }, 2000);
+          }).catch(function() {});
+        }
+      };
+    }
 
     var btnPrepare = document.getElementById('btn-prepare');
     if (btnPrepare) btnPrepare.onclick = function() { openPrepView(); };
@@ -1075,7 +1360,26 @@
 
   function doFinish() {
     setDetailBusy(true);
-    updateProgress({ status: 'DONE', finishedAt: nowIso() });
+    updateProgress({ status: 'DONE', finishedAt: nowIso() }, function() {
+      doNotifyCleaningDone();
+    });
+  }
+
+  function doNotifyCleaningDone() {
+    S.notifyState = 'sending';
+    renderDetail();
+    callApi({
+      action:       'notifyCleaningDone',
+      propertyName: S.row.propertyName,
+      date:         S.today
+    }).then(function(data) {
+      S.notifyState = data.ok ? (data.notified ? 'sent' : 'already') : 'error';
+      if (data.finishNotifiedAt) S.row.finishNotifiedAt = data.finishNotifiedAt;
+      renderDetail();
+    }).catch(function() {
+      S.notifyState = 'error';
+      renderDetail();
+    });
   }
 
   function doUndoStart() {
@@ -1088,7 +1392,65 @@
     updateProgress({ status: 'DOING', finishedAt: '' });
   }
 
-  function updateProgress(fields) {
+  function doAlmost() {
+    setDetailBusy(true);
+    updateProgress({ status: 'ALMOST' });
+  }
+
+  function doUndoAlmost() {
+    setDetailBusy(true);
+    updateProgress({ status: 'DOING' });
+  }
+
+  function doSaveHandover() {
+    var inputEl = document.getElementById('handover-input');
+    var memo = inputEl ? inputEl.value : S.handoverInput;
+    if (memo.length > 200) {
+      var errEl = document.getElementById('handover-err');
+      if (errEl) { errEl.textContent = t('errHandoverTooLong'); errEl.hidden = false; }
+      return;
+    }
+    S.handoverInput = memo;
+    S.handoverBusy  = true;
+    S.handoverSaved = false;
+    renderDetail();
+    callApi({
+      action:         'cleanerUpdateProgress',
+      propertyName:   S.row.propertyName,
+      date:           S.today,
+      fields:         { handoverMemo: memo },
+      knownUpdatedAt: (S.row.progress || {}).updatedAt || ''
+    }).then(function(data) {
+      S.handoverBusy = false;
+      if (!data.ok) {
+        if (data.error === 'conflict') {
+          alert(t('errConflict'));
+          return loadScheduleAndRefreshDetail();
+        }
+        S.handoverSaved = false;
+        renderDetail();
+        var errEl = document.getElementById('handover-err');
+        if (errEl) { errEl.textContent = apiErrorMsg(null, data.error); errEl.hidden = false; }
+        return;
+      }
+      if (S.row.progress) S.row.progress.updatedAt = data.updatedAt || S.row.progress.updatedAt;
+      S.row.handoverMemo = memo;
+      S.handoverSaved = true;
+      renderDetail();
+    }).catch(function(err) {
+      S.handoverBusy = false;
+      if (err.isUnauthorized) {
+        showError(t('errUnauth'));
+      } else {
+        S.handoverSaved = false;
+        renderDetail();
+        var errEl = document.getElementById('handover-err');
+        if (errEl) { errEl.textContent = apiErrorMsg(err, ''); errEl.hidden = false; }
+      }
+    });
+  }
+
+  function updateProgress(fields, afterDoneCallback) {
     var row  = S.row;
     var prog = row.progress || {};
     callApi({
@@ -1117,6 +1479,7 @@
       row.progress = prog;
       renderDetail();
       renderListBadge();
+      if (afterDoneCallback && fields.status === 'DONE') afterDoneCallback();
     }).catch(function(err) {
       if (err.isUnauthorized) {
         showError(t('errUnauth'));
@@ -1128,7 +1491,7 @@
   }
 
   function setDetailBusy(on) {
-    ['btn-start','btn-finish','btn-undo-start','btn-undo-finish'].forEach(function(id) {
+    ['btn-start','btn-finish','btn-undo-start','btn-undo-finish','btn-almost','btn-undo-almost'].forEach(function(id) {
       var el = document.getElementById(id);
       if (el) el.disabled = on;
     });
@@ -1153,12 +1516,15 @@
     callApi({ action: 'getCleanerSchedule', date: S.today })
       .then(function(data) {
         if (!data.ok) return;
+        if (data.vehicleBoard !== undefined) S.vehicleBoard = data.vehicleBoard || null;
         S.rows = (data.rows || []).slice().sort(function(a, b) {
           return (a.order || 0) - (b.order || 0);
         });
         var refreshed = S.rows.find(function(r) { return r.propertyName === prev.propertyName; });
         if (refreshed) {
           S.row = refreshed;
+          S.handoverInput = S.row.handoverMemo || '';
+          S.handoverSaved = false;
           renderDetail();
           if (toastMsg) showToast(toastMsg);
         }
@@ -1174,9 +1540,10 @@
     S.prepSelectedItem = null;
     S.prepBusy         = false;
 
-    document.getElementById('detail-view').hidden = true;
-    document.getElementById('list-view').hidden   = true;
-    document.getElementById('prep-view').hidden   = false;
+    document.getElementById('detail-view').hidden   = true;
+    document.getElementById('list-view').hidden     = true;
+    document.getElementById('vehicle-banner').hidden = true;
+    document.getElementById('prep-view').hidden     = false;
     document.getElementById('hdr-title').textContent = t('prepTitle');
     document.getElementById('hdr-date').textContent  = S.today;
     window.scrollTo(0, 0);
