@@ -52,6 +52,45 @@
     /* ── アプリ ── */
     #app { display: flex; flex-direction: column; min-height: 100vh; }
 
+    /* ── サイドバーレイアウト ── */
+    .app-body { display: flex; flex: 1; min-height: 0; }
+
+    /* ── サイドバー ── */
+    .sidebar {
+      width: 120px; flex-shrink: 0;
+      background: #1a3a60;
+      display: flex; flex-direction: column;
+      padding: 0.5rem 0;
+      border-right: 1px solid #0d2440;
+      overflow-y: auto;
+    }
+    .sidebar-sec-label {
+      font-size: 0.65rem; color: rgba(255,255,255,0.45);
+      padding: 0.6rem 0.75rem 0.2rem; white-space: nowrap;
+    }
+    .sidebar-btn {
+      display: block; width: 100%; text-align: left;
+      padding: 0.52rem 0.75rem;
+      border: none; background: transparent;
+      color: rgba(255,255,255,0.72);
+      font-size: 0.88rem; font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sidebar-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .sidebar-btn.active {
+      background: var(--accent); color: #fff; font-weight: bold;
+      border-bottom: none; margin-bottom: 0;
+    }
+    .sidebar-sep {
+      border: none; border-top: 1px solid rgba(255,255,255,0.12);
+      margin: 0.4rem 0.75rem;
+    }
+
+    /* ── メインコンテンツ ── */
+    .main-content { flex: 1; min-width: 0; overflow-y: auto; }
+
     /* ── ヘッダー ── */
     .app-header {
       background: var(--header-bg); color: #fff;
@@ -452,102 +491,124 @@
       </div>
     </div>
 
-    <div class="nav-grp">
+    <div class="app-body">
+      <!-- サイドバー -->
+      <nav class="sidebar">
+        <div class="sidebar-sec-label">日次業務</div>
+        <button class="sidebar-btn tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
+        <button class="sidebar-btn tab-btn" data-tab="assign"  onclick="switchTab('assign')">アサイン</button>
+        <button class="sidebar-btn tab-btn" data-tab="manual"  onclick="switchTab('manual')">手入力予約</button>
+        <button class="sidebar-btn tab-btn" data-tab="vehicle" onclick="switchTab('vehicle')">配車</button>
+        <hr class="sidebar-sep">
+        <div class="sidebar-sec-label">管理業務</div>
+        <button class="sidebar-btn tab-btn" data-tab="supply"  onclick="switchTab('supply')">備品<span id="supply-tab-badge" class="tab-badge" hidden></span></button>
+        <button class="sidebar-btn tab-btn" data-tab="master"  onclick="switchTab('master')">物件</button>
+        <button class="sidebar-btn tab-btn" data-tab="sheets"  onclick="switchTab('sheets')">マスター</button>
+      </nav>
+
+      <!-- メインコンテンツ -->
+      <div class="main-content">
+
+        <!-- 今日の一覧パネル -->
+        <div class="panel" id="panel-summary">
+          <div id="summary-view-row" class="sum-view-row"></div>
+          <div class="summary-top">
+            <div class="stat-cards" id="stat-cards"></div>
+            <div class="summary-controls">
+              <input type="search" id="summary-search" class="summary-search" placeholder="物件名で検索">
+              <span id="summary-last-updated" class="summary-last-updated"></span>
+              <span id="summary-assign-updated" class="summary-assign-updated"></span>
+              <button class="btn-reload" id="btn-reload" onclick="reloadSummary()">更新</button>
+            </div>
+          </div>
+          <div id="summary-chip-row" class="sum-chip-row"></div>
+          <div id="summary-notices"></div>
+          <div class="summary-hints">
+            <span class="summary-hint-item">手入力予約は<a href="https://liff.line.me/2012021038-TOsuVg6o" target="_blank" rel="noopener noreferrer">管理ボードの清掃スケジュール</a>から</span>
+            <span class="summary-hint-item">反映待ちの表示は、管理ボードの「今すぐ反映」で即時反映できます</span>
+          </div>
+          <div id="summary-loading" class="loading-inline" hidden>読み込み中...</div>
+          <div id="summary-err" class="err-msg" hidden></div>
+          <div id="summary-bulk-bar" hidden></div>
+          <div id="summary-content"></div>
+          <div id="summary-empty" class="msg" hidden>該当する物件がありません</div>
+        </div>
+
+        <!-- 備品パネル -->
+        <div class="panel" id="panel-supply" hidden>
+          <div class="filter-row">
+            <label>状態</label>
+            <select id="supply-filter-status">
+              <option value="PENDING">未確認</option>
+              <option value="DELIVERED">納品済み</option>
+              <option value="ALL">すべて</option>
+            </select>
+            <label>開始</label>
+            <input type="date" id="supply-filter-from">
+            <label>終了</label>
+            <input type="date" id="supply-filter-to">
+            <label>物件</label>
+            <input type="text" id="supply-filter-prop" placeholder="部分一致">
+            <button class="btn-reload" id="btn-supply-reload" onclick="loadSupply()">更新</button>
+          </div>
+          <div id="supply-prop-summary" class="summary-prop-list"></div>
+          <div id="supply-loading" class="loading-inline" hidden>読み込み中...</div>
+          <div id="supply-err" class="err-msg" hidden></div>
+          <div class="tbl-wrap">
+            <table id="supply-table" hidden>
+              <thead>
+                <tr>
+                  <th>物件</th>
+                  <th>予定日</th>
+                  <th>品目</th>
+                  <th>状態</th>
+                  <th>持ち越し</th>
+                  <th>理由</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="supply-tbody"></tbody>
+            </table>
+          </div>
+          <div id="supply-empty" class="msg" hidden>該当する備品リクエストがありません</div>
+        </div>
+
+        <!-- 物件マスターパネル -->
+        <div class="panel" id="panel-master" hidden></div>
+
+        <!-- 周辺マスターパネル -->
+        <div class="panel" id="panel-sheets" hidden></div>
+
+        <!-- 翌日アサイン決めパネル -->
+        <div class="panel" id="panel-assign" hidden></div>
+
+        <!-- 手入力予約パネル -->
+        <div class="panel" id="panel-manual" hidden></div>
+
+        <!-- 配車パネル -->
+        <div class="panel" id="panel-vehicle" hidden></div>
+
+      </div><!-- /.main-content -->
+    </div><!-- /.app-body -->
+
+    <!-- JS 参照のため非表示で保持（switchTab / syncGrpUi から参照される DOM） -->
+    <div class="nav-grp" style="display:none" aria-hidden="true">
       <button class="grp-btn active" data-grp="daily" onclick="switchGrp('daily')">日次業務</button>
       <button class="grp-btn" data-grp="admin" onclick="switchGrp('admin')">管理業務</button>
     </div>
-    <div class="tabs">
+    <div class="tabs" style="display:none" aria-hidden="true">
       <div class="tab-row" id="tab-row-daily">
-        <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
-        <button class="tab-btn" data-tab="assign" onclick="switchTab('assign')">アサイン</button>
-        <button class="tab-btn" data-tab="manual" onclick="switchTab('manual')">手入力予約</button>
+        <button class="tab-btn" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
+        <button class="tab-btn" data-tab="assign"  onclick="switchTab('assign')">アサイン</button>
+        <button class="tab-btn" data-tab="manual"  onclick="switchTab('manual')">手入力予約</button>
         <button class="tab-btn" data-tab="vehicle" onclick="switchTab('vehicle')">配車</button>
       </div>
       <div class="tab-row" id="tab-row-admin" hidden>
-        <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品<span id="supply-tab-badge" class="tab-badge" hidden></span></button>
+        <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品</button>
         <button class="tab-btn tab-btn--admin" data-tab="master" onclick="switchTab('master')">物件</button>
         <button class="tab-btn tab-btn--admin" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
       </div>
     </div>
-
-    <!-- 今日の一覧パネル -->
-    <div class="panel" id="panel-summary">
-      <div id="summary-view-row" class="sum-view-row"></div>
-      <div class="summary-top">
-        <div class="stat-cards" id="stat-cards"></div>
-        <div class="summary-controls">
-          <input type="search" id="summary-search" class="summary-search" placeholder="物件名で検索">
-          <span id="summary-last-updated" class="summary-last-updated"></span>
-          <span id="summary-assign-updated" class="summary-assign-updated"></span>
-          <button class="btn-reload" id="btn-reload" onclick="reloadSummary()">更新</button>
-        </div>
-      </div>
-      <div id="summary-chip-row" class="sum-chip-row"></div>
-      <div id="summary-notices"></div>
-      <div class="summary-hints">
-        <span class="summary-hint-item">手入力予約は<a href="https://liff.line.me/2012021038-TOsuVg6o" target="_blank" rel="noopener noreferrer">管理ボードの清掃スケジュール</a>から</span>
-        <span class="summary-hint-item">反映待ちの表示は、管理ボードの「今すぐ反映」で即時反映できます</span>
-      </div>
-      <div id="summary-loading" class="loading-inline" hidden>読み込み中...</div>
-      <div id="summary-err" class="err-msg" hidden></div>
-      <div id="summary-bulk-bar" hidden></div>
-      <div id="summary-content"></div>
-      <div id="summary-empty" class="msg" hidden>該当する物件がありません</div>
-    </div>
-
-    <!-- 備品パネル -->
-    <div class="panel" id="panel-supply" hidden>
-      <div class="filter-row">
-        <label>状態</label>
-        <select id="supply-filter-status">
-          <option value="PENDING">未確認</option>
-          <option value="DELIVERED">納品済み</option>
-          <option value="ALL">すべて</option>
-        </select>
-        <label>開始</label>
-        <input type="date" id="supply-filter-from">
-        <label>終了</label>
-        <input type="date" id="supply-filter-to">
-        <label>物件</label>
-        <input type="text" id="supply-filter-prop" placeholder="部分一致">
-        <button class="btn-reload" id="btn-supply-reload" onclick="loadSupply()">更新</button>
-      </div>
-      <div id="supply-prop-summary" class="summary-prop-list"></div>
-      <div id="supply-loading" class="loading-inline" hidden>読み込み中...</div>
-      <div id="supply-err" class="err-msg" hidden></div>
-      <div class="tbl-wrap">
-        <table id="supply-table" hidden>
-          <thead>
-            <tr>
-              <th>物件</th>
-              <th>予定日</th>
-              <th>品目</th>
-              <th>状態</th>
-              <th>持ち越し</th>
-              <th>理由</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody id="supply-tbody"></tbody>
-        </table>
-      </div>
-      <div id="supply-empty" class="msg" hidden>該当する備品リクエストがありません</div>
-    </div>
-
-    <!-- 物件マスターパネル -->
-    <div class="panel" id="panel-master" hidden></div>
-
-    <!-- 周辺マスターパネル -->
-    <div class="panel" id="panel-sheets" hidden></div>
-
-    <!-- 翌日アサイン決めパネル -->
-    <div class="panel" id="panel-assign" hidden></div>
-
-    <!-- 手入力予約パネル -->
-    <div class="panel" id="panel-manual" hidden></div>
-
-    <!-- 配車パネル -->
-    <div class="panel" id="panel-vehicle" hidden></div>
   </div>
 
   <!-- トースト通知 -->
