@@ -39,11 +39,55 @@
     .header {
       position: sticky; top: 0; z-index: 20;
       background: var(--green); color: #fff;
-      display: flex; align-items: center; gap: 0.5rem;
+      display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.5rem;
       padding: 0.75rem 1rem;
     }
-    .header h1 { font-size: 1rem; font-weight: bold; flex: 1; }
-    .header .date-label { font-size: 0.85rem; opacity: 0.9; }
+    .header h1 { font-size: 1rem; font-weight: bold; flex: 1 1 auto; }
+    .header .date-label { font-size: 0.9rem; opacity: 1; font-weight: bold; min-width: 5.5rem; text-align: center; }
+
+    /* ── 日付ナビ ── */
+    .date-nav { display: flex; align-items: center; gap: 0.3rem; margin-left: auto; }
+    .date-nav-arrow {
+      background: rgba(255,255,255,0.2); color: #fff; border: none;
+      padding: 0.35rem 0.5rem; border-radius: 6px; font-size: 0.8rem; line-height: 1.1;
+      cursor: pointer; flex-shrink: 0; font-family: inherit; white-space: nowrap;
+    }
+    .date-nav-arrow:active { background: rgba(255,255,255,0.4); }
+    .date-today-btn {
+      background: #fff; color: var(--green); border: none; border-radius: 6px;
+      font-size: 0.8rem; font-weight: bold; padding: 0.35rem 0.6rem; cursor: pointer;
+      flex-shrink: 0; font-family: inherit;
+    }
+    .date-today-btn[hidden] { display: none; }
+
+    /* ── 閲覧のみバー ── */
+    .readonly-note {
+      background: #fff8e1; color: #8a6d00; border-bottom: 1px solid #ffe082;
+      font-size: 0.8rem; text-align: center; padding: 0.45rem 1rem;
+    }
+    .readonly-note[hidden] { display: none; }
+
+    /* ── 今後の担当あり日 ── */
+    .assigned-days {
+      display: flex; gap: 0.35rem; overflow-x: auto; -webkit-overflow-scrolling: touch;
+      padding: 0.5rem 1rem; background: #fff; border-bottom: 1px solid var(--border);
+    }
+    .assigned-days[hidden] { display: none; }
+    .assigned-day {
+      flex: 0 0 auto; min-width: 2.7rem; text-align: center; cursor: pointer;
+      border: 1px solid var(--border); border-radius: 8px; padding: 0.3rem 0.25rem;
+      background: #fafafa; line-height: 1.25;
+    }
+    .assigned-day .ad-dow { font-size: 0.62rem; color: var(--muted); display: block; }
+    .assigned-day .ad-day { font-size: 0.95rem; font-weight: bold; color: #333; display: block; }
+    .assigned-day .ad-count {
+      font-size: 0.66rem; font-weight: bold; color: var(--muted);
+      display: block; margin-top: 0.1rem; min-height: 0.8rem;
+    }
+    .assigned-day.has-work { background: #e8f5e9; border-color: #a5d6a7; }
+    .assigned-day.has-work .ad-day,
+    .assigned-day.has-work .ad-count { color: #2e7d32; }
+    .assigned-day.is-current { outline: 2px solid var(--green); outline-offset: -1px; }
 
     /* ── 一覧 ── */
     #list-view { padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
@@ -370,8 +414,19 @@
   <!-- ヘッダー -->
   <div class="header">
     <h1 id="hdr-title"></h1>
-    <span class="date-label" id="hdr-date"></span>
+    <div class="date-nav">
+      <button type="button" id="btn-prev-day" class="date-nav-arrow" aria-label="prev">‹</button>
+      <span class="date-label" id="hdr-date"></span>
+      <button type="button" id="btn-next-day" class="date-nav-arrow" aria-label="next">›</button>
+      <button type="button" id="btn-today" class="date-today-btn" hidden></button>
+    </div>
   </div>
+
+  <!-- 閲覧のみバー（今日以外） -->
+  <div class="readonly-note" id="readonly-note" hidden></div>
+
+  <!-- 今後の担当あり日ストリップ -->
+  <div id="assigned-days" class="assigned-days" hidden></div>
 
   <!-- 車割りバナー -->
   <div id="vehicle-banner" hidden></div>
@@ -403,6 +458,13 @@
       errNotPending:       'すでに確認済みです。画面を再読み込みしてください。',
       errLockTimeout:      '処理が混み合っています。しばらくしてから再試行してください。',
       empty:               '今日の担当物件はありません。',
+      emptyDay:            'この日の担当物件はありません。',
+      // 日付ナビ（date-nav）
+      navPrevDay:          '‹ 前日',
+      navNextDay:          '翌日 ›',
+      navToday:            '今日',
+      readonlyNote:        '閲覧のみ（今日ではありません）',
+      assignedCount:       function(n) { return n + '件'; },
       checkinTime:         'チェックイン',
       password:            'パスワード',
       manual:              'マニュアル',
@@ -542,6 +604,13 @@
       errNotPending:       'Already confirmed. Please reload.',
       errLockTimeout:      'Server busy. Please try again.',
       empty:               'No assignments for today.',
+      emptyDay:            'No assignments for this day.',
+      // Date navigation (date-nav)
+      navPrevDay:          '‹ Prev',
+      navNextDay:          'Next ›',
+      navToday:            'Today',
+      readonlyNote:        'View only (not today)',
+      assignedCount:       function(n) { return String(n); },
       checkinTime:         'Check-in',
       password:            'Password',
       manual:              'Manual',
@@ -691,11 +760,107 @@
   var CFG = window.DISPATCH_CONFIG;
 
   function today() {
-    var d = new Date();
+    return ymdOf(new Date());
+  }
+
+  // Date → 'yyyy-mm-dd'（端末ローカル時刻）
+  function ymdOf(d) {
     var y = d.getFullYear();
     var m = String(d.getMonth() + 1).padStart(2, '0');
     var dd = String(d.getDate()).padStart(2, '0');
     return y + '-' + m + '-' + dd;
+  }
+
+  // 'yyyy-mm-dd' → Date（ローカル0時）。TZ ずれを避けるため分解して生成する
+  function dateOfYmd(ymd) {
+    var p = String(ymd).split('-');
+    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  }
+
+  // 表示中の日付が今日かどうか（書き込み系の可否判定に使う）
+  function isViewToday() { return S.viewDate === S.today; }
+
+  // 表示する日付を切り替えて一覧を読み直す（初期化後のみ）
+  function changeViewDate(ymd) {
+    if (!ymd || ymd === S.viewDate) return;
+    S.viewDate = ymd;
+    S.row = null;
+    loadSchedule();
+  }
+
+  function shiftViewDate(deltaDays) {
+    var d = dateOfYmd(S.viewDate);
+    d.setDate(d.getDate() + deltaDays);
+    changeViewDate(ymdOf(d));
+  }
+
+  // ヘッダーの日付・ナビ・閲覧のみバーを描画する（一覧/準備ビューの両方から呼ぶ）
+  function renderHeaderNav() {
+    var dateEl = document.getElementById('hdr-date');
+    if (dateEl) dateEl.textContent = S.viewDate;
+
+    var prevBtn = document.getElementById('btn-prev-day');
+    if (prevBtn) prevBtn.textContent = t('navPrevDay');
+    var nextBtn = document.getElementById('btn-next-day');
+    if (nextBtn) nextBtn.textContent = t('navNextDay');
+
+    var todayBtn = document.getElementById('btn-today');
+    if (todayBtn) {
+      todayBtn.textContent = t('navToday');
+      todayBtn.hidden = isViewToday();   // 今日を見ているときは「今日」ボタンを隠す
+    }
+
+    var note = document.getElementById('readonly-note');
+    if (note) {
+      note.textContent = t('readonlyNote');
+      note.hidden = isViewToday();       // 今日以外のときだけ「閲覧のみ」を出す
+    }
+  }
+
+  // 今後N日の「担当あり日」を取得して strip を描画する
+  function loadAssignedDays() {
+    callApi({ action: 'getCleanerAssignedDays', fromDate: S.today, days: 14 })
+      .then(function(data) {
+        if (!data || !data.ok) return;
+        S.assignedDays = data.days || [];
+        renderAssignedDays();
+      })
+      .catch(function() { /* strip は補助表示なので失敗しても無視 */ });
+  }
+
+  function renderAssignedDays() {
+    var el = document.getElementById('assigned-days');
+    if (!el) return;
+    if (!S.assignedDays.length) { el.hidden = true; return; }
+    var dowJa = ['日', '月', '火', '水', '木', '金', '土'];
+    var dowEn = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+    var dow = (LANG === 'ja') ? dowJa : dowEn;
+    el.innerHTML = S.assignedDays.map(function(d) {
+      var dt = dateOfYmd(d.date);
+      var cls = 'assigned-day' +
+        (d.count > 0 ? ' has-work' : '') +
+        (d.date === S.viewDate ? ' is-current' : '');
+      var countLabel = d.count > 0 ? t('assignedCount')(d.count) : '·';
+      return '<div class="' + cls + '" data-date="' + escHtml(d.date) + '">' +
+        '<span class="ad-dow">' + escHtml(dow[dt.getDay()]) + '</span>' +
+        '<span class="ad-day">' + dt.getDate() + '</span>' +
+        '<span class="ad-count">' + escHtml(countLabel) + '</span>' +
+      '</div>';
+    }).join('');
+    el.hidden = false;
+    el.querySelectorAll('.assigned-day').forEach(function(c) {
+      c.addEventListener('click', function() { changeViewDate(c.dataset.date); });
+    });
+  }
+
+  // 日付ナビのボタン（静的な要素なので初期化時に一度だけ配線する）
+  function attachDateNavHandlers() {
+    var prevBtn = document.getElementById('btn-prev-day');
+    if (prevBtn) prevBtn.onclick = function() { shiftViewDate(-1); };
+    var nextBtn = document.getElementById('btn-next-day');
+    if (nextBtn) nextBtn.onclick = function() { shiftViewDate(1); };
+    var todayBtn = document.getElementById('btn-today');
+    if (todayBtn) todayBtn.onclick = function() { changeViewDate(S.today); };
   }
 
   function formatTime(iso) {
@@ -718,7 +883,9 @@
   // ── 状態 ────────────────────────────────────────────────────────────
   var S = {
     idToken:         null,
-    today:           null,
+    today:           null,     // 実際の今日（端末時刻）。変わらない
+    viewDate:        null,     // 表示中の日付。前日・翌日で切り替える
+    assignedDays:    [],       // 今後N日の [{date, count}]（担当あり日の表示用）
     rows:            [],
     row:             null,
     busy:            false,
@@ -784,7 +951,7 @@
   // ── ロード ──────────────────────────────────────────────────────────
   function loadSchedule() {
     setLoading(t('loading'));
-    callApi({ action: 'getCleanerSchedule', date: S.today })
+    callApi({ action: 'getCleanerSchedule', date: S.viewDate })
       .then(function(data) {
         if (!data.ok) throw new Error(data.error || 'load_failed');
         LANG = (data.staffLang === 'ja') ? 'ja' : 'en';
@@ -848,11 +1015,12 @@
     document.getElementById('list-view').hidden   = false;
     renderVehicleBanner();
     document.getElementById('hdr-title').textContent = t('appTitle');
-    document.getElementById('hdr-date').textContent  = S.today;
+    renderHeaderNav();
+    renderAssignedDays();
 
     var el = document.getElementById('list-view');
     if (!S.rows.length) {
-      el.innerHTML = '<div class="empty-msg">' + escHtml(t('empty')) + '</div>';
+      el.innerHTML = '<div class="empty-msg">' + escHtml(isViewToday() ? t('empty') : t('emptyDay')) + '</div>';
       return;
     }
     el.innerHTML = S.rows.map(function(row, idx) {
@@ -898,6 +1066,7 @@
     renderDetail();
     document.getElementById('list-view').hidden    = true;
     document.getElementById('vehicle-banner').hidden = true;
+    document.getElementById('assigned-days').hidden  = true;
     document.getElementById('prep-view').hidden    = true;
     document.getElementById('detail-view').hidden  = false;
     window.scrollTo(0, 0);
@@ -1043,7 +1212,7 @@
     var ownerDraftHtml = '';
     if (status === 'DONE') {
       if (row.photoUrl) {
-        var draftText = 'Cleaning is complete.\nPlease check the photo album.\nAlbum: ' + row.photoUrl + '\n\n' + S.today + ' ' + row.propertyName;
+        var draftText = 'Cleaning is complete.\nPlease check the photo album.\nAlbum: ' + row.photoUrl + '\n\n' + S.viewDate + ' ' + row.propertyName;
         ownerDraftHtml = '<div class="detail-card">' +
           '<h2>' + escHtml(t('ownerDraftTitle')) + '</h2>' +
           '<pre class="owner-draft-text">' + escHtml(draftText) + '</pre>' +
@@ -1082,6 +1251,14 @@
     var prepBtnHtml = '';
     if (status === 'DOING' || status === 'ALMOST' || status === 'DONE') {
       prepBtnHtml = '<button id="btn-prepare" class="btn btn-prepare">' + escHtml(t('btnPrepare')) + '</button>';
+    }
+
+    // 今日以外は閲覧専用：開始・完了・次回の準備・引き継ぎメモの書き込み UI は出さない
+    // （過去・未来の日付で進捗が書き込まれる事故を防ぐ）。進捗・タスク等の情報は表示する。
+    if (!isViewToday()) {
+      btnHtml     = '';
+      prepBtnHtml = '';
+      handoverHtml = '';
     }
 
     var el = document.getElementById('detail-view');
@@ -1199,7 +1376,7 @@
     if (btnCopyDraft) {
       btnCopyDraft.onclick = function() {
         var draft = 'Cleaning is complete.\nPlease check the photo album.\nAlbum: ' +
-          (S.row.photoUrl || '') + '\n\n' + S.today + ' ' + S.row.propertyName;
+          (S.row.photoUrl || '') + '\n\n' + S.viewDate + ' ' + S.row.propertyName;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(draft).then(function() {
             btnCopyDraft.textContent = t('ownerDraftCopied');
@@ -1242,9 +1419,11 @@
       '</div>';
     }
 
-    // PENDING: skip form or action buttons
+    // PENDING: skip form or action buttons（今日以外は閲覧専用。書き込みボタンを出さない）
     var actionsOrForm = '';
-    if (S.skipTargetId === sr.requestId) {
+    if (!isViewToday()) {
+      actionsOrForm = '';
+    } else if (S.skipTargetId === sr.requestId) {
       actionsOrForm = renderSkipForm(sr);
     } else {
       var deliverBusy = S.deliverBusyIds[sr.requestId] ? ' disabled' : '';
@@ -1361,13 +1540,14 @@
 
   // ── 持ち込み予定アクション ───────────────────────────────────────────
   function doDeliver(requestId, knownUpdatedAt) {
+    if (!isViewToday()) return;   // 今日以外は書き込まない（安全ガード）
     S.deliverBusyIds[requestId] = true;
     renderDetail();
 
     callApi({
       action:       'confirmSupplyDelivery',
       propertyName: S.row.propertyName,
-      date:         S.today,
+      date:         S.viewDate,
       requestId:    requestId,
       confirm:      'deliver',
       knownUpdatedAt: knownUpdatedAt || ''
@@ -1395,6 +1575,7 @@
   }
 
   function doSkip(requestId, knownUpdatedAt) {
+    if (!isViewToday()) return;   // 今日以外は書き込まない（安全ガード）
     if (!S.skipReason) {
       showSkipFormError(t('skipReasonRequired'));
       return;
@@ -1414,7 +1595,7 @@
     callApi({
       action:       'confirmSupplyDelivery',
       propertyName: S.row.propertyName,
-      date:         S.today,
+      date:         S.viewDate,
       requestId:    requestId,
       confirm:      'skip',
       skipReason:   skipReason,
@@ -1482,7 +1663,7 @@
     S.photoCheckBusy = true;
     renderDetail();
     callApi({ action: 'checkDropboxPhotoCount', propertyName: S.row.propertyName,
-              date: S.today, photoUrl: photoUrl })
+              date: S.viewDate, photoUrl: photoUrl })
       .then(function(data) {
         S.photoCheckBusy = false;
         if (data.ok && data.count === 0 && !data.skipped) {
@@ -1509,7 +1690,7 @@
     callApi({
       action:       'notifyCleaningDone',
       propertyName: S.row.propertyName,
-      date:         S.today
+      date:         S.viewDate
     }).then(function(data) {
       S.notifyState = data.ok ? (data.notified ? 'sent' : 'already') : 'error';
       if (data.finishNotifiedAt) S.row.finishNotifiedAt = data.finishNotifiedAt;
@@ -1568,6 +1749,7 @@
   }
 
   function doSaveHandover() {
+    if (!isViewToday()) return;   // 今日以外は書き込まない（安全ガード）
     var inputEl = document.getElementById('handover-input');
     var memo = inputEl ? inputEl.value : S.handoverInput;
     if (memo.length > 200) {
@@ -1582,7 +1764,7 @@
     callApi({
       action:         'cleanerUpdateProgress',
       propertyName:   S.row.propertyName,
-      date:           S.today,
+      date:           S.viewDate,
       fields:         { handoverMemo: memo },
       knownUpdatedAt: (S.row.progress || {}).updatedAt || ''
     }).then(function(data) {
@@ -1616,12 +1798,13 @@
   }
 
   function updateProgress(fields, afterDoneCallback) {
+    if (!isViewToday()) { setDetailBusy(false); return; }   // 今日以外は書き込まない（安全ガード）
     var row  = S.row;
     var prog = row.progress || {};
     callApi({
       action:       'cleanerUpdateProgress',
       propertyName: row.propertyName,
-      date:         S.today,
+      date:         S.viewDate,
       fields:       fields,
       knownUpdatedAt: prog.updatedAt || ''
     }).then(function(data) {
@@ -1690,7 +1873,7 @@
 
   function loadScheduleAndRefreshDetail(toastMsg) {
     var prev = S.row;
-    callApi({ action: 'getCleanerSchedule', date: S.today })
+    callApi({ action: 'getCleanerSchedule', date: S.viewDate })
       .then(function(data) {
         if (!data.ok) return;
         if (data.vehicleBoard !== undefined) S.vehicleBoard = data.vehicleBoard || null;
@@ -1720,9 +1903,10 @@
     document.getElementById('detail-view').hidden   = true;
     document.getElementById('list-view').hidden     = true;
     document.getElementById('vehicle-banner').hidden = true;
+    document.getElementById('assigned-days').hidden  = true;
     document.getElementById('prep-view').hidden     = false;
     document.getElementById('hdr-title').textContent = t('prepTitle');
-    document.getElementById('hdr-date').textContent  = S.today;
+    renderHeaderNav();
     window.scrollTo(0, 0);
 
     if (S.supplyItems.length) {
@@ -1868,6 +2052,7 @@
   }
 
   function doAddSupplyRequest() {
+    if (!isViewToday()) return;   // 今日以外は書き込まない（安全ガード）
     if (!S.prepSelectedItem) return;
 
     var qtyEl  = document.getElementById('prep-qty');
@@ -1903,7 +2088,7 @@
     callApi({
       action:       'addSupplyRequest',
       propertyName: S.row.propertyName,
-      date:         S.today,
+      date:         S.viewDate,
       item:         S.prepSelectedItem.displayName,
       qty:          qty,
       memo:         memoRaw
@@ -1938,7 +2123,7 @@
     document.getElementById('prep-view').hidden   = true;
     document.getElementById('detail-view').hidden = false;
     document.getElementById('hdr-title').textContent = t('appTitle');
-    document.getElementById('hdr-date').textContent  = S.today;
+    renderHeaderNav();
     window.scrollTo(0, 0);
   }
 
@@ -1997,9 +2182,12 @@
   setLoading(t('loading'));
   liff.init({ liffId: CFG.CLEANER_LIFF_ID }).then(function() {
     if (!liff.isLoggedIn()) { liff.login(); return; }
-    S.idToken = liff.getIDToken();
-    S.today   = today();
+    S.idToken  = liff.getIDToken();
+    S.today    = today();
+    S.viewDate = S.today;        // 初期表示は必ず今日
+    attachDateNavHandlers();
     loadSchedule();
+    loadAssignedDays();
   }).catch(function(err) {
     showError(t('errLoad') + (err.message ? ' (' + err.message + ')' : ''));
   });
