@@ -173,6 +173,24 @@
     return result.replace(/\s+/g, ' ').trim();
   }
 
+  /**
+   * splitNameTail_: 物件名を「頭（省略してよい部分）」と「末尾（必ず見せる部屋番号）」に分ける。
+   * 末尾は、名前の末尾にある数字を含むまとまり（例 "501"、"B1-203"、"101号"）。
+   * 画面では頭を … で省略し、末尾（部屋番号）は必ず出す。全文は title で見せる。
+   * @param {string} name
+   * @returns {{head:string, tail:string}}
+   */
+  function splitNameTail_(name) {
+    var s = String(name == null ? '' : name).trim();
+    // 末尾がスペース区切りで「数字を含むトークン」なら、それを tail に
+    var m = s.match(/^(.*\S)\s+([^\s]*\d[^\s]*)$/);
+    if (m) return { head: m[1], tail: m[2] };
+    // くっついた末尾の部屋番号（例 浅草501 → head 浅草, tail 501。号/室/数字/ハイフン）
+    var m2 = s.match(/^(.*?[^\s\d])(\d[\d\-－ー]*(?:号|室|F|f)?)$/);
+    if (m2 && m2[1]) return { head: m2[1], tail: m2[2] };
+    return { head: s, tail: '' };
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -181,7 +199,8 @@
       applySuggestionsToSelections_: applySuggestionsToSelections_,
       buildPrevStaffMap_:            buildPrevStaffMap_,
       groupItemsByArea_:             groupItemsByArea_,
-      shortName_:                    shortName_
+      shortName_:                    shortName_,
+      splitNameTail_:                splitNameTail_
     };
     return;
   }
@@ -203,7 +222,7 @@
   }
 
   // ── サイズ感（1物件＝1行 約30px、清掃員の列 56px、固定2列は常に表示）──────────────
-  var ROW_H     = 21;    // 行の高さ(px)。1440×900 で物件が30行以上見えることを狙う
+  var ROW_H     = 19;    // 行の高さ(px)。1440×900 で物件が30行以上見えることを狙う
   var PROP_W    = 220;   // 物件名の列（左・固定）
   var UNASSN_W  = 46;    // 未割当の列
   var CLEANER_W = 56;    // 清掃員の列
@@ -284,16 +303,24 @@
     '  border-left: 1px solid #e0e0e0; }',
     '.pa-tbl thead th.pa-car-col { z-index: 5; background: #e9eef5; }',
 
-    /* エリア見出し行（区切り）。上は見出し行の下に、左端に固定 */
+    /* エリア見出し行（区切り）。縦は見出し行の下に固定。 */
+    /* 横：全幅の colspan セルを left:0 sticky にしても「右へずらす余地」が無く効かないため、 */
+    /* 見出しの文字は幅の狭いセル（colspan 2＝物件＋未割当ぶん）に入れて left:0 で左端に貼り、 */
+    /* 残りは非固定の帯（pa-grp-fill）で埋める。 */
     '.pa-grp-cell {',
     '  position: sticky; left: 0; top: var(--pa-hdr-h, ' + ROW_H + 'px); z-index: 4;',
     '  background: #eef3f8; color: #37506b; font-weight: bold; text-align: left;',
     '  font-size: 0.78rem; }',
+    '.pa-grp-fill {',
+    '  position: sticky; top: var(--pa-hdr-h, ' + ROW_H + 'px); z-index: 3; background: #eef3f8; }',
     '.pa-grp-cell .pa-area-cnt { color: #8aa0b6; font-weight: normal; font-size: 0.72rem; margin-left: 0.4rem; }',
 
     /* 物件名セルの中身（名前＝省略、印＝右に小さく） */
     '.pa-prop-inner { display: flex; align-items: center; gap: 0.25rem; }',
-    '.pa-prop-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }',
+    /* 名前は「頭（…で省略）＋末尾の部屋番号（必ず表示）」。途中を省略して部屋番号を残す */
+    '.pa-prop-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; }',
+    '.pa-pn-head { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }',
+    '.pa-pn-tail { flex: 0 0 auto; white-space: nowrap; }',
     '.pa-prop-marks { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 0.2rem; }',
     '.pa-m-sdi { color: #1565c0; font-size: 0.64rem; background: #e3f2fd; border-radius: 3px; padding: 0 0.2rem; }',
     '.pa-m-prev { color: #aaa; font-size: 0.66rem; max-width: 56px; overflow: hidden; text-overflow: ellipsis; }',
@@ -320,6 +347,21 @@
     '.pa-viewtoggle { display: inline-flex; gap: 0.6rem; align-items: center; margin-left: 0.25rem; }',
     '.pa-viewtoggle label { display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer; color: #555; font-size: 0.8rem; white-space: nowrap; }',
     '.pa-viewtoggle input { margin: 0; cursor: pointer; }',
+    '.pa-today-lbl { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.8rem; color: #555; white-space: nowrap; cursor: pointer; }',
+
+    /* 清掃員の見出し：名前を切らずに全部出す（折り返し可）。①②の区別がつくように */
+    /* 1行目＝チェック＋件数、2行目＝名前。高さを抑えるため名前は 0.68rem */
+    '.pa-tbl thead th.pa-cl-col {',
+    '  height: auto; white-space: normal; overflow: visible;',
+    '  padding: 1px 2px 2px; vertical-align: top; }',
+    '.pa-cl-top { display: flex; align-items: center; justify-content: center; gap: 0.1rem; line-height: 1; }',
+    '.pa-cl-pick { margin: 0; cursor: pointer; width: 11px; height: 11px; }',
+    '.pa-tbl thead th.pa-cl-col .pa-cl-name {',
+    '  display: block; white-space: normal; word-break: break-all;',
+    '  line-height: 1.02; font-size: 0.68rem; margin-top: 1px; }',
+
+    /* 車ごとのドライバー・バー（表の上） */
+    '.pa-driverbar { flex: 0 0 auto; }',
 
     /* 車連携の差し込み口（PcAssignCar が描く。はみ出しは省略） */
     '.pa-car { display: flex; align-items: center; gap: 0.2rem; overflow: hidden; }'
@@ -333,7 +375,10 @@
     areas:           [],
     allItems:        [],
     items:           [],
-    cleaners:        [],
+    cleaners:        [],    // 清掃員の名簿（重複名はまとめる）
+    viewCleaners:    [],    // 実際に列に出す清掃員（「今日入れる人だけ」フィルタ後）
+    todayOnly:       false, // 今日入れる人だけ表示
+    todaySet:        {},    // { [name]: true } 今日入れる人（localStorage 保存）
     latestUpdatedAt: null,
     selections:      {},
     conflictProps:   {},
@@ -346,7 +391,29 @@
   var _root    = null;
   var _resizeBound = false;
 
+  var LS_TODAY_ONLY = 'pcAssign.todayOnly';
+  var LS_TODAY_SET  = 'pcAssign.todaySet';
+
   function $(id) { return _root.querySelector('#' + id); }
+
+  function lsGet_(k, def) {
+    try { var v = window.localStorage.getItem(k); return v == null ? def : v; } catch (e) { return def; }
+  }
+  function lsSet_(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+
+  // 重複名をまとめた名簿（出現順を保つ）
+  function dedupeNames_(names) {
+    var seen = {}, out = [];
+    (names || []).forEach(function(n) { if (n && !seen[n]) { seen[n] = true; out.push(n); } });
+    return out;
+  }
+
+  // 実際に列に出す清掃員。「今日入れる人だけ」が ON かつ誰か選ばれていれば、その人だけ。
+  function effectiveCleaners_() {
+    if (!state.todayOnly) return state.cleaners;
+    var picked = state.cleaners.filter(function(c) { return state.todaySet[c]; });
+    return picked.length ? picked : state.cleaners;  // 未選択なら全員（空表示を避ける）
+  }
 
   // 保存済み or 未保存選択を解決した現在の担当を返す
   function resolveStaff_(item) {
@@ -368,7 +435,7 @@
   function computeCounts_() {
     var counts = {};
     var unassigned = 0;
-    state.cleaners.forEach(function(c) { counts[c] = 0; });
+    state.viewCleaners.forEach(function(c) { counts[c] = 0; });
     for (var i = 0; i < state.items.length; i++) {
       var s = resolveStaff_(state.items[i]);
       if (!s) { unassigned++; continue; }
@@ -404,8 +471,11 @@
     var rowCls = isConf ? 'pa-row-conflict' : (isUnsvd ? 'pa-row-unsaved' : '');
     var h = '<tr' + (rowCls ? ' class="' + rowCls + '"' : '') + ' data-uid="' + esc(item.uid || '') + '">';
 
+    var nt = splitNameTail_(shortName_(pn));
+    var nameHtml = '<span class="pa-pn-head">' + esc(nt.head) + '</span>' +
+                   (nt.tail ? '<span class="pa-pn-tail">' + esc(nt.tail) + '</span>' : '');
     h += '<td class="pa-prop-cell" title="' + esc(cellTitle) + '">' +
-         '<div class="pa-prop-inner"><span class="pa-prop-name">' + esc(shortName_(pn)) + '</span>' +
+         '<div class="pa-prop-inner"><span class="pa-prop-name">' + nameHtml + '</span>' +
          '<span class="pa-prop-marks">' + marks + '</span></div></td>';
 
     // 未割当の列
@@ -414,8 +484,8 @@
          '<span class="' + uDot + '"></span></td>';
 
     // 清掃員の列
-    for (var ci = 0; ci < state.cleaners.length; ci++) {
-      var cname = state.cleaners[ci];
+    for (var ci = 0; ci < state.viewCleaners.length; ci++) {
+      var cname = state.viewCleaners[ci];
       var dot = current === cname
         ? (isConf ? 'pa-dot conflict' : 'pa-dot selected')
         : (sugStaff === cname ? 'pa-dot suggested' : 'pa-dot');
@@ -440,18 +510,21 @@
       return;
     }
 
+    state.viewCleaners = effectiveCleaners_();
     var cc = computeCounts_();
-    var ncols = 1 /*prop*/ + 1 /*unassigned*/ + state.cleaners.length + 1 /*car*/;
+    var ncols = 1 /*prop*/ + 1 /*unassigned*/ + state.viewCleaners.length + 1 /*car*/;
 
-    // 見出し行
+    // 見出し行。清掃員名は切れないよう全表示（折り返し可）。各列にチェック＝今日入れる人。
     var hd = '<tr>';
     hd += '<th class="pa-prop-col">物件 ' + state.items.length + '</th>';
     hd += '<th class="pa-un-col" title="未割当">未<span class="pa-cnt">' + cc.unassigned + '</span></th>';
-    for (var ci = 0; ci < state.cleaners.length; ci++) {
-      var cn = state.cleaners[ci];
+    for (var ci = 0; ci < state.viewCleaners.length; ci++) {
+      var cn = state.viewCleaners[ci];
+      var picked = state.todaySet[cn] ? ' checked' : '';
       hd += '<th class="pa-cl-col" title="' + esc(cn) + '">' +
-            '<span class="pa-cl-name">' + esc(cn) + '</span>' +
-            '<span class="pa-cnt">' + (cc.counts[cn] || 0) + '</span></th>';
+            '<span class="pa-cl-top"><input type="checkbox" class="pa-cl-pick" data-cleaner="' + esc(cn) + '"' + picked + ' title="今日入れる人に入れる">' +
+            '<span class="pa-cnt">' + (cc.counts[cn] || 0) + '</span></span>' +
+            '<span class="pa-cl-name">' + esc(cn) + '</span></th>';
     }
     hd += '<th class="pa-car-col">車・順番</th>';
     hd += '</tr>';
@@ -464,14 +537,16 @@
       var groups = groupItemsByArea_(state.items, state.areas);
       for (var g = 0; g < groups.length; g++) {
         var grp = groups[g];
-        body += '<tr class="pa-grp-row"><td class="pa-grp-cell" colspan="' + ncols + '">' +
-                esc(grp.displayName) + '<span class="pa-area-cnt">' + grp.items.length + '件</span></td></tr>';
+        body += '<tr class="pa-grp-row"><td class="pa-grp-cell" colspan="2">' +
+                esc(grp.displayName) + '<span class="pa-area-cnt">' + grp.items.length + '件</span></td>' +
+                '<td class="pa-grp-fill" colspan="' + (ncols - 2) + '"></td></tr>';
         for (var j = 0; j < grp.items.length; j++) body += rowHtml_(grp.items[j]);
       }
     }
 
     wrap.innerHTML = '<table class="pa-tbl"><thead>' + hd + '</thead><tbody>' + body + '</tbody></table>';
 
+    renderDriverBar_();
     adjustLayout_();
     updateSaveButtons_();
     renderCarCells_();
@@ -505,6 +580,24 @@
         typeof window.PcAssignCar.load !== 'function') return Promise.resolve();
     try { return Promise.resolve(window.PcAssignCar.load(state.date)).catch(function() {}); }
     catch (e) { return Promise.resolve(); }
+  }
+
+  // 車ごとのドライバー（VehicleAssignments）を読む（getVehicleBoard 経由・既存 API）
+  function callCarLoadVehicles_() {
+    if (typeof window === 'undefined' || !window.PcAssignCar ||
+        typeof window.PcAssignCar.loadVehicles !== 'function') return Promise.resolve();
+    try { return Promise.resolve(window.PcAssignCar.loadVehicles(state.date)).catch(function() {}); }
+    catch (e) { return Promise.resolve(); }
+  }
+
+  // 表の上の「車ごとのドライバー」バーを描く（PcAssignCar が担当。無ければ空のまま）
+  function renderDriverBar_() {
+    var el = $('pa-driverbar');
+    if (!el) return;
+    if (typeof window === 'undefined' || !window.PcAssignCar ||
+        typeof window.PcAssignCar.renderDriverBar !== 'function') { el.innerHTML = ''; return; }
+    try { window.PcAssignCar.renderDriverBar(el, { cleaners: state.cleaners, date: state.date }); }
+    catch (e) { /* 差し込み口の失敗は本画面に影響させない */ }
   }
 
   // 車列の「代表（担当）」を変えたとき PcAssignCar から呼ばれる（担当割りにも反映）
@@ -658,9 +751,11 @@
       state.allItems = dateData.items || [];
       state.items = state.allItems.filter(function(i) { return !i.cancelled; });
       state.latestUpdatedAt = dateData.latestUpdatedAt || null;
-      state.cleaners = (cr.cleaners || []).map(function(c) {
+      // 名簿。重複名はまとめる（同じ名前の列は1つに）。
+      // 注: Active=FALSE の除外は getCleanerList が Active を返さないため未対応（報告書参照）。
+      state.cleaners = dedupeNames_((cr.cleaners || []).map(function(c) {
         return typeof c === 'object' ? (c.name || '') : String(c || '');
-      }).filter(function(n) { return n; });
+      }).filter(function(n) { return n; }));
       state.prevByProp = (gs && gs.ok) ? buildPrevStaffMap_(gs.rows || []) : {};
       state.areas = (as && as.ok && Array.isArray(as.areas)) ? as.areas : [];
 
@@ -676,7 +771,7 @@
 
       var saveBtn2 = $('pa-save-btn');
       if (saveBtn2) saveBtn2.disabled = false;
-      return callCarLoad_().then(function() { render(); });
+      return Promise.all([callCarLoad_(), callCarLoadVehicles_()]).then(function() { render(); });
     }).catch(function(e) {
       $('pa-loading').hidden = true;
       $('pa-err').textContent = '通信エラー: ' + (e.message || '不明');
@@ -816,9 +911,17 @@
     state.allItems    = [];
     state.items       = [];
     state.cleaners    = [];
+    state.viewCleaners = [];
     state.selections  = {};
     state.conflictProps = {};
     state.saving      = false;
+    // 「今日入れる人だけ表示」の状態を localStorage から復元
+    state.todayOnly = lsGet_(LS_TODAY_ONLY, '0') === '1';
+    state.todaySet  = {};
+    try {
+      var raw = lsGet_(LS_TODAY_SET, '');
+      if (raw) { var arr = JSON.parse(raw); if (Array.isArray(arr)) arr.forEach(function(n) { state.todaySet[n] = true; }); }
+    } catch (e) {}
 
     container.innerHTML = [
       '<div class="pa-wrap">',
@@ -827,6 +930,7 @@
       '      <label><input type="radio" name="pa-view" value="area" checked>エリア別</label>',
       '      <label><input type="radio" name="pa-view" value="table">表形式</label>',
       '    </span>',
+      '    <label class="pa-today-lbl"><input type="checkbox" id="pa-today-only"' + (state.todayOnly ? ' checked' : '') + '>今日入れる人だけ</label>',
       '    <label>日付</label>',
       '    <input type="date" id="pa-date" value="' + esc(tomorrow) + '">',
       '    <button class="pa-btn" id="pa-reload-btn">更新</button>',
@@ -840,6 +944,7 @@
       '  <div id="pa-suggest-info" class="pa-info" hidden></div>',
       '  <div id="pa-save-info" class="pa-info" hidden>保存しました。反映まで最大5分かかります。</div>',
       '  <div id="pa-err" class="pa-err" hidden></div>',
+      '  <div id="pa-driverbar" class="pa-driverbar"></div>',
       '  <div id="pa-loading" class="pa-loading">読み込み中...</div>',
       '  <div id="pa-tbl-wrap" class="pa-tbl-wrap"></div>',
       '</div>'
@@ -867,6 +972,24 @@
     $('pa-clear-suggest-btn').addEventListener('click', clearSuggestions);
     container.addEventListener('click', onCellClick);
 
+    // 「今日入れる人だけ表示」トグル
+    $('pa-today-only').addEventListener('change', function() {
+      state.todayOnly = this.checked;
+      lsSet_(LS_TODAY_ONLY, this.checked ? '1' : '0');
+      render();
+    });
+    // 見出しのチェック＝今日入れる人（localStorage に保存）
+    container.addEventListener('change', function(e) {
+      var el = e.target;
+      if (!el || !el.getAttribute) return;
+      var name = el.getAttribute('data-cleaner');
+      if (name === null) return;
+      if (el.checked) state.todaySet[name] = true; else delete state.todaySet[name];
+      var arr = []; for (var k in state.todaySet) if (state.todaySet[k]) arr.push(k);
+      lsSet_(LS_TODAY_SET, JSON.stringify(arr));
+      render();
+    });
+
     var viewRadios = container.querySelectorAll('input[name="pa-view"]');
     for (var vi = 0; vi < viewRadios.length; vi++) {
       viewRadios[vi].addEventListener('change', function() {
@@ -890,7 +1013,8 @@
     applySuggestionsToSelections_: applySuggestionsToSelections_,
     buildPrevStaffMap_:            buildPrevStaffMap_,
     groupItemsByArea_:             groupItemsByArea_,
-    shortName_:                    shortName_
+    shortName_:                    shortName_,
+    splitNameTail_:                splitNameTail_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
