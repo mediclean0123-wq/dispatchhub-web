@@ -108,6 +108,13 @@
     .detail-label { color: var(--muted); min-width: 5rem; flex-shrink: 0; }
     .detail-val { flex: 1; word-break: break-all; }
     .detail-val a { color: var(--green); }
+    .btn-photo-url {
+      display: inline-block; padding: 0.45rem 0.9rem;
+      background: var(--green); color: #fff !important;
+      border-radius: 8px; font-size: 0.9rem; font-weight: bold;
+      text-decoration: none;
+    }
+    .photo-url-empty { color: var(--muted); opacity: 0.7; font-size: 0.9rem; }
 
     /* ── CARRY タスク ── */
     .task-item {
@@ -402,6 +409,8 @@
       manualOpen:          'マニュアルを開く',
       photo:               '写真',
       photoOpen:           '写真を開く',
+      photoUrlBtn:         '写真URL',
+      photoUrlEmpty:       '写真URL未設定',
       carryTasks:          '📦 CARRYタスク',
       timeTasks:           '⏰ TIMEタスク',
       workTasks:           '📝 WORKタスク',
@@ -539,6 +548,8 @@
       manualOpen:          'Open manual',
       photo:               'Photo',
       photoOpen:           'View photos',
+      photoUrlBtn:         'Photos',
+      photoUrlEmpty:       'No photo URL set',
       carryTasks:          '📦 CARRY tasks',
       timeTasks:           '⏰ TIME tasks',
       workTasks:           '📝 WORK tasks',
@@ -915,9 +926,11 @@
       infoRows += detailRow(t('manual'),
         '<a href="' + escHtml(manualHref) + '" target="_blank">' + escHtml(t('manualOpen')) + '</a>');
 
-    if (row.photoUrl)
-      infoRows += detailRow(t('photo'),
-        '<a href="' + escHtml(row.photoUrl) + '" target="_blank">' + escHtml(t('photoOpen')) + '</a>');
+    // 写真URL：ステータスに関係なくいつでも押せる。空のときはボタンを出さず薄く表示。
+    infoRows += detailRow(t('photo'), row.photoUrl
+      ? '<a class="btn-photo-url" href="' + escHtml(row.photoUrl) + '" target="_blank" rel="noopener">' +
+          escHtml(t('photoUrlBtn')) + '</a>'
+      : '<span class="photo-url-empty">' + escHtml(t('photoUrlEmpty')) + '</span>');
 
     var allTasks   = row.tasks || [];
     var carryTasks = allTasks.filter(function(tk) { return tk.type === 'CARRY'; });
