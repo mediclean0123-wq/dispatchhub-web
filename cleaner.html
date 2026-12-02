@@ -405,7 +405,7 @@
 <div id="error-view" class="fill" hidden>
   <div style="font-size:2rem">⚠️</div>
   <div id="error-msg"></div>
-  <button id="btn-retry" class="btn btn-start" style="max-width:200px" onclick="location.reload()">再試行</button>
+  <button id="btn-retry" class="btn btn-start" style="max-width:200px" onclick="location.reload()">Retry</button>
 </div>
 
 <!-- アプリ本体 -->
@@ -955,6 +955,7 @@
       .then(function(data) {
         if (!data.ok) throw new Error(data.error || 'load_failed');
         LANG = (data.staffLang === 'ja') ? 'ja' : 'en';
+        document.title = t('appTitle');   // タブ名も言語に合わせる（既定は JP の静的 <title>）
         S.vehicleBoard = data.vehicleBoard || null;
         S.rows = (data.rows || []).slice().sort(function(a, b) {
           return (a.order || 0) - (b.order || 0);
