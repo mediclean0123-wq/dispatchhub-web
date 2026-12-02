@@ -89,13 +89,61 @@
     return map;
   }
 
+  /**
+   * groupItemsByArea_: items を「エリア別表示」用にエリアごとにまとめる。
+   * エリアの並び・見出し名は getAreaSettings の areas（DisplayName/SortOrder）に従う。
+   * エリア未設定の物件は「（エリアなし）」として末尾にまとめる。
+   * items 内の並び順はそのまま保持する（安定）。
+   * @param {Array} items - [{ propertyName, area, uid, staff, ... }]
+   * @param {Array} areas - getAreaSettings の areas [{ area, displayName, sortOrder }]
+   * @returns {Array} [{ area, displayName, items:[...] }]（areas の順→エリアなしは最後）
+   */
+  function groupItemsByArea_(items, areas) {
+    var NONE = ' none';
+    var order = {};
+    var names = {};
+    (areas || []).forEach(function(a, i) {
+      if (!a || !a.area) return;
+      order[a.area] = (typeof a.sortOrder === 'number' && !isNaN(a.sortOrder)) ? a.sortOrder : i;
+      names[a.area] = a.displayName || a.area;
+    });
+
+    var groups = {};   // key -> { area, displayName, items }
+    var keys   = [];   // 出現順（安定ソートの第2キー用）
+    (items || []).forEach(function(it) {
+      var area = (it && it.area) ? String(it.area) : '';
+      var key  = area || NONE;
+      if (!Object.prototype.hasOwnProperty.call(groups, key)) {
+        groups[key] = {
+          area:        (key === NONE) ? '' : area,
+          displayName: (key === NONE) ? '（エリアなし）' : (names[area] || area),
+          items:       []
+        };
+        keys.push(key);
+      }
+      groups[key].items.push(it);
+    });
+
+    keys.sort(function(a, b) {
+      if (a === NONE) return 1;
+      if (b === NONE) return -1;
+      var oa = Object.prototype.hasOwnProperty.call(order, a) ? order[a] : 999;
+      var ob = Object.prototype.hasOwnProperty.call(order, b) ? order[b] : 999;
+      if (oa !== ob) return oa - ob;
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+
+    return keys.map(function(k) { return groups[k]; });
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
       buildAssignRows_:              buildAssignRows_,
       buildSuggestionMap_:           buildSuggestionMap_,
       applySuggestionsToSelections_: applySuggestionsToSelections_,
-      buildPrevStaffMap_:            buildPrevStaffMap_
+      buildPrevStaffMap_:            buildPrevStaffMap_,
+      groupItemsByArea_:             groupItemsByArea_
     };
     return;
   }
@@ -227,13 +275,53 @@
     '  border-radius: 3px; padding: 0.05rem 0.25rem; margin-left: 0.25rem;',
     '  vertical-align: middle; }',
 
-    '.pa-cnt { font-size: 0.72rem; color: #aaa; margin-top: 0.1rem; }'
+    '.pa-cnt { font-size: 0.72rem; color: #aaa; margin-top: 0.1rem; }',
+
+    /* ── 表示切替トグル ── */
+    '.pa-viewtoggle { display: inline-flex; gap: 0.6rem; align-items: center; margin-left: 0.25rem; }',
+    '.pa-viewtoggle label {',
+    '  display: inline-flex; align-items: center; gap: 0.25rem;',
+    '  cursor: pointer; color: #555; font-size: 0.82rem; white-space: nowrap; }',
+    '.pa-viewtoggle input { margin: 0; cursor: pointer; }',
+
+    /* ── エリア別表示 ── */
+    '.pa-area-wrap {',
+    '  overflow: auto; max-height: calc(100vh - 220px);',
+    '  border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); background: #fff; }',
+    '.pa-area-grp { border-bottom: 1px solid #e0e0e0; }',
+    '.pa-area-grp:last-child { border-bottom: none; }',
+    '.pa-area-hd {',
+    '  position: sticky; top: 0; z-index: 2;',
+    '  background: #eef3f8; color: #37506b; font-weight: bold;',
+    '  font-size: 0.85rem; padding: 0.45rem 0.7rem;',
+    '  border-bottom: 1px solid #d7e2ee; }',
+    '.pa-area-cnt { color: #8aa0b6; font-weight: normal; font-size: 0.75rem; margin-left: 0.4rem; }',
+
+    '.pa-area-row {',
+    '  display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;',
+    '  padding: 0.45rem 0.7rem; border-bottom: 1px solid #f2f2f2; }',
+    '.pa-area-row:last-child { border-bottom: none; }',
+    '.pa-area-row:hover { background: #fafafa; }',
+    '.pa-area-row.pa-area-unsaved { background: #fff8ef; }',
+    '.pa-area-row.pa-conflict-row { background: #fff8e1; }',
+
+    '.pa-area-prop {',
+    '  flex: 1 1 220px; min-width: 160px; font-size: 0.88rem;',
+    '  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+    '.pa-area-sel {',
+    '  flex: 0 0 auto; padding: 0.3rem 0.5rem; border: 1px solid #ccc;',
+    '  border-radius: 6px; font-size: 0.85rem; font-family: inherit;',
+    '  background: #fff; min-width: 130px; cursor: pointer; }',
+    '.pa-area-sel.pa-sel-unassigned { border-color: #e0a800; background: #fffdf5; }',
+    '.pa-area-empty { color: #888; padding: 1.5rem 0; text-align: center; }'
   ].join('\n');
 
   // ── 状態 ────────────────────────────────────────────────────────────────────
 
   var state = {
     date:            null,
+    viewMode:        'area', // 'area'（エリア別・既定）/ 'table'（表形式）
+    areas:           [],    // getAreaSettings の areas [{ area, displayName, sortOrder }]
     allItems:        [],    // dateData.items の全件（cancelled 含む）— buildAssignRows_ に渡す
     items:           [],    // 表示用（cancelled 除外済み）
     cleaners:        [],    // cleaner name の配列
@@ -378,6 +466,127 @@
     }
   }
 
+  // 現在の表示モードに応じて描画を振り分ける
+  function render() {
+    if (state.viewMode === 'table') renderTable();
+    else                            renderAreaView();
+  }
+
+  // 未保存（selections が保存済み staff と異なる）件数を数える
+  function countUnsaved_() {
+    var sels  = state.selections;
+    var items = state.items;
+    var n = 0;
+    for (var pn in sels) {
+      if (!Object.prototype.hasOwnProperty.call(sels, pn)) continue;
+      var saved = '';
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].propertyName === pn) { saved = items[i].staff || ''; break; }
+      }
+      if (sels[pn] !== saved) n++;
+    }
+    return n;
+  }
+
+  // 一括保存・変更を破棄ボタンの表示を更新する（両表示で共通）
+  function updateSaveButtons_() {
+    var n = countUnsaved_();
+    var saveBtn = $('pa-save-btn');
+    if (saveBtn) {
+      saveBtn.textContent = n > 0 ? ('一括保存（' + n + '件変更）') : '一括保存';
+    }
+    var discardBtn = $('pa-discard-btn');
+    if (discardBtn) discardBtn.disabled = n === 0;
+  }
+
+  // エリア別表示：エリア見出し＋各物件の担当プルダウン
+  function renderAreaView() {
+    var items     = state.items;
+    var cleaners  = state.cleaners;
+    var sels      = state.selections;
+    var conflicts = state.conflictProps;
+    var wrap      = $('pa-tbl-wrap');
+    if (!wrap) return;
+
+    if (!items.length) {
+      wrap.innerHTML = '<div class="pa-area-empty">この日の清掃物件はありません</div>';
+      updateSaveButtons_();
+      return;
+    }
+
+    var groups = groupItemsByArea_(items, state.areas);
+    var html = '<div class="pa-area-wrap">';
+
+    for (var g = 0; g < groups.length; g++) {
+      var grp = groups[g];
+      html += '<div class="pa-area-grp">';
+      html += '<div class="pa-area-hd">' + esc(grp.displayName) +
+              '<span class="pa-area-cnt">' + grp.items.length + '件</span></div>';
+
+      for (var i = 0; i < grp.items.length; i++) {
+        var item    = grp.items[i];
+        var pn      = item.propertyName;
+        var current = Object.prototype.hasOwnProperty.call(sels, pn) ? sels[pn] : (item.staff || '');
+        var isConflict = !!conflicts[pn];
+        var isUnsaved  = Object.prototype.hasOwnProperty.call(sels, pn) && sels[pn] !== (item.staff || '');
+
+        // 担当プルダウンの選択肢
+        var opts = '<option value=""' + (current ? '' : ' selected') + '>（未割当）</option>';
+        for (var ci = 0; ci < cleaners.length; ci++) {
+          var cname = cleaners[ci];
+          opts += '<option value="' + esc(cname) + '"' +
+                  (current === cname ? ' selected' : '') + '>' + esc(cname) + '</option>';
+        }
+
+        var sdiTg = item.isSameDayIn ? '<span class="pa-sdi-tag">同日</span>' : '';
+        var prev  = state.prevByProp[pn];
+        var prevHint = prev ? '<span class="pa-prev-hint"> 前回: ' + esc(prev) + '</span>' : '';
+        var sug          = state.suggestions[pn];
+        var suggestStaff = (sug && sug.staff && !current) ? sug.staff : '';
+        var sugHint = suggestStaff
+          ? '<span class="pa-suggest-hint"> 提案: ' + esc(suggestStaff) +
+            (sug.reason ? '（' + esc(sug.reason) + '）' : '') + '</span>'
+          : '';
+        var badge = isUnsaved ? '<span class="pa-unsaved-badge">未保存</span>' : '';
+
+        var rowCls = 'pa-area-row' +
+          (isConflict ? ' pa-conflict-row' : (isUnsaved ? ' pa-area-unsaved' : ''));
+        var selCls = 'pa-area-sel' + (current ? '' : ' pa-sel-unassigned');
+
+        html += '<div class="' + rowCls + '" data-uid="' + esc(item.uid || '') + '">';
+        html += '<span class="pa-area-prop" title="' + esc(pn) + '">' + esc(pn) +
+                sdiTg + prevHint + sugHint + '</span>';
+        html += '<select class="' + selCls + '" data-prop="' + esc(pn) + '">' + opts + '</select>';
+        html += badge;
+        html += '</div>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+
+    wrap.innerHTML = html;
+    updateSaveButtons_();
+  }
+
+  // エリア別表示の担当プルダウンが変わったとき
+  function onAreaSelectChange(e) {
+    var el = e.target;
+    if (!el || !el.classList || !el.classList.contains('pa-area-sel')) return;
+    var pn = el.getAttribute('data-prop');
+    if (pn === null) return;
+    var newStaff = el.value;
+
+    // 保存済みの担当を引く
+    var saved = '';
+    for (var i = 0; i < state.items.length; i++) {
+      if (state.items[i].propertyName === pn) { saved = state.items[i].staff || ''; break; }
+    }
+    if (newStaff === saved) delete state.selections[pn];   // 保存済みと同じ＝変更なし
+    else                    state.selections[pn] = newStaff;
+    delete state.conflictProps[pn];
+    render();
+  }
+
   function renderConflictBanner() {
     var banner = $('pa-conflict-banner');
     if (!banner) return;
@@ -417,12 +626,15 @@
       _callApi({ action: 'getScheduleRange', fromDate: date, toDate: date }),
       _callApi({ action: 'getCleanerList' }),
       // 前回の担当（prevStaff）用。失敗しても表に影響しないよう握りつぶす。
-      _callApi({ action: 'getAdminSummary', date: date }).catch(function() { return { ok: false }; })
+      _callApi({ action: 'getAdminSummary', date: date }).catch(function() { return { ok: false }; }),
+      // エリア別表示の見出し順・表示名用。失敗してもエリアなしで描けるよう握りつぶす。
+      _callApi({ action: 'getAreaSettings' }).catch(function() { return { ok: false }; })
     ]).then(function(results) {
       $('pa-loading').hidden = true;
       var sr = results[0];
       var cr = results[1];
       var gs = results[2];
+      var as = results[3];
 
       if (!sr.ok) {
         $('pa-err').textContent = 'スケジュール取得エラー: ' + (sr.error || '不明');
@@ -446,6 +658,8 @@
       }).filter(function(n) { return n; });
       // 前回の担当（getAdminSummary の prevStaff）。取得できなければ空。
       state.prevByProp = (gs && gs.ok) ? buildPrevStaffMap_(gs.rows || []) : {};
+      // エリア設定（並び・表示名）。取得できなければ空＝全て「（エリアなし）」扱い。
+      state.areas = (as && as.ok && Array.isArray(as.areas)) ? as.areas : [];
 
       // 競合後の再読込み: selections と items を照合して conflictProps を再計算
       if (preserveSelections) {
@@ -465,7 +679,7 @@
 
       var saveBtn2 = $('pa-save-btn');
       if (saveBtn2) saveBtn2.disabled = false;
-      renderTable();
+      render();
     }).catch(function(e) {
       $('pa-loading').hidden = true;
       $('pa-err').textContent = '通信エラー: ' + (e.message || '不明');
@@ -514,7 +728,7 @@
         clearSuggestionsUi_();
         $('pa-save-info').hidden = false;
         renderConflictBanner();
-        renderTable();
+        render();
         return;
       }
 
@@ -572,7 +786,7 @@
       }
       var ab = $('pa-apply-suggest-btn'); if (ab) ab.hidden = (cnt === 0);
       var cb = $('pa-clear-suggest-btn'); if (cb) cb.hidden = false;
-      renderTable();
+      render();
     }).catch(function(e) {
       if (btn) btn.disabled = false;
       $('pa-err').textContent = '通信エラー: ' + (e.message || '不明');
@@ -584,13 +798,13 @@
   function applySuggestions() {
     state.selections = applySuggestionsToSelections_(state.selections, state.suggestions, state.items);
     clearSuggestionsUi_();
-    renderTable();   // 反映ぶんの丸が点灯し、「一括保存」で保存できる
+    render();   // 反映ぶんの丸が点灯し、「一括保存」で保存できる
   }
 
   // 「提案を破棄」: プレビューを消す
   function clearSuggestions() {
     clearSuggestionsUi_();
-    renderTable();
+    render();
   }
 
   // ── セルクリック ──────────────────────────────────────────────────────────────
@@ -612,7 +826,7 @@
       state.selections[pn] = staff;
     }
     delete state.conflictProps[pn];
-    renderTable();
+    render();
   }
 
   // ── mount ─────────────────────────────────────────────────────────────────────
@@ -631,6 +845,8 @@
 
     var tomorrow = tomorrowJst();
     state.date        = tomorrow;
+    state.viewMode    = 'area';   // 既定はエリア別
+    state.areas       = [];
     state.allItems    = [];
     state.items       = [];
     state.cleaners    = [];
@@ -641,6 +857,10 @@
     container.innerHTML = [
       '<div class="pa-wrap">',
       '  <div class="pa-toolbar">',
+      '    <span class="pa-viewtoggle">',
+      '      <label><input type="radio" name="pa-view" value="area" checked>エリア別</label>',
+      '      <label><input type="radio" name="pa-view" value="table">表形式</label>',
+      '    </span>',
       '    <label>日付</label>',
       '    <input type="date" id="pa-date" value="' + esc(tomorrow) + '">',
       '    <button class="pa-btn" id="pa-reload-btn">更新</button>',
@@ -679,12 +899,21 @@
       state.selections    = {};
       state.conflictProps = {};
       clearSuggestionsUi_();
-      renderTable();
+      render();
     });
     $('pa-suggest-btn').addEventListener('click', loadSuggestions);
     $('pa-apply-suggest-btn').addEventListener('click', applySuggestions);
     $('pa-clear-suggest-btn').addEventListener('click', clearSuggestions);
-    container.addEventListener('click', onCellClick);
+    container.addEventListener('click', onCellClick);          // 表形式の丸クリック
+    container.addEventListener('change', onAreaSelectChange);  // エリア別のプルダウン
+
+    // 表示切替トグル（エリア別 / 表形式）。切替は描画だけで selections は保持する。
+    var viewRadios = container.querySelectorAll('input[name="pa-view"]');
+    for (var vi = 0; vi < viewRadios.length; vi++) {
+      viewRadios[vi].addEventListener('change', function() {
+        if (this.checked) { state.viewMode = this.value; render(); }
+      });
+    }
 
     loadData(false);
   }
@@ -695,7 +924,8 @@
     buildAssignRows_:              buildAssignRows_,
     buildSuggestionMap_:           buildSuggestionMap_,
     applySuggestionsToSelections_: applySuggestionsToSelections_,
-    buildPrevStaffMap_:            buildPrevStaffMap_
+    buildPrevStaffMap_:            buildPrevStaffMap_,
+    groupItemsByArea_:             groupItemsByArea_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
