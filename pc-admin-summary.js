@@ -146,11 +146,98 @@
     });
   }
 
+  /**
+   * buildVehicleByStaff_: getVehicleBoard の vehicles から「担当者名 → 乗る車スロット一覧」を作る。
+   * board.html の同名関数と同じロジック（名前は前後空白のみ取り除いた完全一致、
+   * 運転者が同乗者欄に重複していても1件にまとめる）。車別ビューの振り分けに使う。
+   * @param {Array} vbVehicles  getVehicleBoard().vehicles
+   * @returns {Object}  { [staffName]: Array<{slot, vehicleName, isDriver, driver, members}> }
+   */
+  function buildVehicleByStaff_(vbVehicles) {
+    var map = {};
+    (vbVehicles || []).forEach(function(v) {
+      ['amSlot', 'pmSlot', 'allSlot'].forEach(function(sk) {
+        var s = v[sk];
+        if (!s) return;
+        var vname = v.vehicleId === 'CARSHARE'
+          ? ('タイムズカーシェア' + (v.carshareLabel ? ' ' + v.carshareLabel : ''))
+          : v.name;
+        var driver = String(s.driver || '').trim();
+        var seen = {}, everyone = [];
+        [driver].concat(s.passengers || []).forEach(function(n) {
+          var t = String(n || '').trim();
+          if (t !== '' && !seen[t]) { seen[t] = true; everyone.push(t); }
+        });
+        everyone.forEach(function(person, idx) {
+          var members = everyone.filter(function(_, j) { return j !== idx; });
+          if (!map[person]) map[person] = [];
+          map[person].push({
+            slot:        s.slot,
+            vehicleName: vname,
+            isDriver:    person === driver,
+            driver:      driver,
+            members:     members
+          });
+        });
+      });
+    });
+    return map;
+  }
+
+  /**
+   * groupRowsByVehicle_: 行（物件）を「担当者が乗る車」でグループ化する（車別ビュー）。
+   * 1人が午前・午後で別の車に乗る場合は、最初に見つかった車（primary）に振り分ける
+   * （物件が複数グループに重複しないようにして件数を正しく数えられるようにする）。
+   * 担当が車に乗っていない物件は「車未割当」にまとめる。
+   * @param {Array}  rows        PROBLEM / 担当未定 を除いた行
+   * @param {Object} vehByStaff  buildVehicleByStaff_ の戻り値
+   * @returns {Array<{key:string, label:string, rows:Array}>}
+   */
+  function groupRowsByVehicle_(rows, vehByStaff) {
+    var vbs    = vehByStaff || {};
+    var groups = {};
+    var order  = [];
+    var meta   = {};
+    rows.forEach(function(r) {
+      var staff = r.assignedStaff || '';
+      var rides = (staff && vbs[staff]) ? vbs[staff] : [];
+      var key, vehicleName;
+      if (rides.length) {
+        vehicleName = rides[0].vehicleName;
+        key = vehicleName;
+      } else {
+        vehicleName = '車未割当';
+        key = '__novehicle__';
+      }
+      if (!groups[key]) {
+        groups[key] = [];
+        order.push(key);
+        meta[key] = { vehicleName: vehicleName, drivers: [], driverSeen: {} };
+      }
+      groups[key].push(r);
+      rides.forEach(function(rd) {
+        if (rd.vehicleName === vehicleName && rd.driver && !meta[key].driverSeen[rd.driver]) {
+          meta[key].driverSeen[rd.driver] = true;
+          meta[key].drivers.push(rd.driver);
+        }
+      });
+    });
+    return order.map(function(k) {
+      var m = meta[k];
+      var label = k === '__novehicle__'
+        ? '車未割当'
+        : m.vehicleName + (m.drivers.length ? '（運転: ' + m.drivers.join('・') + '）' : '');
+      return { key: k, label: label, rows: groups[k] };
+    });
+  }
+
   if (typeof module !== 'undefined') {
     module.exports = {
       applySummaryFilters_:  applySummaryFilters_,
       sortRowsForView_:      sortRowsForView_,
       groupRowsForView_:     groupRowsForView_,
+      buildVehicleByStaff_:  buildVehicleByStaff_,
+      groupRowsByVehicle_:   groupRowsByVehicle_,
       setAreaMap_:           setAreaMap_,
       getAreaDisplayName_:   getAreaDisplayName_,
       statusRowClass_:       statusRowClass_,
@@ -164,6 +251,8 @@
     applySummaryFilters_:  applySummaryFilters_,
     sortRowsForView_:      sortRowsForView_,
     groupRowsForView_:     groupRowsForView_,
+    buildVehicleByStaff_:  buildVehicleByStaff_,
+    groupRowsByVehicle_:   groupRowsByVehicle_,
     setAreaMap_:           setAreaMap_,
     getAreaDisplayName_:   getAreaDisplayName_,
     statusRowClass_:       statusRowClass_,

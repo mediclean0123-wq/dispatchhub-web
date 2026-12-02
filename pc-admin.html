@@ -328,7 +328,17 @@
     .sum-tsec-hd--unassigned { background: var(--s-doing-bg); color: var(--s-doing-fg); }
     .sum-tsec-hd--staff      { background: var(--band-bg);    color: var(--band-fg); }
     .sum-tsec-hd--area       { background: var(--band-bg);    color: var(--band-fg); }
+    .sum-tsec-hd--vehicle    { background: #eef3e8;           color: #3a4a26; }
     .sum-tsec-remain { font-weight: normal; font-size: 0.78rem; opacity: 0.9; }
+    /* 地図ビュー（段階4）：枠だけ。実際の地図は M4 で入れる。 */
+    .sum-map-frame {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 0.5rem; min-height: 320px; border: 2px dashed var(--border); border-radius: 10px;
+      background: var(--th-bg); color: var(--muted); text-align: center; padding: 2rem 1rem;
+    }
+    .sum-map-frame .sum-map-icon { font-size: 2.4rem; opacity: 0.7; }
+    .sum-map-frame .sum-map-title { font-size: 1rem; font-weight: bold; color: var(--fg); }
+    .sum-map-frame .sum-map-note { font-size: 0.82rem; }
     .sum-tiles {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.4rem;
     }
@@ -488,6 +498,7 @@
     .sum-sec-hd--unassigned td { background: var(--s-doing-bg); color: var(--s-doing-fg); }
     .sum-sec-hd--staff      td { background: var(--band-bg);    color: var(--band-fg); }
     .sum-sec-hd--area       td { background: #e8f0fb;           color: #16315a; }
+    .sum-sec-hd--vehicle    td { background: #eef3e8;           color: #3a4a26; }
     .sum-view-row { display: flex; gap: 0.4rem; margin-bottom: 0.5rem; align-items: center; }
     .sum-view-btn {
       padding: 0.28rem 0.75rem; border: 1px solid var(--border); border-radius: 6px;
@@ -777,6 +788,7 @@
         catch (e) { return 'tiles'; }
       })(),
       progressData:           {},
+      vehByStaff:             {},
       drawerProp:             null,
       summaryChips:           { incomplete: false, problem: false, unassigned: false },
       supplyRows:             [],
@@ -1104,6 +1116,24 @@
         '</tr>';
     }
 
+    // ビューに応じて行をグループ化する。車別は getVehicleBoard 由来の S.vehByStaff を使う。
+    // PcAdminSummary が無い場合は fallback の1グループを返す。
+    function groupSummaryRows_(sortedRows, view, fallbackGroup) {
+      var pas = window.PcAdminSummary;
+      if (!pas) return [fallbackGroup];
+      if (view === 'vehicle') return pas.groupRowsByVehicle_(sortedRows, S.vehByStaff);
+      return pas.groupRowsForView_(sortedRows, view);
+    }
+
+    // 地図ビュー（段階4）の枠だけ。実際の地図（物件→座標の描画）は M4 で入れる。
+    function buildMapFrame_() {
+      return '<div class="sum-map-frame">' +
+        '<div class="sum-map-icon">🗺</div>' +
+        '<div class="sum-map-title">地図表示は準備中です</div>' +
+        '<div class="sum-map-note">物件を地図上に表示する機能は、のちほど（M4）で対応します。</div>' +
+        '</div>';
+    }
+
     function buildUnifiedTable_(allRows) {
       var COLS = 8;
       var pas  = window.PcAdminSummary;
@@ -1114,8 +1144,8 @@
       var otherRows      = allRows.filter(function(r) { return !!r.assignedStaff && r.status !== 'PROBLEM'; });
 
       var sortedOthers = pas ? pas.sortRowsForView_(otherRows, view) : otherRows;
-      var groups       = pas ? pas.groupRowsForView_(sortedOthers, view)
-                             : [{ key: '__time__', label: '', rows: sortedOthers }];
+      var groups       = groupSummaryRows_(sortedOthers, view,
+                           { key: '__time__', label: '', rows: sortedOthers });
 
       var visibleProps = allRows.map(function(r) { return r.propertyName; });
       var selAll = visibleProps.length > 0 && visibleProps.every(function(p) { return S.summarySelected[p]; });
@@ -1149,7 +1179,8 @@
         if (grp.key === '__time__') {
           grp.rows.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
         } else {
-          var hdClass = view === 'area' ? 'sum-sec-hd--area' : 'sum-sec-hd--staff';
+          var hdClass = view === 'area' ? 'sum-sec-hd--area'
+                      : view === 'vehicle' ? 'sum-sec-hd--vehicle' : 'sum-sec-hd--staff';
           var doneC   = grp.rows.filter(function(r) { return r.status === 'DONE'; }).length;
           var doingC  = grp.rows.filter(function(r) { return r.status === 'DOING'; }).length;
           var detail  = '';
@@ -1205,6 +1236,8 @@
         viewEl.innerHTML =
           '<button class="sum-view-btn' + (S.summaryView === 'staff' ? ' active' : '') + '" onclick="setView(\'staff\')">スタッフ別</button>' +
           '<button class="sum-view-btn' + (S.summaryView === 'area'  ? ' active' : '') + '" onclick="setView(\'area\')">エリア別</button>' +
+          '<button class="sum-view-btn' + (S.summaryView === 'vehicle' ? ' active' : '') + '" onclick="setView(\'vehicle\')">車別</button>' +
+          '<button class="sum-view-btn' + (S.summaryView === 'map' ? ' active' : '') + '" onclick="setView(\'map\')">🗺 地図</button>' +
           '<span class="sum-layout-toggle">' +
           '<button class="sum-view-btn' + (S.summaryLayout === 'table' ? ' active' : '') + '" onclick="setLayout(\'table\')">テーブル</button>' +
           '<button class="sum-view-btn' + (S.summaryLayout === 'tiles' ? ' active' : '') + '" onclick="setLayout(\'tiles\')">タイル</button>' +
@@ -1218,6 +1251,14 @@
           '<button class="sum-chip' + (ch.incomplete  ? ' active' : '') + '" onclick="toggleChip(\'incomplete\')">未完了のみ</button>' +
           '<button class="sum-chip sum-chip--problem' + (ch.problem    ? ' active' : '') + '" onclick="toggleChip(\'problem\')">問題</button>' +
           '<button class="sum-chip sum-chip--unassigned' + (ch.unassigned ? ' active' : '') + '" onclick="toggleChip(\'unassigned\')">担当未定</button>';
+      }
+
+      // 地図ビュー（段階4）：枠だけ表示する。実際の地図は M4 で入れる。
+      if (S.summaryView === 'map') {
+        document.getElementById('summary-empty').hidden = true;
+        document.getElementById('summary-content').innerHTML = buildMapFrame_();
+        updateBulkBar_();
+        return;
       }
 
       var pas  = window.PcAdminSummary;
@@ -1310,8 +1351,8 @@
       var otherRows      = allRows.filter(function(r) { return !!r.assignedStaff && r.status !== 'PROBLEM'; });
 
       var sortedOthers = pas ? pas.sortRowsForView_(otherRows, view) : otherRows;
-      var groups       = pas ? pas.groupRowsForView_(sortedOthers, view)
-                             : [{ key: '__none__', label: '', rows: sortedOthers }];
+      var groups       = groupSummaryRows_(sortedOthers, view,
+                           { key: '__none__', label: '', rows: sortedOthers });
 
       function section(hdHtml, hdCls, items) {
         var h = '<div class="sum-tsec"><div class="sum-tsec-hd ' + hdCls + '">' + hdHtml + '</div><div class="sum-tiles">';
@@ -1332,7 +1373,8 @@
       groups.forEach(function(grp) {
         var st = pas ? pas.sectionStats_(grp.rows)
                      : { total: grp.rows.length, done: 0, remain: grp.rows.length };
-        var hdCls = view === 'area' ? 'sum-tsec-hd--area' : 'sum-tsec-hd--staff';
+        var hdCls = view === 'area' ? 'sum-tsec-hd--area'
+                  : view === 'vehicle' ? 'sum-tsec-hd--vehicle' : 'sum-tsec-hd--staff';
         var hd = '<span>' + esc(grp.label) + '</span>' +
           '<span class="sum-tsec-remain">残り' + st.remain + '件（完了 ' + st.done + '/' + st.total + '）</span>';
         html += section(hd, hdCls, grp.rows);
@@ -1488,6 +1530,19 @@
         .catch(function() {});
     }
 
+    // 配車データ（getVehicleBoard）を取り込み、車別ビュー用に「担当者→乗る車」を作る。
+    // 失敗しても一覧表示は止めない（ベストエフォート）。車別ビューのときだけ再描画する。
+    function loadVehicleBoard_() {
+      return callApi({ action: 'getVehicleBoard', date: S.today })
+        .then(function(vb) {
+          S.vehByStaff = (vb && vb.ok && window.PcAdminSummary)
+            ? window.PcAdminSummary.buildVehicleByStaff_(vb.vehicles || [])
+            : {};
+          if (S.summaryView === 'vehicle') renderSummary();
+        })
+        .catch(function() {});
+    }
+
     function initSummary() {
       Promise.all([
         fetchAdminSummary_(S.today),
@@ -1524,6 +1579,7 @@
         document.getElementById('app').hidden = false;
         applySummaryData(r);
         loadProgressData_();
+        loadVehicleBoard_();
         document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
         startAutoRefresh();
         fetchPendingSupplyCount_();
@@ -1553,6 +1609,7 @@
         }
         applySummaryData(r);
         loadProgressData_();
+        loadVehicleBoard_();
         document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
       }).catch(function(e) {
         document.getElementById('summary-loading').hidden = true;
@@ -1583,7 +1640,7 @@
           window.scrollTo(0, scrollY);
           document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
         }).catch(function() {});
-      if (!S.staffChangePending) loadProgressData_();
+      if (!S.staffChangePending) { loadProgressData_(); loadVehicleBoard_(); }
     }
 
     function startAutoRefresh() {
