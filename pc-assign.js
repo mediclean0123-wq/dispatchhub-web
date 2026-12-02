@@ -35,9 +35,68 @@
     });
   }
 
+  /**
+   * buildSuggestionMap_: getAutoAssignSuggestion の suggestions 配列を
+   * { [propertyName]: { staff, reason } } に変換する（プレビュー用）。
+   * @param {Array} suggestions - [{ uid, propertyName, area, suggestedStaff, reason }]
+   * @returns {Object} { [propertyName]: { staff, reason } }
+   */
+  function buildSuggestionMap_(suggestions) {
+    var map = {};
+    (suggestions || []).forEach(function(s) {
+      if (s && s.propertyName) {
+        map[s.propertyName] = { staff: s.suggestedStaff || '', reason: s.reason || '' };
+      }
+    });
+    return map;
+  }
+
+  /**
+   * applySuggestionsToSelections_: 提案を「空欄の行だけ」に反映した新しい selections を返す。
+   * 既に担当が入っている行（保存済み staff か、画面での選択 selections）は触らない。
+   * 担当が決められなかった提案（staff 空）は無視する。
+   * @param {Object} selections    - 現在の未保存選択 { [propertyName]: staff }
+   * @param {Object} suggestionMap - buildSuggestionMap_ の結果
+   * @param {Array}  items         - 表示中の items [{ propertyName, staff }]
+   * @returns {Object} 新しい selections
+   */
+  function applySuggestionsToSelections_(selections, suggestionMap, items) {
+    var out = {};
+    for (var k in selections) {
+      if (Object.prototype.hasOwnProperty.call(selections, k)) out[k] = selections[k];
+    }
+    (items || []).forEach(function(item) {
+      var pn  = item.propertyName;
+      var sug = suggestionMap && suggestionMap[pn];
+      if (!sug || !sug.staff) return;
+      var current = Object.prototype.hasOwnProperty.call(out, pn) ? out[pn] : (item.staff || '');
+      if (!current) out[pn] = sug.staff;   // 空欄の行だけ反映する
+    });
+    return out;
+  }
+
+  /**
+   * buildPrevStaffMap_: getAdminSummary の rows から「前回の担当」を物件ごとに引く。
+   * 定義は getAdminSummary_（ボードの prevStaff）と同じ（過去14日の直近 Assignment）。
+   * @param {Array} summaryRows - [{ propertyName, prevStaff, ... }]
+   * @returns {Object} { [propertyName]: prevStaff }
+   */
+  function buildPrevStaffMap_(summaryRows) {
+    var map = {};
+    (summaryRows || []).forEach(function(r) {
+      if (r && r.propertyName && r.prevStaff) map[r.propertyName] = r.prevStaff;
+    });
+    return map;
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
-    module.exports = { buildAssignRows_: buildAssignRows_ };
+    module.exports = {
+      buildAssignRows_:              buildAssignRows_,
+      buildSuggestionMap_:           buildSuggestionMap_,
+      applySuggestionsToSelections_: applySuggestionsToSelections_,
+      buildPrevStaffMap_:            buildPrevStaffMap_
+    };
     return;
   }
 
@@ -143,6 +202,15 @@
     '  transition: background 0.1s; }',
     '.pa-dot.selected { background: #00a84f; border-color: #00a84f; }',
     '.pa-dot.conflict { background: #ff6d00; border-color: #ff6d00; }',
+    /* 自動提案のプレビュー（まだ未反映）— 破線の緑で示す */
+    '.pa-dot.suggested { background: #b2dfdb; border-color: #00897b; border-style: dashed; }',
+
+    '.pa-btn-suggest { border-color: #00897b; color: #00897b; }',
+    '.pa-btn-suggest:hover:not(:disabled) { background: #e0f2f1; }',
+
+    /* 物件セルの補助表示（薄い文字） */
+    '.pa-prev-hint { color: #aaa; font-size: 0.72rem; white-space: nowrap; font-weight: normal; }',
+    '.pa-suggest-hint { color: #00897b; font-size: 0.72rem; white-space: nowrap; font-weight: normal; }',
 
     /* 競合行の !important が sticky セルの background を上書きする */
     '.pa-conflict-row td { background: #fff8e1 !important; }',
@@ -172,6 +240,8 @@
     latestUpdatedAt: null,
     selections:      {},    // { [propertyName]: staff } — 未保存の選択（競合後も保持）
     conflictProps:   {},    // { [propertyName]: true } — 競合した物件
+    suggestions:     {},    // { [propertyName]: { staff, reason } } — 自動提案のプレビュー（未反映）
+    prevByProp:      {},    // { [propertyName]: 前回の担当 }（getAdminSummary 由来）
     saving:          false
   };
 
@@ -245,9 +315,20 @@
       var sdiTg  = item.isSameDayIn
         ? '<span class="pa-sdi-tag">同日</span>' : '';
 
+      // 前回の担当（薄い補助表示）
+      var prev     = state.prevByProp[pn];
+      var prevHint = prev ? '<div class="pa-prev-hint">前回: ' + esc(prev) + '</div>' : '';
+      // 自動提案のプレビュー（空欄の行だけ・未反映のあいだ表示）
+      var sug          = state.suggestions[pn];
+      var suggestStaff = (sug && sug.staff && !current) ? sug.staff : '';
+      var sugHint = suggestStaff
+        ? '<div class="pa-suggest-hint">提案: ' + esc(suggestStaff) +
+          (sug.reason ? '（' + esc(sug.reason) + '）' : '') + '</div>'
+        : '';
+
       rows += '<tr' + rowCls + '>';
       // title 属性で全文を表示（省略表示でもマウスオーバーで確認できる）
-      rows += '<td class="pa-prop-cell" title="' + esc(pn) + '">' + esc(pn) + areaTg + sdiTg + badge + '</td>';
+      rows += '<td class="pa-prop-cell" title="' + esc(pn) + '">' + esc(pn) + areaTg + sdiTg + badge + prevHint + sugHint + '</td>';
 
       // 未割当列（物件名の直後）
       var uDotCls = !current
@@ -260,7 +341,7 @@
         var cname = cleaners[ci];
         var dotCls = current === cname
           ? (isConflict ? 'pa-dot conflict' : 'pa-dot selected')
-          : 'pa-dot';
+          : (suggestStaff === cname ? 'pa-dot suggested' : 'pa-dot');
         rows += '<td class="pa-cell" data-prop="' + esc(pn) + '" data-staff="' + esc(cname) + '">'
           + '<span class="' + dotCls + '"></span></td>';
       }
@@ -321,6 +402,8 @@
       state.selections    = {};
       state.conflictProps = {};
     }
+    // 新しいデータを読むので、自動提案のプレビューは破棄する
+    clearSuggestionsUi_();
 
     $('pa-loading').hidden      = false;
     $('pa-tbl-wrap').innerHTML  = '';
@@ -332,11 +415,14 @@
     var date = state.date;
     Promise.all([
       _callApi({ action: 'getScheduleRange', fromDate: date, toDate: date }),
-      _callApi({ action: 'getCleanerList' })
+      _callApi({ action: 'getCleanerList' }),
+      // 前回の担当（prevStaff）用。失敗しても表に影響しないよう握りつぶす。
+      _callApi({ action: 'getAdminSummary', date: date }).catch(function() { return { ok: false }; })
     ]).then(function(results) {
       $('pa-loading').hidden = true;
       var sr = results[0];
       var cr = results[1];
+      var gs = results[2];
 
       if (!sr.ok) {
         $('pa-err').textContent = 'スケジュール取得エラー: ' + (sr.error || '不明');
@@ -358,6 +444,8 @@
       state.cleaners = (cr.cleaners || []).map(function(c) {
         return typeof c === 'object' ? (c.name || '') : String(c || '');
       }).filter(function(n) { return n; });
+      // 前回の担当（getAdminSummary の prevStaff）。取得できなければ空。
+      state.prevByProp = (gs && gs.ok) ? buildPrevStaffMap_(gs.rows || []) : {};
 
       // 競合後の再読込み: selections と items を照合して conflictProps を再計算
       if (preserveSelections) {
@@ -423,6 +511,7 @@
             }
           }
         }
+        clearSuggestionsUi_();
         $('pa-save-info').hidden = false;
         renderConflictBanner();
         renderTable();
@@ -445,6 +534,63 @@
       $('pa-err').textContent = '通信エラー: ' + (e.message || '不明');
       $('pa-err').hidden = false;
     });
+  }
+
+  // ── 自動提案 ─────────────────────────────────────────────────────────────────
+
+  // プレビュー（提案）を消して、提案関連のボタン・案内を隠す
+  function clearSuggestionsUi_() {
+    state.suggestions = {};
+    var info = $('pa-suggest-info');       if (info) info.hidden = true;
+    var ab   = $('pa-apply-suggest-btn');  if (ab)   ab.hidden   = true;
+    var cb   = $('pa-clear-suggest-btn');  if (cb)   cb.hidden   = true;
+  }
+
+  // 「自動提案」: getAutoAssignSuggestion を呼び、空欄の行にプレビューを表示する（保存はしない）
+  function loadSuggestions() {
+    if (!state.items.length) return;
+    var btn = $('pa-suggest-btn'); if (btn) btn.disabled = true;
+    $('pa-err').hidden = true;
+    _callApi({ action: 'getAutoAssignSuggestion', date: state.date }).then(function(r) {
+      if (btn) btn.disabled = false;
+      if (!r || !r.ok) {
+        $('pa-err').textContent = '自動提案エラー: ' + ((r && (r.reason || r.error)) || '不明');
+        $('pa-err').hidden = false;
+        return;
+      }
+      state.suggestions = buildSuggestionMap_(r.suggestions || []);
+      var cnt = 0;
+      for (var k in state.suggestions) {
+        if (Object.prototype.hasOwnProperty.call(state.suggestions, k) && state.suggestions[k].staff) cnt++;
+      }
+      var info = $('pa-suggest-info');
+      if (info) {
+        info.hidden = false;
+        info.textContent = cnt > 0
+          ? ('空欄 ' + cnt + ' 件に提案を表示しました。確認して「提案を反映」を押すと入力欄に入ります（保存は「一括保存」）。')
+          : '提案できる空欄はありませんでした。';
+      }
+      var ab = $('pa-apply-suggest-btn'); if (ab) ab.hidden = (cnt === 0);
+      var cb = $('pa-clear-suggest-btn'); if (cb) cb.hidden = false;
+      renderTable();
+    }).catch(function(e) {
+      if (btn) btn.disabled = false;
+      $('pa-err').textContent = '通信エラー: ' + (e.message || '不明');
+      $('pa-err').hidden = false;
+    });
+  }
+
+  // 「提案を反映」: 空欄の行だけ提案を selections に入れる（自動保存はしない）
+  function applySuggestions() {
+    state.selections = applySuggestionsToSelections_(state.selections, state.suggestions, state.items);
+    clearSuggestionsUi_();
+    renderTable();   // 反映ぶんの丸が点灯し、「一括保存」で保存できる
+  }
+
+  // 「提案を破棄」: プレビューを消す
+  function clearSuggestions() {
+    clearSuggestionsUi_();
+    renderTable();
   }
 
   // ── セルクリック ──────────────────────────────────────────────────────────────
@@ -498,10 +644,14 @@
       '    <label>日付</label>',
       '    <input type="date" id="pa-date" value="' + esc(tomorrow) + '">',
       '    <button class="pa-btn" id="pa-reload-btn">更新</button>',
+      '    <button class="pa-btn pa-btn-suggest" id="pa-suggest-btn">自動提案</button>',
+      '    <button class="pa-btn pa-btn-primary" id="pa-apply-suggest-btn" hidden>提案を反映</button>',
+      '    <button class="pa-btn pa-btn-discard" id="pa-clear-suggest-btn" hidden>提案を破棄</button>',
       '    <button class="pa-btn pa-btn-primary" id="pa-save-btn" disabled>一括保存</button>',
       '    <button class="pa-btn pa-btn-discard" id="pa-discard-btn" disabled>変更を破棄</button>',
       '  </div>',
       '  <div id="pa-conflict-banner" class="pa-warn" hidden></div>',
+      '  <div id="pa-suggest-info" class="pa-info" hidden></div>',
       '  <div id="pa-save-info" class="pa-info" hidden>',
       '    保存しました。反映まで最大5分かかります。',
       '  </div>',
@@ -528,14 +678,24 @@
     $('pa-discard-btn').addEventListener('click', function() {
       state.selections    = {};
       state.conflictProps = {};
+      clearSuggestionsUi_();
       renderTable();
     });
+    $('pa-suggest-btn').addEventListener('click', loadSuggestions);
+    $('pa-apply-suggest-btn').addEventListener('click', applySuggestions);
+    $('pa-clear-suggest-btn').addEventListener('click', clearSuggestions);
     container.addEventListener('click', onCellClick);
 
     loadData(false);
   }
 
   // ── グローバルエクスポート ────────────────────────────────────────────────────
-  global.PcAssign = { mount: mount, buildAssignRows_: buildAssignRows_ };
+  global.PcAssign = {
+    mount:                         mount,
+    buildAssignRows_:              buildAssignRows_,
+    buildSuggestionMap_:           buildSuggestionMap_,
+    applySuggestionsToSelections_: applySuggestionsToSelections_,
+    buildPrevStaffMap_:            buildPrevStaffMap_
+  };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
