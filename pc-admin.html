@@ -297,10 +297,24 @@
       border: 1px solid #c8a200; border-radius: 5px; padding: 0.18rem 0.5rem;
     }
 
-    /* ── 行の色 ── */
-    .row-done td { opacity: 0.65; }
-    .row-doing td { background: #fffae8; }
-    .row-problem td { background: var(--s-prob-bg); font-weight: bold; }
+    /* ── 行の状態色（段階1：全状態に色・完了と未着手を区別）──
+       背景の薄い色＋左端のアクセント帯で、どの状態かを一目で分かるようにする。
+       段階2 のタイル表示でも同じ変数を使って見た目をそろえる。 */
+    :root {
+      --row-todo-bg:    #ffffff;  --row-todo-accent:    #9fb3c8;
+      --row-doing-bg:   #fff8e1;  --row-doing-accent:   #e0a516;
+      --row-done-bg:    #eaf6ee;  --row-done-accent:    #2e9e5b;
+      --row-problem-bg: #fdecec;  --row-problem-accent: #d64545;
+    }
+    .sum-row.row-todo    td { background: var(--row-todo-bg); }
+    .sum-row.row-doing   td { background: var(--row-doing-bg); }
+    .sum-row.row-done    td { background: var(--row-done-bg); color: #5a6b7b; }
+    .sum-row.row-problem td { background: var(--row-problem-bg); font-weight: bold; }
+    /* 左端のアクセント帯（1列目の内側に色の線を引く） */
+    .sum-row.row-todo    td:first-child { box-shadow: inset 3px 0 0 var(--row-todo-accent); }
+    .sum-row.row-doing   td:first-child { box-shadow: inset 3px 0 0 var(--row-doing-accent); }
+    .sum-row.row-done    td:first-child { box-shadow: inset 3px 0 0 var(--row-done-accent); }
+    .sum-row.row-problem td:first-child { box-shadow: inset 3px 0 0 var(--row-problem-accent); }
 
     /* ── 代理入力モーダル ── */
     .modal-overlay {
@@ -978,10 +992,11 @@
     }
 
     function buildSummaryRow_(r, idx) {
-      var cls = '';
-      if (r.status === 'DONE')    cls = ' class="row-done"';
-      if (r.status === 'DOING')   cls = ' class="row-doing"';
-      if (r.status === 'PROBLEM') cls = ' class="row-problem"';
+      // 状態ごとに色クラスを付ける（未着手も含め全状態に付与）。
+      var stCls = (window.PcAdminSummary && window.PcAdminSummary.statusRowClass_)
+        ? window.PcAdminSummary.statusRowClass_(r.status)
+        : 'row-todo';
+      var cls = ' class="sum-row ' + stCls + '"';
       var statusHtml;
       if (r.status === 'PROBLEM' && r.problemType) {
         var typeJa = PROBLEM_TYPE_JA[r.problemType] || r.problemType;
