@@ -32,6 +32,19 @@
   }
 
   /**
+   * statusRowClass_: 行の状態に対応する CSS クラス名を返す。
+   * 未着手も含め全状態にクラスを付け、完了と未着手を見分けられるようにする。
+   * @param {string} status  'DONE' | 'DOING' | 'PROBLEM' | その他(=未着手)
+   * @returns {'row-done'|'row-doing'|'row-problem'|'row-todo'}
+   */
+  function statusRowClass_(status) {
+    if (status === 'DONE')    return 'row-done';
+    if (status === 'DOING')   return 'row-doing';
+    if (status === 'PROBLEM') return 'row-problem';
+    return 'row-todo';
+  }
+
+  /**
    * applySummaryFilters_: ステータスフィルタとチップフィルタを適用する。
    * @param {Array}  rows
    * @param {string} statusFilter  '' | 'DONE' | 'DOING' | 'TODO' | 'PROBLEM'
@@ -112,7 +125,8 @@
       sortRowsForView_:      sortRowsForView_,
       groupRowsForView_:     groupRowsForView_,
       setAreaMap_:           setAreaMap_,
-      getAreaDisplayName_:   getAreaDisplayName_
+      getAreaDisplayName_:   getAreaDisplayName_,
+      statusRowClass_:       statusRowClass_
     };
     return;
   }
@@ -122,7 +136,8 @@
     sortRowsForView_:      sortRowsForView_,
     groupRowsForView_:     groupRowsForView_,
     setAreaMap_:           setAreaMap_,
-    getAreaDisplayName_:   getAreaDisplayName_
+    getAreaDisplayName_:   getAreaDisplayName_,
+    statusRowClass_:       statusRowClass_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
