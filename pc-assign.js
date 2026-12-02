@@ -313,7 +313,13 @@
     '  border-radius: 6px; font-size: 0.85rem; font-family: inherit;',
     '  background: #fff; min-width: 130px; cursor: pointer; }',
     '.pa-area-sel.pa-sel-unassigned { border-color: #e0a800; background: #fffdf5; }',
-    '.pa-area-empty { color: #888; padding: 1.5rem 0; text-align: center; }'
+    '.pa-area-empty { color: #888; padding: 1.5rem 0; text-align: center; }',
+
+    /* 車連携の差し込み口（中身は tab6 の PcAssignCar が描く。空のときは幅を取らない） */
+    '.pa-area-row .pa-car:empty { display: none; }',
+    '.pa-area-row .pa-car { display: inline-flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }',
+    '.pa-tbl td.pa-car-cell { white-space: nowrap; }',
+    '.pa-tbl th.pa-car-col { min-width: 80px; }'
   ].join('\n');
 
   // ── 状態 ────────────────────────────────────────────────────────────────────
@@ -386,6 +392,8 @@
       }
       hdrs += '<th>' + esc(cname) + '<div class="pa-cnt">' + cnt + '件</div></th>';
     }
+    // 車連携の差し込み口の見出し（PcAssignCar が無ければ中身は空）
+    hdrs += '<th class="pa-car-col">車・順番</th>';
 
     // データ行：物件 → 未割当 → 清掃員
     var rows = '';
@@ -433,6 +441,8 @@
         rows += '<td class="pa-cell" data-prop="' + esc(pn) + '" data-staff="' + esc(cname) + '">'
           + '<span class="' + dotCls + '"></span></td>';
       }
+      // 車連携の差し込み口（PcAssignCar が描く。無ければ空セル）
+      rows += '<td class="pa-car-cell"><div class="pa-car" data-uid="' + esc(item.uid || '') + '"></div></td>';
       rows += '</tr>';
     }
 
@@ -470,6 +480,85 @@
   function render() {
     if (state.viewMode === 'table') renderTable();
     else                            renderAreaView();
+    renderCarCells_();   // 車・担当追加・送り順の差し込み口（PcAssignCar）
+  }
+
+  // ── 車連携の差し込み口（tab6 の window.PcAssignCar）─────────────────────────────
+  // PcAssignCar が無ければ何もしない（本画面は担当割りだけで完結する）。
+
+  // 保存済み or 未保存選択を解決した現在の担当を返す
+  function resolveStaff_(item) {
+    var pn = item.propertyName;
+    return Object.prototype.hasOwnProperty.call(state.selections, pn)
+      ? state.selections[pn] : (item.staff || '');
+  }
+
+  // uid から表示中の item を引く（無ければ null）
+  function findItemByUid_(uid) {
+    if (!uid) return null;
+    for (var i = 0; i < state.items.length; i++) {
+      if ((state.items[i].uid || '') === uid) return state.items[i];
+    }
+    return null;
+  }
+
+  // 日付のデータを読むたびに PcAssignCar.load(date) を待つ（あれば）
+  function callCarLoad_() {
+    if (typeof window === 'undefined' || !window.PcAssignCar ||
+        typeof window.PcAssignCar.load !== 'function') {
+      return Promise.resolve();
+    }
+    try {
+      return Promise.resolve(window.PcAssignCar.load(state.date)).catch(function() {});
+    } catch (e) {
+      return Promise.resolve();
+    }
+  }
+
+  // 描画のたびに、各行の .pa-car へ PcAssignCar.renderRow を呼ぶ（あれば）
+  function renderCarCells_() {
+    if (typeof window === 'undefined' || !window.PcAssignCar ||
+        typeof window.PcAssignCar.renderRow !== 'function' || !_root) {
+      return;
+    }
+    var cells = _root.querySelectorAll('.pa-car');
+    var ctx = { viewMode: state.viewMode, cleaners: state.cleaners, date: state.date };
+    for (var i = 0; i < cells.length; i++) {
+      var el   = cells[i];
+      var uid  = el.getAttribute('data-uid') || '';
+      var item = findItemByUid_(uid);
+      try {
+        window.PcAssignCar.renderRow(el, {
+          uid:          uid,
+          propertyName: item ? item.propertyName : '',
+          date:         state.date,
+          staff:        item ? resolveStaff_(item) : '',
+          area:         item ? (item.area || '') : ''
+        }, ctx);
+      } catch (e) { /* 差し込み口の失敗は本画面に影響させない */ }
+    }
+  }
+
+  // 担当が変わったことを PcAssignCar へ知らせる（あれば）
+  function notifyCarStaffChange_(uid, newStaff) {
+    if (typeof window === 'undefined' || !window.PcAssignCar ||
+        typeof window.PcAssignCar.onStaffChange !== 'function' || !uid) {
+      return;
+    }
+    try { window.PcAssignCar.onStaffChange(uid, newStaff); } catch (e) {}
+  }
+
+  // 一括保存（saveAssignments 成功）後に PcAssignCar.save(date) を待つ（あれば）
+  function callCarSave_() {
+    if (typeof window === 'undefined' || !window.PcAssignCar ||
+        typeof window.PcAssignCar.save !== 'function') {
+      return Promise.resolve();
+    }
+    try {
+      return Promise.resolve(window.PcAssignCar.save(state.date)).catch(function() {});
+    } catch (e) {
+      return Promise.resolve();
+    }
   }
 
   // 未保存（selections が保存済み staff と異なる）件数を数える
@@ -558,6 +647,8 @@
                 sdiTg + prevHint + sugHint + '</span>';
         html += '<select class="' + selCls + '" data-prop="' + esc(pn) + '">' + opts + '</select>';
         html += badge;
+        // 車・担当追加・送り順・リネン区切りの差し込み口（tab6 の PcAssignCar が描く）
+        html += '<div class="pa-car" data-uid="' + esc(item.uid || '') + '"></div>';
         html += '</div>';
       }
       html += '</div>';
@@ -584,6 +675,12 @@
     if (newStaff === saved) delete state.selections[pn];   // 保存済みと同じ＝変更なし
     else                    state.selections[pn] = newStaff;
     delete state.conflictProps[pn];
+
+    // 車連携へ担当変更を通知（行の data-uid から uid を得る）
+    var row = el.closest ? el.closest('.pa-area-row') : null;
+    var uid = row ? (row.getAttribute('data-uid') || '') : '';
+    notifyCarStaffChange_(uid, newStaff);
+
     render();
   }
 
@@ -679,7 +776,8 @@
 
       var saveBtn2 = $('pa-save-btn');
       if (saveBtn2) saveBtn2.disabled = false;
-      render();
+      // 日付のデータを読んだら、車連携にも日付を読ませてから描画する
+      return callCarLoad_().then(function() { render(); });
     }).catch(function(e) {
       $('pa-loading').hidden = true;
       $('pa-err').textContent = '通信エラー: ' + (e.message || '不明');
@@ -729,6 +827,8 @@
         $('pa-save-info').hidden = false;
         renderConflictBanner();
         render();
+        // 担当割りの保存が成功したら、車連携の保存も行う（あれば）
+        callCarSave_().then(function() { renderCarCells_(); });
         return;
       }
 
@@ -826,6 +926,16 @@
       state.selections[pn] = staff;
     }
     delete state.conflictProps[pn];
+
+    // 車連携へ担当変更を通知（pn から uid・解決後の担当を得る）
+    var item = null;
+    for (var i = 0; i < state.items.length; i++) {
+      if (state.items[i].propertyName === pn) { item = state.items[i]; break; }
+    }
+    var resolved = Object.prototype.hasOwnProperty.call(state.selections, pn)
+      ? state.selections[pn] : (item ? (item.staff || '') : '');
+    notifyCarStaffChange_(item ? (item.uid || '') : '', resolved);
+
     render();
   }
 
