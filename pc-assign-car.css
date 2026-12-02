@@ -4,6 +4,27 @@
  * 色は pc-admin.html の CSS 変数（--border / --accent / --muted など）を流用。
  */
 
+/* 車ごとのドライバー・バー（表の上） */
+.ac-dbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  padding: 0.3rem 0.1rem 0.45rem;
+  font-size: 0.78rem;
+}
+.ac-dbar-ttl { color: var(--muted, #888); font-size: 0.75rem; white-space: nowrap; }
+.ac-dbar-item { display: inline-flex; align-items: center; gap: 0.2rem; }
+.ac-dbar-car {
+  max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--fg, #234);
+}
+.ac-dbar-sel {
+  font: inherit; font-size: 0.76rem; padding: 0.1rem 0.2rem;
+  border: 1px solid var(--border, #ccc); border-radius: 4px; background: var(--card, #fff);
+  max-width: 7rem;
+}
+
 /* 1 行にまとめる（狭い固定列に収める。はみ出しは省略） */
 .ac-row {
   display: flex;
@@ -21,32 +42,33 @@
 /* 車・代表の select は小さく。幅を抑えて省略（…）に */
 .ac-veh, .ac-staff {
   font: inherit;
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   padding: 0 0.1rem;
-  height: 20px;
+  height: 17px;
+  line-height: 15px;
   border: 1px solid var(--border, #ccc);
   border-radius: 4px;
   background: var(--card, #fff);
   color: var(--fg, #222);
-  max-width: 54px;
+  max-width: 56px;
   min-width: 0;
+  box-sizing: border-box;
 }
-.ac-veh { max-width: 56px; }
-.ac-staff { max-width: 56px; }
 
 .ac-add {
   flex: 0 0 auto;
   font: inherit;
-  font-size: 0.72rem;
-  line-height: 1;
-  width: 18px;
-  height: 20px;
+  font-size: 0.7rem;
+  line-height: 15px;
+  width: 17px;
+  height: 17px;
   padding: 0;
   border: 1px solid var(--border, #ccc);
   border-radius: 4px;
   background: var(--card, #fff);
   color: var(--accent-dark, #008a3f);
   cursor: pointer;
+  box-sizing: border-box;
 }
 .ac-add:hover { background: #f0fbf5; }
 

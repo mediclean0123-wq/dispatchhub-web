@@ -292,23 +292,13 @@
 
     var h = '<div class="ac-row' + (row.isLinenCutoff ? ' ac-row--linen' : '') + '" data-uid="' + esc_(row.uid) + '">';
 
-    // 車 select
+    // 車 select（選ぶと運転手名も vehicleLabel_ で見える）
     h += '<select class="ac-veh" data-uid="' + esc_(row.uid) + '" title="' +
          esc_(vehicleLabel_(row.vehicleId, row.slot, vehicles)) + '">' +
          vehicleOptions_(vehicles, row.vehicleId, row.slot) + '</select>';
 
-    // 代表（担当）select
-    var opts = '<option value="">代表</option>';
-    var inList = false;
-    cleaners.forEach(function(name) {
-      opts += '<option value="' + esc_(name) + '"' + (name === lead ? ' selected' : '') + '>' + esc_(name) + '</option>';
-      if (name === lead) inList = true;
-    });
-    if (lead && !inList) opts += '<option value="' + esc_(lead) + '" selected>' + esc_(lead) + '</option>';
-    h += '<select class="ac-staff" data-uid="' + esc_(row.uid) + '" title="代表 ' + esc_(lead) + '">' + opts + '</select>';
-
-    // 担当追加ボタン
-    h += '<button type="button" class="ac-add" data-uid="' + esc_(row.uid) + '" title="担当追加・送り順・リネン">＋</button>';
+    // ＋ボタン（代表・担当追加・送り順・リネンはこの中で編集）
+    h += '<button type="button" class="ac-add" data-uid="' + esc_(row.uid) + '" title="代表・担当追加・送り順・リネン">＋</button>';
 
     // 小さな印：送り順・追加人数・リネン
     if (row.stopSeq) h += '<span class="ac-seq" title="送り順 ' + esc_(row.stopSeq) + (row.auto ? '（自動）' : '') + '">順' + esc_(row.stopSeq) + '</span>';
@@ -370,18 +360,6 @@
     var rctx = { cleaners: ctx.cleaners || [], vehicles: ctx.vehicles, lead: (item.staff != null ? item.staff : row.lead) };
     el.innerHTML = rowHtml_(row, rctx);
     if (!el.querySelector) return;
-
-    var sel = el.querySelector('select.ac-staff');
-    if (sel) {
-      sel.addEventListener('change', function() {
-        onStaffChange(item.uid, sel.value);
-        if (typeof ctx.onLeadChange === 'function') {
-          ctx.onLeadChange(str_(item.uid), str_(item.propertyName), sel.value);  // ホストが再描画する
-        } else {
-          renderRow(el, { uid: item.uid, propertyName: item.propertyName, staff: sel.value, date: item.date, area: item.area }, ctx);
-        }
-      });
-    }
 
     var veh = el.querySelector('select.ac-veh');
     if (veh) {
@@ -453,7 +431,17 @@
 
     var box = document.createElement('div');
     box.className = 'ac-pop';
-    var h = '<div class="ac-pop-hd">担当・送り順・リネン</div>';
+    var h = '<div class="ac-pop-hd">代表・担当・送り順・リネン</div>';
+
+    // 代表（担当）の変更 select — 行から移動してここに置く
+    var leadOpts = '<option value="">（未定）</option>';
+    var leadInList = false;
+    cleaners.forEach(function(name) {
+      leadOpts += '<option value="' + esc_(name) + '"' + (name === lead ? ' selected' : '') + '>' + esc_(name) + '</option>';
+      if (name === lead) leadInList = true;
+    });
+    if (lead && !leadInList) leadOpts += '<option value="' + esc_(lead) + '" selected>' + esc_(lead) + '</option>';
+    h += '<div class="ac-pop-row"><label>代表 <select class="ac-pop-lead">' + leadOpts + '</select></label></div>';
 
     // 現在の担当（代表＋追加）
     h += '<div class="ac-pop-sec">担当</div><div class="ac-pop-crew">';
@@ -524,19 +512,149 @@
       S.route = applyLinen_(S.route, uid, lead, linencb.checked);
       refresh();
     });
+    var leadSel = box.querySelector('.ac-pop-lead');
+    if (leadSel) leadSel.addEventListener('change', function() {
+      onStaffChange(uid, leadSel.value);
+      if (typeof ctx.onLeadChange === 'function') ctx.onLeadChange(uid, str_(item.propertyName), leadSel.value);
+      closePopup_();   // 代表を変えたら閉じる（ホストが再描画する）
+    });
     var closeBtn = box.querySelector('.ac-pop-close');
     if (closeBtn) closeBtn.addEventListener('click', function() { closePopup_(); });
 
     setTimeout(function() { document.addEventListener('click', onDocClick_, true); }, 0);
   }
 
+  // ── 車ごとのドライバー・バー（既存 API: getVehicleBoard / saveVehicleSlot）──────────
+
+  /** getVehicleBoard の assignments から vehicleId → 現在の運転手 を引く。 */
+  function vehDriverMap_(assignments) {
+    var map = {};
+    (assignments || []).forEach(function(a) {
+      var vid = str_(a.vehicleId);
+      if (!vid) return;
+      if (!(vid in map) || (!map[vid] && a.driver)) map[vid] = str_(a.driver);
+    });
+    return map;
+  }
+
+  /** 車ごとのドライバー・バーの HTML（純粋）。vehicles＝名簿、drivers＝vehicleId→運転手。 */
+  function driverBarHtml_(vehicles, drivers, cleaners) {
+    if (!vehicles || !vehicles.length) return '';
+    var h = '<div class="ac-dbar"><span class="ac-dbar-ttl">車ごとのドライバー</span>';
+    vehicles.forEach(function(v) {
+      var vid = str_(v.vehicleId), cur = str_(drivers[vid] || '');
+      var opts = '<option value="">運転手</option>';
+      var inList = false;
+      (cleaners || []).forEach(function(name) {
+        opts += '<option value="' + esc_(name) + '"' + (name === cur ? ' selected' : '') + '>' + esc_(name) + '</option>';
+        if (name === cur) inList = true;
+      });
+      if (cur && !inList) opts += '<option value="' + esc_(cur) + '" selected>' + esc_(cur) + '</option>';
+      h += '<span class="ac-dbar-item"><span class="ac-dbar-car" title="' + esc_(str_(v.name) || vid) + '">' +
+           esc_(str_(v.name) || vid) + '</span>' +
+           '<select class="ac-dbar-sel" data-vehicle="' + esc_(vid) + '">' + opts + '</select></span>';
+    });
+    h += '</div>';
+    return h;
+  }
+
+  var S_VEH = { date: '', vehicles: [], assignments: [], drivers: {} };
+
+  function loadVehicles(date) {
+    return callApi_({ action: 'getVehicleBoard', date: str_(date) }).then(function(resp) {
+      resp = resp || {};
+      S_VEH.date = str_(date);
+      S_VEH.vehicles = (resp.vehicles || []).map(function(v) {
+        return { vehicleId: str_(v.vehicleId), name: str_(v.name), type: str_(v.type), sortOrder: num_(v.sortOrder, 999) };
+      });
+      S_VEH.assignments = (resp.assignments || []).slice();
+      S_VEH.drivers = vehDriverMap_(S_VEH.assignments);
+      // 車列の表示にも運転手を反映できるよう、S.vehicles をドライバー付きで更新
+      S.vehicles = buildCarVehicles_(S_VEH);
+      recomputeRows_();
+      return { vehicles: S_VEH.vehicles, drivers: S_VEH.drivers };
+    }).catch(function() { return { vehicles: [], drivers: {} }; });
+  }
+
+  // 車 select 用に vehicles[{vehicleId,slot,driver}] を作る（assignments 優先、無ければ名簿）
+  function buildCarVehicles_(sv) {
+    var out = [], seen = {};
+    (sv.assignments || []).forEach(function(a) {
+      var key = str_(a.vehicleId) + '' + str_(a.slot);
+      if (seen[key] || !a.vehicleId) return; seen[key] = true;
+      out.push({ vehicleId: str_(a.vehicleId), slot: str_(a.slot), driver: str_(a.driver), passengers: a.passengers || [] });
+    });
+    (sv.vehicles || []).forEach(function(v) {
+      if (seen[str_(v.vehicleId) + '']) return;
+      out.push({ vehicleId: str_(v.vehicleId), slot: '', driver: str_(sv.drivers[str_(v.vehicleId)] || ''), passengers: [] });
+    });
+    return out;
+  }
+
+  function renderDriverBar(el, ctx) {
+    if (!el) return;
+    ctx = ctx || {};
+    el.innerHTML = driverBarHtml_(S_VEH.vehicles, S_VEH.drivers, ctx.cleaners || []);
+    if (!el.querySelectorAll) return;
+    var sels = el.querySelectorAll('select.ac-dbar-sel');
+    for (var i = 0; i < sels.length; i++) {
+      (function(sel) {
+        sel.addEventListener('change', function() {
+          setDriver(sel.getAttribute('data-vehicle'), sel.value, ctx.date).then(function() {
+            renderDriverBar(el, ctx);
+          });
+        });
+      })(sels[i]);
+    }
+  }
+
+  /**
+   * 車のドライバーを保存する（既存 API saveVehicleSlot）。
+   * その車の既存 VehicleAssignments 行があればフィールドを保って driver だけ更新、
+   * 無ければ slot=ALL で新規作成する。Main.js は変更しない。
+   */
+  function setDriver(vehicleId, driver, date) {
+    vehicleId = str_(vehicleId); driver = str_(driver); date = str_(date || S_VEH.date);
+    var rows = (S_VEH.assignments || []).filter(function(a) { return str_(a.vehicleId) === vehicleId; });
+    var calls;
+    if (rows.length) {
+      calls = rows.map(function(a) {
+        return callApi_({
+          action: 'saveVehicleSlot', date: date, vehicleId: vehicleId, slot: str_(a.slot) || 'ALL',
+          driver: driver, driverType: str_(a.driverType) || (driver ? 'STAFF' : ''),
+          passengers: a.passengers || [], carshareLabel: str_(a.carshareLabel),
+          areaCode: str_(a.areaCode), location: str_(a.location) || 'GARAGE',
+          nextMoveAt: str_(a.nextMoveAt), notes: str_(a.notes), knownRowId: str_(a.rowId)
+        });
+      });
+    } else {
+      calls = [callApi_({
+        action: 'saveVehicleSlot', date: date, vehicleId: vehicleId, slot: 'ALL',
+        driver: driver, driverType: driver ? 'STAFF' : '', passengers: [],
+        carshareLabel: '', areaCode: '', location: 'GARAGE', nextMoveAt: '', notes: '', knownRowId: ''
+      })];
+    }
+    return Promise.all(calls).then(function() {
+      // ローカル状態も更新（再取得せず軽く反映）
+      S_VEH.drivers[vehicleId] = driver;
+      (S_VEH.assignments || []).forEach(function(a) { if (str_(a.vehicleId) === vehicleId) a.driver = driver; });
+      S.vehicles = buildCarVehicles_(S_VEH);
+      recomputeRows_();
+      return true;
+    }).catch(function() { return false; });
+  }
+
   var PcAssignCar = {
     load:          load,
+    loadVehicles:  loadVehicles,
     renderRow:     renderRow,
+    renderDriverBar: renderDriverBar,
     onStaffChange: onStaffChange,
+    setDriver:     setDriver,
     save:          save,
     _setApi:       setApi_,
     _getState:     function() { return S; },
+    _getVehState:  function() { return S_VEH; },
     _normalizeTaskLink: normalizeTaskLink_,
     _autoRoute:         autoRoute_,
     _buildRows:         buildRows_,
@@ -548,7 +666,9 @@
     _buildSavePayload:  buildSavePayload_,
     _rowHtml:           rowHtml_,
     _vehicleLabel:      vehicleLabel_,
-    _vehicleOptions:    vehicleOptions_
+    _vehicleOptions:    vehicleOptions_,
+    _vehDriverMap:      vehDriverMap_,
+    _driverBarHtml:     driverBarHtml_
   };
 
   if (typeof module !== 'undefined') { module.exports = PcAssignCar; }
