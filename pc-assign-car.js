@@ -1,24 +1,22 @@
 /**
- * PC 管理画面 — アサイン画面の「車・複数担当・送り順・リネン区切り」部分（A＋C2 の一部）
+ * PC 管理画面 — アサイン画面の「車・順番・複数担当」部分（右端の固定列に入るコンパクト部品）
  *
  * window.PcAssignCar に 4 つのメソッドを持たせる：
- *   load(date)                 … getTaskLink でその日の crew/route/vehicles を読み、内部状態に入れる
- *   renderRow(el, item, ctx)   … 1 物件ぶんの行（複数担当・車・送り順・リネン区切り）を el に描く
- *   onStaffChange(uid, newStaff) … その物件の LEAD（代表の担当）を入れ替え、route にも反映する
- *   save(date)                 … saveTaskLink でその日ぶんを総入れ替えで保存する
+ *   load(date)                 … getTaskLink でその日の crew/route/vehicles を読み内部状態へ
+ *   renderRow(el, item, ctx)   … 1 物件ぶんの「車・順番」セルを el に描く（コンパクト）
+ *   onStaffChange(uid, newStaff) … その物件の LEAD（代表）を入れ替え route にも反映
+ *   save(date)                 … saveTaskLink でその日ぶんを総入れ替えで保存
  *
- * API（docs/tasks/assign-parallel.md の約束どおり）：
+ * 表示（feat/assign-compact-ui）：右端の固定列は狭いので 1 行にまとめる。
+ *   [車 select] [代表 select] [＋担当追加ボタン] （順N / +人数 / 🧺 は小さな印）
+ *   物件名はここには出さない（左の固定列にあるため）。詳しい入力（担当追加・送り順・
+ *   リネン区切り）は ＋ボタンで開く小さなポップアップで行う。
+ *   代表(担当)を変えたら ctx.onLeadChange(uid, propertyName, staff) でホスト(pc-assign)の
+ *   担当割りにも反映する（saveAssignments は pc-assign 側が従来どおり送る）。
+ *
+ * API（docs/tasks/assign-parallel.md の約束どおり。形は変えない）：
  *   getTaskLink  ← { date } → { date, crew:[…], route:[…], vehicles:[…] }
- *     crew:  [{uid, propertyName, cleaner, role, cleanerOrder}]        （複数担当は同じ uid で複数行）
- *     route: [{vehicleId, slot, stopSeq, cleaner, uid, propertyName,
- *              isLinenCutoff, manualOverride, auto}]                    （送り順。保存済みが無ければ auto:true）
- *     vehicles: [{vehicleId, slot, driver, passengers:[…]}]            （VehicleAssignments の当日分）
  *   saveTaskLink ← { date, crew:[…], route:[…] } → { ok:true, saved:{crew:N, route:M} }
- *     当日分を総入れ替え。LEAD が Assignments の担当と一致しないとバックエンドが拒否する。
- *
- * バックエンド（タブ5）は未完成。route が無い日はこの画面が送り順を仮生成（auto:true）して表示する。
- * callApi はホスト（pc-admin.html）が渡す。テスト・ホストは PcAssignCar._setApi(fn) で差し込める。
- * pc-assign.js には触らない（別ファイル・別タブ）。
  */
 (function(global) {
   'use strict';
@@ -87,11 +85,7 @@
     return { date: str_(resp.date), crew: crew, route: route, vehicles: vehicles };
   }
 
-  /**
-   * 送り順が保存されていない日のための仮生成（auto:true）。
-   * 車の passengers（清掃員名）に紐づく crew の物件を、cleanerOrder → 物件名の順に並べて
-   * 車ごとに stopSeq を 1..n で振る。リネン区切りはなし（false）。
-   */
+  /** 送り順が保存されていない日のための仮生成（auto:true）。 */
   function autoRoute_(crew, vehicles) {
     var byCleaner = {};
     (crew || []).forEach(function(c) {
@@ -121,10 +115,7 @@
     return route;
   }
 
-  /**
-   * crew（清掃員ごと）と route（送り順）を、1 物件 1 行の表示モデルにまとめる。
-   * cleaners は cleanerOrder 順。lead は role=LEAD の人。車・送り順・リネン区切りは route から引く。
-   */
+  /** crew と route を 1 物件 1 行の表示モデルにまとめる。 */
   function buildRows_(crew, route) {
     var byUid = {};
     var order = [];
@@ -144,7 +135,6 @@
     (route || []).forEach(function(r) {
       var row = byUid[r.uid];
       if (!row) return;
-      // その物件の送り順（最初に当たる停車）を代表として表示に使う
       if (!row.vehicleId || r.stopSeq < row.stopSeq || row.stopSeq === 0) {
         row.vehicleId = r.vehicleId; row.slot = r.slot; row.stopSeq = r.stopSeq; row.auto = r.auto;
       }
@@ -153,11 +143,7 @@
     return order.map(function(uid) { return byUid[uid]; });
   }
 
-  /**
-   * LEAD（代表の担当）を入れ替える。crew の LEAD 行（無ければ先頭）を newStaff にし、
-   * route のその物件・その清掃員の停車も新しい担当に直して manualOverride:true・auto:false にする。
-   * 元の配列は変更しない（新しい配列を返す）。
-   */
+  /** LEAD（代表）を入れ替える。route のその物件・清掃員の停車も追従させる（manualOverride:true）。 */
   function applyStaffChange_(crew, route, uid, newStaff) {
     newStaff = str_(newStaff);
     var leadIdx = -1, firstIdx = -1, oldStaff = '';
@@ -167,15 +153,20 @@
       if (leadIdx === -1 && isLead_(c.role)) leadIdx = i;
     });
     var target = leadIdx !== -1 ? leadIdx : firstIdx;
-    var newCrew = (crew || []).map(function(c, i) {
-      if (i !== target) return { uid: c.uid, propertyName: c.propertyName, cleaner: c.cleaner, role: c.role, cleanerOrder: c.cleanerOrder };
-      oldStaff = c.cleaner;
-      return { uid: c.uid, propertyName: c.propertyName, cleaner: newStaff, role: c.role || 'LEAD', cleanerOrder: c.cleanerOrder };
-    });
+    var newCrew;
+    if (target === -1) {
+      // その物件の crew 行がまだ無い（1人だけの通常タスク）→ LEAD 行を1つ作る
+      newCrew = (crew || []).map(cloneCrew_);
+      if (newStaff) newCrew.push({ uid: uid, propertyName: '', cleaner: newStaff, role: 'LEAD', cleanerOrder: 1 });
+    } else {
+      newCrew = (crew || []).map(function(c, i) {
+        if (i !== target) return cloneCrew_(c);
+        oldStaff = c.cleaner;
+        return { uid: c.uid, propertyName: c.propertyName, cleaner: newStaff, role: c.role || 'LEAD', cleanerOrder: c.cleanerOrder };
+      });
+    }
     var newRoute = (route || []).map(function(r) {
-      var nr = { vehicleId: r.vehicleId, slot: r.slot, stopSeq: r.stopSeq, cleaner: r.cleaner,
-                 uid: r.uid, propertyName: r.propertyName, isLinenCutoff: r.isLinenCutoff,
-                 manualOverride: r.manualOverride, auto: r.auto };
+      var nr = cloneRoute_(r);
       if (r.uid === uid && (r.cleaner === oldStaff || r.cleaner === '')) {
         nr.cleaner = newStaff; nr.manualOverride = true; nr.auto = false;
       }
@@ -184,12 +175,54 @@
     return { crew: newCrew, route: newRoute };
   }
 
-  /** route を車（vehicleId+slot）ごとに分け、stopSeq 順に並べて返す。リネン区切りの位置も返す。 */
+  function cloneCrew_(c) {
+    return { uid: c.uid, propertyName: c.propertyName, cleaner: c.cleaner, role: c.role, cleanerOrder: c.cleanerOrder };
+  }
+  function cloneRoute_(r) {
+    return { vehicleId: r.vehicleId, slot: r.slot, stopSeq: r.stopSeq, cleaner: r.cleaner, uid: r.uid,
+             propertyName: r.propertyName, isLinenCutoff: r.isLinenCutoff, manualOverride: r.manualOverride, auto: r.auto };
+  }
+
+  /** 担当を1人追加（SUPPORT）。既にいれば何もしない。新しい crew を返す。 */
+  function applyAddSupport_(crew, uid, propertyName, cleaner) {
+    cleaner = str_(cleaner);
+    if (!cleaner) return (crew || []).map(cloneCrew_);
+    var maxOrder = 0, exists = false;
+    (crew || []).forEach(function(c) {
+      if (c.uid !== uid) return;
+      if (c.cleanerOrder > maxOrder) maxOrder = c.cleanerOrder;
+      if (c.cleaner === cleaner) exists = true;
+    });
+    var out = (crew || []).map(cloneCrew_);
+    if (!exists) out.push({ uid: str_(uid), propertyName: str_(propertyName), cleaner: cleaner, role: 'SUPPORT', cleanerOrder: maxOrder + 1 });
+    return out;
+  }
+
+  /** 担当を1人外す（LEAD は外さない）。新しい crew を返す。 */
+  function applyRemoveSupport_(crew, uid, cleaner) {
+    cleaner = str_(cleaner);
+    return (crew || []).filter(function(c) {
+      return !(c.uid === uid && c.cleaner === cleaner && !isLead_(c.role));
+    }).map(cloneCrew_);
+  }
+
+  /** リネン区切りを切り替える（その物件の代表の停車に付ける）。新しい route を返す。 */
+  function applyLinen_(route, uid, lead, on) {
+    var done = false;
+    return (route || []).map(function(r) {
+      var nr = cloneRoute_(r);
+      if (!done && r.uid === uid && (!lead || r.cleaner === lead)) { nr.isLinenCutoff = !!on; nr.manualOverride = true; done = true; }
+      else if (r.uid === uid) { nr.isLinenCutoff = false; }
+      return nr;
+    });
+  }
+
+  /** route を車（vehicleId+slot）ごとに分け、stopSeq 順に並べて返す。 */
   function groupRouteByVehicle_(route) {
     var groups = {};
     var order = [];
     (route || []).forEach(function(r) {
-      var key = r.vehicleId + '' + r.slot;
+      var key = r.vehicleId + '' + r.slot;
       if (!groups[key]) { groups[key] = { vehicleId: r.vehicleId, slot: r.slot, stops: [] }; order.push(key); }
       groups[key].stops.push(r);
     });
@@ -202,7 +235,7 @@
     });
   }
 
-  /** saveTaskLink に送る body を作る（crew/route を正規化して総入れ替え）。 */
+  /** saveTaskLink に送る body を作る。 */
   function buildSavePayload_(date, crew, route) {
     var outCrew = (crew || []).map(function(c) {
       return { uid: str_(c.uid), propertyName: str_(c.propertyName), cleaner: str_(c.cleaner),
@@ -222,50 +255,65 @@
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  /** 車のラベル（例：「1号車 午前 / 運転:山田」）。vehicles から slot/driver を引く。 */
+  /** 車のラベル（例：「1号車 AM/運転:山田」）。 */
   function vehicleLabel_(vehicleId, slot, vehicles) {
+    if (!vehicleId) return '車';
     var v = (vehicles || []).filter(function(x) { return x.vehicleId === vehicleId && (!slot || x.slot === slot); })[0];
-    if (!vehicleId) return '（車 未割当）';
-    var driver = v && v.driver ? ' / 運転:' + v.driver : '';
+    var driver = v && v.driver ? '/' + v.driver : '';
     return vehicleId + (slot ? ' ' + slot : '') + driver;
   }
 
-  /** 1 物件ぶんの行の HTML を作る（純粋。renderRow が el にこれを入れる）。 */
+  var VEH_SEP = '';
+
+  /** 車 select の選択肢。value は vehicleIdslot。 */
+  function vehicleOptions_(vehicles, curId, curSlot) {
+    var opts = '<option value="">車</option>';
+    var seen = {};
+    (vehicles || []).forEach(function(v) {
+      if (!v.vehicleId) return;
+      var val = v.vehicleId + VEH_SEP + (v.slot || '');
+      if (seen[val]) return; seen[val] = true;
+      var sel = (v.vehicleId === curId && (v.slot || '') === (curSlot || '')) ? ' selected' : '';
+      opts += '<option value="' + esc_(val) + '"' + sel + '>' + esc_(vehicleLabel_(v.vehicleId, v.slot, vehicles)) + '</option>';
+    });
+    return opts;
+  }
+
+  /**
+   * 1 物件ぶんの「車・順番」セルの HTML（コンパクト・1行）。
+   * row: buildRows_ の1件（＋ ctx.lead で代表を上書きできる）。物件名は出さない。
+   */
   function rowHtml_(row, ctx) {
     ctx = ctx || {};
     var cleaners = ctx.cleaners || [];
     var vehicles = ctx.vehicles || [];
-    var lead = row.lead || '';
+    var lead = (ctx.lead != null && ctx.lead !== '') ? ctx.lead : (row.lead || '');
+    var supports = (row.cleaners || []).filter(function(c) { return !isLead_(c.role) && c.cleaner && c.cleaner !== lead; });
 
     var h = '<div class="ac-row' + (row.isLinenCutoff ? ' ac-row--linen' : '') + '" data-uid="' + esc_(row.uid) + '">';
-    h += '<div class="ac-prop">' + esc_(row.propertyName) + '</div>';
 
-    // 車・送り順
-    h += '<div class="ac-car">';
-    h += '<span class="ac-chip">' + esc_(vehicleLabel_(row.vehicleId, row.slot, vehicles)) + '</span>';
-    if (row.stopSeq) h += '<span class="ac-seq">送り順 ' + esc_(row.stopSeq) + '</span>';
-    if (row.auto) h += '<span class="ac-auto">自動</span>';
-    if (row.isLinenCutoff) h += '<span class="ac-linen">リネン区切り</span>';
-    h += '</div>';
+    // 車 select
+    h += '<select class="ac-veh" data-uid="' + esc_(row.uid) + '" title="' +
+         esc_(vehicleLabel_(row.vehicleId, row.slot, vehicles)) + '">' +
+         vehicleOptions_(vehicles, row.vehicleId, row.slot) + '</select>';
 
-    // 複数担当（LEAD ＋ サブ）
-    h += '<div class="ac-crew">';
-    (row.cleaners || []).forEach(function(c) {
-      var cls = isLead_(c.role) ? 'ac-member ac-member--lead' : 'ac-member';
-      h += '<span class="' + cls + '">' + esc_(c.cleaner || '（未定）') +
-           (isLead_(c.role) ? '<span class="ac-badge">代表</span>' : '') + '</span>';
-    });
-    h += '</div>';
-
-    // 代表（LEAD）の担当を変える select
-    var opts = '<option value="">（未定）</option>';
+    // 代表（担当）select
+    var opts = '<option value="">代表</option>';
     var inList = false;
     cleaners.forEach(function(name) {
       opts += '<option value="' + esc_(name) + '"' + (name === lead ? ' selected' : '') + '>' + esc_(name) + '</option>';
       if (name === lead) inList = true;
     });
     if (lead && !inList) opts += '<option value="' + esc_(lead) + '" selected>' + esc_(lead) + '</option>';
-    h += '<div class="ac-change"><label>代表 <select class="ac-staff" data-uid="' + esc_(row.uid) + '">' + opts + '</select></label></div>';
+    h += '<select class="ac-staff" data-uid="' + esc_(row.uid) + '" title="代表 ' + esc_(lead) + '">' + opts + '</select>';
+
+    // 担当追加ボタン
+    h += '<button type="button" class="ac-add" data-uid="' + esc_(row.uid) + '" title="担当追加・送り順・リネン">＋</button>';
+
+    // 小さな印：送り順・追加人数・リネン
+    if (row.stopSeq) h += '<span class="ac-seq" title="送り順 ' + esc_(row.stopSeq) + (row.auto ? '（自動）' : '') + '">順' + esc_(row.stopSeq) + '</span>';
+    if (supports.length) h += '<span class="ac-more" title="' + esc_(supports.map(function(c){return c.cleaner;}).join('、')) + '">+' + supports.length + '</span>';
+    if (row.isLinenCutoff) h += '<span class="ac-linen" title="リネン区切り">🧺</span>';
 
     h += '</div>';
     return h;
@@ -290,6 +338,14 @@
     return S.rows.filter(function(r) { return r.uid === uid; })[0] || null;
   }
 
+  // uid の行を得る（無ければ item から最小の行を作る＝1人だけの通常タスク）
+  function rowForItem_(item) {
+    var r = getRow_(str_(item.uid));
+    if (r) return r;
+    return { uid: str_(item.uid), propertyName: str_(item.propertyName), cleaners: [], lead: str_(item.staff || ''),
+             vehicleId: '', slot: '', stopSeq: 0, isLinenCutoff: false, auto: false };
+  }
+
   // ── 公開メソッド（4つ）───────────────────────────────────────────────────────
 
   function load(date) {
@@ -298,7 +354,6 @@
       S.date = data.date || str_(date);
       S.crew = data.crew;
       S.vehicles = data.vehicles;
-      // 送り順が保存されていなければ、画面側で仮生成（auto:true）
       S.route = data.route.length ? data.route : autoRoute_(data.crew, data.vehicles);
       recomputeRows_();
       return { date: S.date, crew: S.crew, route: S.route, vehicles: S.vehicles, rows: S.rows };
@@ -308,14 +363,40 @@
   function renderRow(el, item, ctx) {
     if (!el) return;
     ctx = ctx || {};
+    item = item || {};
     if (ctx.vehicles == null) ctx.vehicles = S.vehicles;
-    el.innerHTML = rowHtml_(item, ctx);
-    var sel = el.querySelector ? el.querySelector('select.ac-staff') : null;
+    var row = rowForItem_(item);
+    // 代表は pc-assign の現在の担当（item.staff）を優先
+    var rctx = { cleaners: ctx.cleaners || [], vehicles: ctx.vehicles, lead: (item.staff != null ? item.staff : row.lead) };
+    el.innerHTML = rowHtml_(row, rctx);
+    if (!el.querySelector) return;
+
+    var sel = el.querySelector('select.ac-staff');
     if (sel) {
       sel.addEventListener('change', function() {
         onStaffChange(item.uid, sel.value);
-        var updated = getRow_(item.uid) || item;
-        renderRow(el, updated, ctx);
+        if (typeof ctx.onLeadChange === 'function') {
+          ctx.onLeadChange(str_(item.uid), str_(item.propertyName), sel.value);  // ホストが再描画する
+        } else {
+          renderRow(el, { uid: item.uid, propertyName: item.propertyName, staff: sel.value, date: item.date, area: item.area }, ctx);
+        }
+      });
+    }
+
+    var veh = el.querySelector('select.ac-veh');
+    if (veh) {
+      veh.addEventListener('change', function() {
+        var parts = str_(veh.value).split(VEH_SEP);
+        applyVehicle_(item.uid, parts[0] || '', parts[1] || '', item.propertyName, item.staff);
+        renderRow(el, item, ctx);
+      });
+    }
+
+    var add = el.querySelector('button.ac-add');
+    if (add) {
+      add.addEventListener('click', function(ev) {
+        openPopup_(add, item, ctx, function() { renderRow(el, item, ctx); });
+        if (ev && ev.stopPropagation) ev.stopPropagation();
       });
     }
   }
@@ -328,29 +409,146 @@
     return getRow_(str_(uid));
   }
 
+  // 車を変える（その物件の route に反映。行が無ければ最小の停車を作る）
+  function applyVehicle_(uid, vehicleId, slot, propertyName, lead) {
+    uid = str_(uid);
+    var touched = false;
+    S.route = (S.route || []).map(function(r) {
+      if (r.uid !== uid) return cloneRoute_(r);
+      touched = true;
+      var nr = cloneRoute_(r); nr.vehicleId = vehicleId; nr.slot = slot; nr.manualOverride = true; nr.auto = false;
+      return nr;
+    });
+    if (!touched && vehicleId) {
+      S.route.push({ vehicleId: vehicleId, slot: slot, stopSeq: 0, cleaner: str_(lead), uid: uid,
+                     propertyName: str_(propertyName), isLinenCutoff: false, manualOverride: true, auto: false });
+    }
+    recomputeRows_();
+  }
+
   function save(date) {
     var payload = buildSavePayload_(date != null ? date : S.date, S.crew, S.route);
     return callApi_(payload);
   }
 
+  // ── ＋ボタンのポップアップ（担当追加・送り順・リネン区切り）─────────────────────
+
+  var _popup = null;
+  function closePopup_() {
+    if (_popup && _popup.parentNode) _popup.parentNode.removeChild(_popup);
+    _popup = null;
+    if (typeof document !== 'undefined') document.removeEventListener('click', onDocClick_, true);
+  }
+  function onDocClick_(e) {
+    if (_popup && !_popup.contains(e.target)) closePopup_();
+  }
+
+  function openPopup_(anchor, item, ctx, after) {
+    if (typeof document === 'undefined') return;
+    closePopup_();
+    var uid = str_(item.uid);
+    var row = rowForItem_(item);
+    var lead = (item.staff != null && item.staff !== '') ? item.staff : row.lead;
+    var cleaners = ctx.cleaners || [];
+
+    var box = document.createElement('div');
+    box.className = 'ac-pop';
+    var h = '<div class="ac-pop-hd">担当・送り順・リネン</div>';
+
+    // 現在の担当（代表＋追加）
+    h += '<div class="ac-pop-sec">担当</div><div class="ac-pop-crew">';
+    h += '<span class="ac-member ac-member--lead">' + esc_(lead || '（未定）') + '<span class="ac-badge">代表</span></span>';
+    (row.cleaners || []).forEach(function(c) {
+      if (isLead_(c.role) || c.cleaner === lead || !c.cleaner) return;
+      h += '<span class="ac-member">' + esc_(c.cleaner) +
+           '<button type="button" class="ac-rm" data-cleaner="' + esc_(c.cleaner) + '" title="外す">×</button></span>';
+    });
+    h += '</div>';
+
+    // 担当追加
+    var addOpts = '<option value="">＋担当を追加</option>';
+    cleaners.forEach(function(name) {
+      if (name === lead) return;
+      addOpts += '<option value="' + esc_(name) + '">' + esc_(name) + '</option>';
+    });
+    h += '<div class="ac-pop-row"><select class="ac-pop-add">' + addOpts + '</select></div>';
+
+    // 送り順・リネン
+    h += '<div class="ac-pop-row"><label>送り順 <input type="number" class="ac-pop-seq" min="0" value="' +
+         esc_(row.stopSeq || 0) + '"></label>' +
+         '<label class="ac-pop-linen"><input type="checkbox" class="ac-pop-linencb"' +
+         (row.isLinenCutoff ? ' checked' : '') + '> 🧺リネン区切り</label></div>';
+
+    h += '<div class="ac-pop-row ac-pop-foot"><button type="button" class="ac-pop-close">閉じる</button></div>';
+    box.innerHTML = h;
+    document.body.appendChild(box);
+    _popup = box;
+
+    // 位置（アンカーの下）
+    try {
+      var r = anchor.getBoundingClientRect();
+      box.style.position = 'fixed';
+      box.style.top = Math.min(r.bottom + 4, (window.innerHeight || 900) - 210) + 'px';
+      box.style.left = Math.min(r.left, (window.innerWidth || 1440) - 240) + 'px';
+    } catch (e) {}
+
+    function refresh() { recomputeRows_(); if (typeof after === 'function') after(); }
+
+    var addSel = box.querySelector('.ac-pop-add');
+    if (addSel) addSel.addEventListener('change', function() {
+      if (!addSel.value) return;
+      S.crew = applyAddSupport_(S.crew, uid, item.propertyName, addSel.value);
+      refresh(); openPopup_(anchor, item, ctx, after);
+    });
+    var rms = box.querySelectorAll('.ac-rm');
+    for (var i = 0; i < rms.length; i++) {
+      rms[i].addEventListener('click', function() {
+        S.crew = applyRemoveSupport_(S.crew, uid, this.getAttribute('data-cleaner'));
+        refresh(); openPopup_(anchor, item, ctx, after);
+      });
+    }
+    var seq = box.querySelector('.ac-pop-seq');
+    if (seq) seq.addEventListener('change', function() {
+      var n = num_(seq.value, 0), done = false;
+      S.route = (S.route || []).map(function(rr) {
+        var nr = cloneRoute_(rr);
+        if (!done && rr.uid === uid && (!lead || rr.cleaner === lead)) { nr.stopSeq = n; nr.manualOverride = true; nr.auto = false; done = true; }
+        return nr;
+      });
+      if (!done && n) S.route.push({ vehicleId: '', slot: '', stopSeq: n, cleaner: str_(lead), uid: uid,
+                                     propertyName: str_(item.propertyName), isLinenCutoff: false, manualOverride: true, auto: false });
+      refresh();
+    });
+    var linencb = box.querySelector('.ac-pop-linencb');
+    if (linencb) linencb.addEventListener('change', function() {
+      S.route = applyLinen_(S.route, uid, lead, linencb.checked);
+      refresh();
+    });
+    var closeBtn = box.querySelector('.ac-pop-close');
+    if (closeBtn) closeBtn.addEventListener('click', function() { closePopup_(); });
+
+    setTimeout(function() { document.addEventListener('click', onDocClick_, true); }, 0);
+  }
+
   var PcAssignCar = {
-    // 公開メソッド
     load:          load,
     renderRow:     renderRow,
     onStaffChange: onStaffChange,
     save:          save,
-    // ホスト／テスト用
     _setApi:       setApi_,
     _getState:     function() { return S; },
-    // 純粋関数（テスト用）
     _normalizeTaskLink: normalizeTaskLink_,
     _autoRoute:         autoRoute_,
     _buildRows:         buildRows_,
     _applyStaffChange:  applyStaffChange_,
+    _applyAddSupport:   applyAddSupport_,
+    _applyRemoveSupport: applyRemoveSupport_,
+    _applyLinen:        applyLinen_,
     _groupRouteByVehicle: groupRouteByVehicle_,
     _buildSavePayload:  buildSavePayload_,
     _rowHtml:           rowHtml_,
-    _vehicleLabel:      vehicleLabel_
+    _vehicleLabel:      vehicleLabel_,
+    _vehicleOptions:    vehicleOptions_
   };
 
   if (typeof module !== 'undefined') { module.exports = PcAssignCar; }

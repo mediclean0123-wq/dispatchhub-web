@@ -1,117 +1,109 @@
 /*
- * PC 管理画面 — アサイン画面の「車・複数担当・送り順・リネン区切り」部分のスタイル。
- * pc-assign-car.js（window.PcAssignCar）が描く行（.ac-row）に当てる。
- * 色は pc-admin.html の CSS 変数（--card / --border / --accent / --muted など）を流用する。
+ * PC 管理画面 — アサイン画面の「車・順番」セル（右端の固定列・コンパクト）のスタイル。
+ * pc-assign-car.js（window.PcAssignCar）が各物件の .pa-car に描く .ac-row に当てる。
+ * 色は pc-admin.html の CSS 変数（--border / --accent / --muted など）を流用。
  */
 
+/* 1 行にまとめる（狭い固定列に収める。はみ出しは省略） */
 .ac-row {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1.4fr) minmax(10rem, 1.6fr) minmax(8rem, 1.4fr) auto;
-  gap: 0.5rem 0.75rem;
-  align-items: center;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card);
-  margin-bottom: 0.4rem;
-}
-
-/* リネン区切りの行は、下に太い区切り線を出して「ここで一区切り」を示す */
-.ac-row--linen {
-  border-bottom: 3px solid var(--accent);
-}
-
-.ac-prop {
-  font-weight: bold;
-  color: var(--fg);
-}
-
-.ac-car {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.15rem;
+  width: 100%;
+  overflow: hidden;
 }
 
-.ac-chip {
-  display: inline-block;
-  padding: 0.15rem 0.5rem;
-  border-radius: 999px;
-  background: var(--band-bg, #eef3f8);
-  color: var(--band-fg, #234);
-  font-size: 0.8rem;
-  white-space: nowrap;
+/* リネン区切りの物件は、セル下に太線を出して「ここで一区切り」を示す */
+.ac-row--linen {
+  box-shadow: inset 0 -3px 0 var(--accent, #00a84f);
 }
+
+/* 車・代表の select は小さく。幅を抑えて省略（…）に */
+.ac-veh, .ac-staff {
+  font: inherit;
+  font-size: 0.68rem;
+  padding: 0 0.1rem;
+  height: 20px;
+  border: 1px solid var(--border, #ccc);
+  border-radius: 4px;
+  background: var(--card, #fff);
+  color: var(--fg, #222);
+  max-width: 54px;
+  min-width: 0;
+}
+.ac-veh { max-width: 56px; }
+.ac-staff { max-width: 56px; }
+
+.ac-add {
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1;
+  width: 18px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border, #ccc);
+  border-radius: 4px;
+  background: var(--card, #fff);
+  color: var(--accent-dark, #008a3f);
+  cursor: pointer;
+}
+.ac-add:hover { background: #f0fbf5; }
 
 .ac-seq {
-  font-size: 0.8rem;
-  color: var(--muted);
+  flex: 0 0 auto;
+  font-size: 0.62rem;
+  color: var(--muted, #888);
 }
-
-.ac-auto {
-  font-size: 0.72rem;
-  color: var(--muted);
-  border: 1px dashed var(--border);
-  border-radius: 4px;
-  padding: 0 0.3rem;
-}
-
-.ac-linen {
-  font-size: 0.72rem;
-  font-weight: bold;
+.ac-more {
+  flex: 0 0 auto;
+  font-size: 0.62rem;
   color: #fff;
-  background: var(--accent);
-  border-radius: 4px;
-  padding: 0.05rem 0.4rem;
+  background: var(--muted, #90a0b0);
+  border-radius: 999px;
+  padding: 0 0.25rem;
 }
+.ac-linen { flex: 0 0 auto; font-size: 0.7rem; }
 
-.ac-crew {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
+/* ── ＋ボタンのポップアップ（担当追加・送り順・リネン区切り）── */
+.ac-pop {
+  position: fixed;
+  z-index: 50;
+  width: 230px;
+  background: #fff;
+  border: 1px solid var(--border, #ccc);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+  padding: 0.5rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--fg, #222);
+}
+.ac-pop-hd { font-weight: bold; font-size: 0.82rem; margin-bottom: 0.35rem; }
+.ac-pop-sec { font-size: 0.72rem; color: var(--muted, #888); margin: 0.25rem 0 0.15rem; }
+.ac-pop-crew { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.ac-pop-row { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.4rem; }
+.ac-pop-row label { font-size: 0.78rem; color: var(--muted, #555); }
+.ac-pop-seq { width: 3.5rem; font: inherit; padding: 0.15rem 0.3rem; border: 1px solid var(--border, #ccc); border-radius: 4px; }
+.ac-pop-add { font: inherit; padding: 0.2rem 0.3rem; border: 1px solid var(--border, #ccc); border-radius: 4px; width: 100%; }
+.ac-pop-foot { justify-content: flex-end; }
+.ac-pop-close {
+  font: inherit; font-size: 0.78rem; padding: 0.2rem 0.7rem;
+  border: 1px solid var(--border, #ccc); border-radius: 6px; background: #fff; cursor: pointer;
 }
 
 .ac-member {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  padding: 0.1rem 0.45rem;
-  border: 1px solid var(--border);
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--border, #ccc);
   border-radius: 6px;
-  background: var(--card);
-  font-size: 0.85rem;
+  background: var(--card, #fff);
+  font-size: 0.78rem;
 }
-
-.ac-member--lead {
-  border-color: var(--accent);
-  font-weight: bold;
-}
-
-.ac-badge {
-  font-size: 0.65rem;
-  color: #fff;
-  background: var(--accent);
-  border-radius: 3px;
-  padding: 0 0.25rem;
-}
-
-.ac-change label {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-.ac-change .ac-staff {
-  font: inherit;
-  padding: 0.2rem 0.3rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--card);
-  color: var(--fg);
-  max-width: 10rem;
-}
-
-@media (max-width: 640px) {
-  .ac-row {
-    grid-template-columns: 1fr;
-  }
+.ac-member--lead { border-color: var(--accent, #00a84f); font-weight: bold; }
+.ac-badge { font-size: 0.6rem; color: #fff; background: var(--accent, #00a84f); border-radius: 3px; padding: 0 0.2rem; }
+.ac-rm {
+  border: none; background: transparent; color: #c00; cursor: pointer;
+  font-size: 0.85rem; line-height: 1; padding: 0;
 }
