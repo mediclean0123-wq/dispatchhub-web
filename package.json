@@ -1,0 +1,9 @@
+{
+  "name": "dispatchhub-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DispatchHub の画面（GitHub Pages）。純関数の Node テストだけを持つ。",
+  "scripts": {
+    "test": "node tests/run-all.js"
+  }
+}
