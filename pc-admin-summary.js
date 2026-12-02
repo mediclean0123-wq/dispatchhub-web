@@ -45,6 +45,20 @@
   }
 
   /**
+   * sectionStats_: セクション見出しの「残り○件（完了○/○）」を計算する。
+   * @param {Array} rows
+   * @returns {{ total:number, done:number, remain:number }}
+   */
+  function sectionStats_(rows) {
+    var total = rows.length;
+    var done  = 0;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i] && rows[i].status === 'DONE') done++;
+    }
+    return { total: total, done: done, remain: total - done };
+  }
+
+  /**
    * applySummaryFilters_: ステータスフィルタとチップフィルタを適用する。
    * @param {Array}  rows
    * @param {string} statusFilter  '' | 'DONE' | 'DOING' | 'TODO' | 'PROBLEM'
@@ -126,7 +140,8 @@
       groupRowsForView_:     groupRowsForView_,
       setAreaMap_:           setAreaMap_,
       getAreaDisplayName_:   getAreaDisplayName_,
-      statusRowClass_:       statusRowClass_
+      statusRowClass_:       statusRowClass_,
+      sectionStats_:         sectionStats_
     };
     return;
   }
@@ -137,7 +152,8 @@
     groupRowsForView_:     groupRowsForView_,
     setAreaMap_:           setAreaMap_,
     getAreaDisplayName_:   getAreaDisplayName_,
-    statusRowClass_:       statusRowClass_
+    statusRowClass_:       statusRowClass_,
+    sectionStats_:         sectionStats_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));

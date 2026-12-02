@@ -316,6 +316,41 @@
     .sum-row.row-done    td:first-child { box-shadow: inset 3px 0 0 var(--row-done-accent); }
     .sum-row.row-problem td:first-child { box-shadow: inset 3px 0 0 var(--row-problem-accent); }
 
+    /* ── タイル表示（段階2）── 状態色は段階1の変数を再利用 */
+    .sum-layout-toggle { margin-left: auto; display: flex; gap: 0.4rem; }
+    .sum-tsec { margin-bottom: 0.8rem; }
+    .sum-tsec-hd {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      padding: 0.3rem 0.6rem; border-radius: 6px; margin-bottom: 0.4rem;
+      font-size: 0.86rem; font-weight: bold;
+    }
+    .sum-tsec-hd--problem    { background: var(--s-prob-bg);  color: var(--s-prob-fg); }
+    .sum-tsec-hd--unassigned { background: var(--s-doing-bg); color: var(--s-doing-fg); }
+    .sum-tsec-hd--staff      { background: var(--band-bg);    color: var(--band-fg); }
+    .sum-tsec-hd--area       { background: var(--band-bg);    color: var(--band-fg); }
+    .sum-tsec-remain { font-weight: normal; font-size: 0.78rem; opacity: 0.9; }
+    .sum-tiles {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.4rem;
+    }
+    .sum-tile {
+      border: 1px solid var(--border); border-left-width: 4px; border-radius: 8px;
+      padding: 0.4rem 0.55rem; background: var(--card);
+      box-shadow: 0 1px 2px rgba(30,60,100,0.08);
+      display: flex; flex-direction: column; gap: 0.25rem; min-height: 62px;
+    }
+    .sum-tile.row-todo    { background: var(--row-todo-bg);    border-left-color: var(--row-todo-accent); }
+    .sum-tile.row-doing   { background: var(--row-doing-bg);   border-left-color: var(--row-doing-accent); }
+    .sum-tile.row-done    { background: var(--row-done-bg);    border-left-color: var(--row-done-accent); color: #5a6b7b; }
+    .sum-tile.row-problem { background: var(--row-problem-bg); border-left-color: var(--row-problem-accent); }
+    .sum-tile-top  { display: flex; align-items: baseline; gap: 0.3rem; }
+    .sum-tile-num  { font-size: 0.72rem; font-weight: bold; color: var(--muted); min-width: 1.1rem; }
+    .sum-tile-name { font-size: 0.9rem; font-weight: bold; line-height: 1.25; flex: 1; word-break: break-word; }
+    .sum-tile-meta { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+    .sum-tile-staff { font-size: 0.8rem; }
+    .sum-tile-staff.unassigned { color: #c0392b; font-weight: bold; }
+    .sum-tile-area  { font-size: 0.72rem; color: var(--muted); }
+    .sum-tile-time  { font-size: 0.72rem; color: var(--muted); margin-left: auto; }
+
     /* ── 代理入力モーダル ── */
     .modal-overlay {
       position: fixed; inset: 0; background: rgba(0,0,0,0.45);
@@ -698,6 +733,10 @@
       summaryRows:            [],
       summaryFilter:          '',
       summaryView:            'staff',
+      summaryLayout:          (function () {
+        try { return localStorage.getItem('pcAdminSummaryLayout') === 'tiles' ? 'tiles' : 'table'; }
+        catch (e) { return 'table'; }
+      })(),
       summaryChips:           { incomplete: false, problem: false, unassigned: false },
       supplyRows:             [],
       currentTab:             'summary',
@@ -1124,7 +1163,11 @@
       if (viewEl) {
         viewEl.innerHTML =
           '<button class="sum-view-btn' + (S.summaryView === 'staff' ? ' active' : '') + '" onclick="setView(\'staff\')">スタッフ別</button>' +
-          '<button class="sum-view-btn' + (S.summaryView === 'area'  ? ' active' : '') + '" onclick="setView(\'area\')">エリア別</button>';
+          '<button class="sum-view-btn' + (S.summaryView === 'area'  ? ' active' : '') + '" onclick="setView(\'area\')">エリア別</button>' +
+          '<span class="sum-layout-toggle">' +
+          '<button class="sum-view-btn' + (S.summaryLayout === 'table' ? ' active' : '') + '" onclick="setLayout(\'table\')">テーブル</button>' +
+          '<button class="sum-view-btn' + (S.summaryLayout === 'tiles' ? ' active' : '') + '" onclick="setLayout(\'tiles\')">タイル</button>' +
+          '</span>';
       }
 
       var chipEl = document.getElementById('summary-chip-row');
@@ -1150,8 +1193,9 @@
         return;
       }
       document.getElementById('summary-empty').hidden = true;
-      document.getElementById('summary-content').innerHTML = buildUnifiedTable_(rows);
-      // indeterminate: 一部だけ選択されているとき
+      document.getElementById('summary-content').innerHTML =
+        S.summaryLayout === 'tiles' ? buildTileView_(rows) : buildUnifiedTable_(rows);
+      // indeterminate: 一部だけ選択されているとき（テーブル表示のときのみ）
       var allChkEl = document.getElementById('sum-select-all');
       if (allChkEl) {
         var vProps = rows.map(function(r) { return r.propertyName; });
@@ -1172,6 +1216,87 @@
     function setView(v) {
       S.summaryView = v;
       renderSummary();
+    }
+
+    function setLayout(l) {
+      S.summaryLayout = (l === 'tiles') ? 'tiles' : 'table';
+      try { localStorage.setItem('pcAdminSummaryLayout', S.summaryLayout); } catch (e) {}
+      // タイル表示は閲覧専用でチェックボックスが無いため、選択状態は持ち越さない。
+      if (S.summaryLayout === 'tiles') S.summarySelected = {};
+      renderSummary();
+    }
+
+    // ── タイル表示（段階2・閲覧専用。担当変更/一括はテーブル表示で行う）──
+    function buildSummaryTile_(r, idx) {
+      var stCls = (window.PcAdminSummary && window.PcAdminSummary.statusRowClass_)
+        ? window.PcAdminSummary.statusRowClass_(r.status)
+        : 'row-todo';
+      var name     = esc(shortName(r.propertyName));
+      var staffTxt = r.assignedStaff ? esc(r.assignedStaff) : '未設定';
+      var staffCls = r.assignedStaff ? 'sum-tile-staff' : 'sum-tile-staff unassigned';
+      var areaDisp = window.PcAdminSummary
+        ? window.PcAdminSummary.getAreaDisplayName_(r.area) : (r.area || '');
+      var statusHtml;
+      if (r.status === 'PROBLEM' && r.problemType) {
+        var typeJa = PROBLEM_TYPE_JA[r.problemType] || r.problemType;
+        statusHtml = '<span class="badge badge-problem" title="' + esc(r.problemMemo || '') + '">⚠ ' + esc(typeJa) + '</span>';
+      } else {
+        statusHtml = statusBadge(r.status);
+      }
+      var times = '';
+      if (r.startedAt)        times += fmtTime(r.startedAt);
+      if (r.effectiveEndTime) times += (times ? '→' : '') + fmtTime(r.effectiveEndTime);
+      var checkin = r.checkinTime ? '<span class="sum-checkin-time">' + esc(r.checkinTime) + '</span>' : '';
+      var line2 = (areaDisp || checkin)
+        ? '<div class="sum-tile-meta"><span class="sum-tile-area">' + esc(areaDisp) + '</span>' + checkin + '</div>'
+        : '';
+      return '<div class="sum-tile ' + stCls + '" data-prop="' + esc(r.propertyName) + '" title="' + esc(r.propertyName) + '">' +
+        '<div class="sum-tile-top"><span class="sum-tile-num">' + idx + '</span>' +
+        '<span class="sum-tile-name">' + name + '</span></div>' +
+        '<div class="sum-tile-meta">' + statusHtml +
+        '<span class="' + staffCls + '">' + staffTxt + '</span>' +
+        (times ? '<span class="sum-tile-time">' + times + '</span>' : '') + '</div>' +
+        line2 +
+        '</div>';
+    }
+
+    function buildTileView_(allRows) {
+      var pas  = window.PcAdminSummary;
+      var view = S.summaryView;
+
+      var problemRows    = allRows.filter(function(r) { return r.status === 'PROBLEM'; });
+      var unassignedRows = allRows.filter(function(r) { return !r.assignedStaff && r.status !== 'PROBLEM'; });
+      var otherRows      = allRows.filter(function(r) { return !!r.assignedStaff && r.status !== 'PROBLEM'; });
+
+      var sortedOthers = pas ? pas.sortRowsForView_(otherRows, view) : otherRows;
+      var groups       = pas ? pas.groupRowsForView_(sortedOthers, view)
+                             : [{ key: '__none__', label: '', rows: sortedOthers }];
+
+      function section(hdHtml, hdCls, items) {
+        var h = '<div class="sum-tsec"><div class="sum-tsec-hd ' + hdCls + '">' + hdHtml + '</div><div class="sum-tiles">';
+        items.forEach(function(r, i) { h += buildSummaryTile_(r, i + 1); });
+        return h + '</div></div>';
+      }
+
+      var html = '';
+      if (problemRows.length) {
+        html += section('⚠ 問題あり ' + problemRows.length + ' 件', 'sum-tsec-hd--problem', problemRows);
+      }
+      if (unassignedRows.length) {
+        var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
+        html += section('<span>⚠ 担当未定 ' + uSorted.length + ' 件</span>' +
+          '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>',
+          'sum-tsec-hd--unassigned', uSorted);
+      }
+      groups.forEach(function(grp) {
+        var st = pas ? pas.sectionStats_(grp.rows)
+                     : { total: grp.rows.length, done: 0, remain: grp.rows.length };
+        var hdCls = view === 'area' ? 'sum-tsec-hd--area' : 'sum-tsec-hd--staff';
+        var hd = '<span>' + esc(grp.label) + '</span>' +
+          '<span class="sum-tsec-remain">残り' + st.remain + '件（完了 ' + st.done + '/' + st.total + '）</span>';
+        html += section(hd, hdCls, grp.rows);
+      });
+      return html;
     }
 
     function toggleChip(chip) {
