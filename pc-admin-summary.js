@@ -5,6 +5,32 @@
 (function(global) {
   'use strict';
 
+  // ── エリア名マップ ─────────────────────────────────────────────────────────
+  // pc-admin.html が setAreaMap_() を通じて注入する。
+  var _areaMap = [];
+
+  /**
+   * setAreaMap_: getAreaSettings が返す areas 配列を保存する。
+   * @param {Array<{area:string, displayName:string}>} areas
+   */
+  function setAreaMap_(areas) {
+    _areaMap = Array.isArray(areas) ? areas : [];
+  }
+
+  /**
+   * getAreaDisplayName_: エリアコードを DisplayName に変換する。
+   * マップにない場合は areaCode をそのまま返す。
+   * @param {string} areaCode
+   * @returns {string}
+   */
+  function getAreaDisplayName_(areaCode) {
+    if (!areaCode) return '';
+    for (var i = 0; i < _areaMap.length; i++) {
+      if (_areaMap[i] && _areaMap[i].area === areaCode) return _areaMap[i].displayName || areaCode;
+    }
+    return areaCode;
+  }
+
   /**
    * applySummaryFilters_: ステータスフィルタとチップフィルタを適用する。
    * @param {Array}  rows
@@ -30,52 +56,16 @@
   }
 
   /**
-   * parseCheckinTime_: "10 - 16" のような時間帯文字列を { start, end } に変換する。
-   * 全角数字・全角/長音ハイフン類を正規化してから解釈する。
-   * "no in"・空欄・解釈できない文字列は null を返す。
-   * @param {string} s
-   * @returns {{ start: number, end: number }|null}
-   */
-  function parseCheckinTime_(s) {
-    if (!s) return null;
-    var n = String(s)
-      .replace(/[０-９]/g, function(c) {
-        return String.fromCharCode(c.charCodeAt(0) - 0xFF10 + 0x30);
-      })
-      .replace(/[－ー‐–—―−]/g, '-');
-    var m = n.match(/^\s*(\d+)\s*-\s*(\d+)\s*$/);
-    if (!m) return null;
-    return { start: parseInt(m[1], 10), end: parseInt(m[2], 10) };
-  }
-
-  /**
    * sortRowsForView_: ビューに応じて行をソートする。
-   * time ビュー:
-   *   - checkinTime が全行で空なら order でフォールバック
-   *   - "数字 - 数字" 形式: 開始の小さい順、同じなら終了の小さい順
-   *   - "no in" / 空欄 / 解釈できない値: 最後にまとめて order 順
+   * area ビュー: エリア名昇順、同エリア内は order 昇順
+   * staff ビュー（既定）: 担当者名昇順、同担当内は order 昇順
    * @param {Array} rows
-   * @param {'staff'|'area'|'time'} view
+   * @param {'staff'|'area'} view
    * @returns {Array} ソート済みの新配列
    */
   function sortRowsForView_(rows, view) {
     var sorted = rows.slice();
-    if (view === 'time') {
-      var allEmpty = !rows.some(function(r) { return !!r.checkinTime; });
-      if (allEmpty) {
-        sorted.sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
-      } else {
-        sorted.sort(function(a, b) {
-          var pa = parseCheckinTime_(a.checkinTime);
-          var pb = parseCheckinTime_(b.checkinTime);
-          if (!pa && !pb) return (a.order || 0) - (b.order || 0);
-          if (!pa) return 1;
-          if (!pb) return -1;
-          if (pa.start !== pb.start) return pa.start - pb.start;
-          return pa.end - pb.end;
-        });
-      }
-    } else if (view === 'area') {
+    if (view === 'area') {
       sorted.sort(function(a, b) {
         var aA = a.area || '', bA = b.area || '';
         if (aA !== bA) return aA < bA ? -1 : 1;
@@ -93,14 +83,12 @@
 
   /**
    * groupRowsForView_: ビューに応じて行をグループ化する。
+   * エリア別の場合は _areaMap の DisplayName を見出しに使う。
    * @param {Array} rows  PROBLEM / 担当未定 を除いた行
-   * @param {'staff'|'area'|'time'} view
+   * @param {'staff'|'area'} view
    * @returns {Array<{key:string, label:string, rows:Array}>}
    */
   function groupRowsForView_(rows, view) {
-    if (view === 'time') {
-      return [{ key: '__time__', label: '', rows: rows }];
-    }
     var groups = {};
     var order  = [];
     rows.forEach(function(r) {
@@ -113,26 +101,28 @@
     return order.map(function(k) {
       var label = k === '__none__'       ? 'エリアなし'
                 : k === '__unassigned__' ? '(未定)'
-                : k;
+                : (view === 'area'       ? (getAreaDisplayName_(k) || k) : k);
       return { key: k, label: label, rows: groups[k] };
     });
   }
 
   if (typeof module !== 'undefined') {
     module.exports = {
-      applySummaryFilters_: applySummaryFilters_,
-      sortRowsForView_:     sortRowsForView_,
-      groupRowsForView_:    groupRowsForView_,
-      parseCheckinTime_:    parseCheckinTime_
+      applySummaryFilters_:  applySummaryFilters_,
+      sortRowsForView_:      sortRowsForView_,
+      groupRowsForView_:     groupRowsForView_,
+      setAreaMap_:           setAreaMap_,
+      getAreaDisplayName_:   getAreaDisplayName_
     };
     return;
   }
 
   global.PcAdminSummary = {
-    applySummaryFilters_: applySummaryFilters_,
-    sortRowsForView_:     sortRowsForView_,
-    groupRowsForView_:    groupRowsForView_,
-    parseCheckinTime_:    parseCheckinTime_
+    applySummaryFilters_:  applySummaryFilters_,
+    sortRowsForView_:      sortRowsForView_,
+    groupRowsForView_:     groupRowsForView_,
+    setAreaMap_:           setAreaMap_,
+    getAreaDisplayName_:   getAreaDisplayName_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));

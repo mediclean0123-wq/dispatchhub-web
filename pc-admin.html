@@ -1004,7 +1004,7 @@
         '<td>' + statusHtml + '</td>' +
         '<td>' + (r.startedAt        ? fmtTime(r.startedAt)        : '') + '</td>' +
         '<td>' + (r.effectiveEndTime ? fmtTime(r.effectiveEndTime) : '') + '</td>' +
-        '<td>' + esc(r.area || '') + '</td>' +
+        '<td>' + esc(window.PcAdminSummary ? window.PcAdminSummary.getAreaDisplayName_(r.area) : (r.area || '')) + '</td>' +
         '</tr>';
     }
 
@@ -1108,8 +1108,7 @@
       if (viewEl) {
         viewEl.innerHTML =
           '<button class="sum-view-btn' + (S.summaryView === 'staff' ? ' active' : '') + '" onclick="setView(\'staff\')">スタッフ別</button>' +
-          '<button class="sum-view-btn' + (S.summaryView === 'area'  ? ' active' : '') + '" onclick="setView(\'area\')">エリア別</button>' +
-          '<button class="sum-view-btn' + (S.summaryView === 'time'  ? ' active' : '') + '" onclick="setView(\'time\')">時間順</button>';
+          '<button class="sum-view-btn' + (S.summaryView === 'area'  ? ' active' : '') + '" onclick="setView(\'area\')">エリア別</button>';
       }
 
       var chipEl = document.getElementById('summary-chip-row');
@@ -1211,6 +1210,7 @@
         document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
         startAutoRefresh();
         fetchPendingSupplyCount_();
+        callApi({ action: 'getAreaSettings' }).then(function(ar) { if (ar.ok && window.PcAdminSummary) { window.PcAdminSummary.setAreaMap_(ar.areas || []); renderSummary(); } }).catch(function(){});
       }).catch(function(e) {
         showError('通信エラー: ' + (e.message || '不明'));
       });
