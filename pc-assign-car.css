@@ -1,0 +1,117 @@
+/*
+ * PC 管理画面 — アサイン画面の「車・複数担当・送り順・リネン区切り」部分のスタイル。
+ * pc-assign-car.js（window.PcAssignCar）が描く行（.ac-row）に当てる。
+ * 色は pc-admin.html の CSS 変数（--card / --border / --accent / --muted など）を流用する。
+ */
+
+.ac-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1.4fr) minmax(10rem, 1.6fr) minmax(8rem, 1.4fr) auto;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  margin-bottom: 0.4rem;
+}
+
+/* リネン区切りの行は、下に太い区切り線を出して「ここで一区切り」を示す */
+.ac-row--linen {
+  border-bottom: 3px solid var(--accent);
+}
+
+.ac-prop {
+  font-weight: bold;
+  color: var(--fg);
+}
+
+.ac-car {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ac-chip {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--band-bg, #eef3f8);
+  color: var(--band-fg, #234);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.ac-seq {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.ac-auto {
+  font-size: 0.72rem;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  padding: 0 0.3rem;
+}
+
+.ac-linen {
+  font-size: 0.72rem;
+  font-weight: bold;
+  color: #fff;
+  background: var(--accent);
+  border-radius: 4px;
+  padding: 0.05rem 0.4rem;
+}
+
+.ac-crew {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.ac-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  font-size: 0.85rem;
+}
+
+.ac-member--lead {
+  border-color: var(--accent);
+  font-weight: bold;
+}
+
+.ac-badge {
+  font-size: 0.65rem;
+  color: #fff;
+  background: var(--accent);
+  border-radius: 3px;
+  padding: 0 0.25rem;
+}
+
+.ac-change label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.ac-change .ac-staff {
+  font: inherit;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--fg);
+  max-width: 10rem;
+}
+
+@media (max-width: 640px) {
+  .ac-row {
+    grid-template-columns: 1fr;
+  }
+}
