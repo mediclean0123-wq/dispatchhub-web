@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- スマホでも崩れないように（Q-M2） -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>物件マップ</title>
+  <script src="config.js"></script>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="role-nav.js"></script>
+  <!-- Leaflet（無料・API キー不要・CDN。リポジトリにはライブラリを置かない） -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="map.js"></script>
+  <style>
+    [hidden] { display: none !important; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --header-bg: #16315a; --accent: #2d8fd5;
+      --fg: #1e2d3d; --bg: #eef5fb; --card: #fff; --border: #c8dded; --muted: #4a6480;
+    }
+    html, body { height: 100%; }
+    body {
+      font-family: -apple-system, "Hiragino Sans", "Meiryo", sans-serif;
+      background: var(--bg); color: var(--fg); font-size: 14px;
+      display: flex; flex-direction: column; min-height: 100vh;
+    }
+
+    /* 起動中 / エラー / 権限なし */
+    .fill {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      flex: 1; padding: 2rem; text-align: center; gap: 1rem;
+    }
+    #error-box { color: #c00; }
+    .spin { display: inline-block; animation: spin 1s linear infinite; font-size: 2rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ヘッダー */
+    .app-header {
+      background: var(--header-bg); color: #fff;
+      padding: 0.5rem 1rem; display: flex; align-items: center;
+      justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;
+    }
+    .app-header h1 { font-size: 1rem; font-weight: bold; }
+
+    /* ダミー表示の注意帯（M2 のあいだだけ） */
+    .dummy-banner {
+      background: #fff3cd; color: #7a5500; border-bottom: 1px solid #ffe082;
+      padding: 0.4rem 1rem; font-size: 0.82rem; text-align: center;
+    }
+
+    /* ツールバー（色の切り替え + 凡例） */
+    .map-toolbar {
+      display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+      background: var(--card); border-bottom: 1px solid var(--border);
+      padding: 0.5rem 1rem;
+    }
+    .map-toolbar .tb-label { font-size: 0.82rem; color: var(--muted); white-space: nowrap; }
+    .mode-btn {
+      padding: 0.35rem 0.9rem; border: 1px solid var(--accent); border-radius: 999px;
+      background: var(--card); color: var(--accent); cursor: pointer;
+      font-size: 0.85rem; font-family: inherit; white-space: nowrap;
+    }
+    .mode-btn.active { background: var(--accent); color: #fff; font-weight: bold; }
+    #map-legend { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-left: auto; }
+    .legend-item {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      font-size: 0.8rem; color: var(--fg); white-space: nowrap;
+    }
+    .legend-dot {
+      width: 0.75rem; height: 0.75rem; border-radius: 50%;
+      border: 1px solid rgba(0,0,0,0.2); flex-shrink: 0;
+    }
+
+    /* 地図本体（残りの高さをすべて使う。スマホでも崩れない） */
+    #map { flex: 1; min-height: 320px; width: 100%; }
+
+    @media (max-width: 600px) {
+      .app-header h1 { font-size: 0.92rem; }
+      #map-legend { margin-left: 0; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 起動中 / ADMIN チェック中 -->
+  <div id="loading" class="fill">
+    <span class="spin">⟳</span>
+    <p>読み込み中...</p>
+  </div>
+
+  <!-- LIFF エラー -->
+  <div id="error-box" class="fill" hidden>
+    <strong>エラーが発生しました</strong>
+    <p id="error-msg"></p>
+  </div>
+
+  <!-- 権限なし -->
+  <div id="no-access" class="fill" hidden>
+    <p style="font-weight:bold;color:#c00;font-size:1.1rem">管理者のみアクセスできます</p>
+    <p style="font-size:0.88rem;color:#666;margin-top:0.5rem">LINE からログインし直してください。</p>
+    <button onclick="doRelogin()"
+       style="margin-top:0.75rem;padding:0.5rem 1.2rem;background:#2d8fd5;color:#fff;
+              border:none;border-radius:8px;cursor:pointer;font-size:0.9rem;font-weight:bold;
+              font-family:inherit">LINE から入り直す</button>
+  </div>
+
+  <!-- アプリ本体（ADMIN のみ表示） -->
+  <div id="app" class="fill" style="display:flex;flex-direction:column;padding:0;gap:0;" hidden>
+    <div class="app-header">
+      <h1>物件マップ</h1>
+      <span id="header-date" style="font-size:0.82rem;opacity:0.9;"></span>
+    </div>
+
+    <!-- M2 のあいだはダミー座標。M1/M3 で GAS の認証つき API に差し替える。 -->
+    <div class="dummy-banner">
+      ダミー表示です（座標データは未接続）。実際の物件・座標は GAS 側（M1）ができてから表示されます。
+    </div>
+
+    <div class="map-toolbar">
+      <span class="tb-label">ピンの色：</span>
+      <button id="map-mode-area" class="mode-btn active" type="button">エリア色</button>
+      <button id="map-mode-assignee" class="mode-btn" type="button">担当者別</button>
+      <div id="map-legend"></div>
+    </div>
+
+    <div id="map"></div>
+  </div>
+
+  <script>
+    'use strict';
+    var CFG = window.DISPATCH_CONFIG || {};
+
+    function show(id)  { var e = document.getElementById(id); if (e) e.hidden = false; }
+    function hide(id)  { var e = document.getElementById(id); if (e) e.hidden = true; }
+    function showError(msg) {
+      hide('loading'); hide('app'); hide('no-access');
+      show('error-box');
+      var el = document.getElementById('error-msg'); if (el) el.textContent = msg || '不明なエラー';
+    }
+    function showNoAccess() { hide('loading'); hide('app'); hide('error-box'); show('no-access'); }
+    function doRelogin() {
+      try { sessionStorage.removeItem('map_relogin_tried'); } catch (_) {}
+      if (typeof liff !== 'undefined' && liff.login) liff.login();
+    }
+    function todayJst() {
+      var now = new Date(Date.now() + 9 * 3600 * 1000);
+      return now.toISOString().slice(0, 10);
+    }
+
+    function callApi(body) {
+      return fetch(CFG.GAS_API_URL + '?api=1', {
+        method:  'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body:    JSON.stringify(body)
+      }).then(function (r) { return r.json(); });
+    }
+
+    function startApp(idToken) {
+      // ADMIN かどうかを whoami で確認してから地図を出す。
+      callApi({ action: 'whoami', idToken: idToken }).then(function (resp) {
+        if (!resp || !resp.ok || resp.role !== 'ADMIN') { showNoAccess(); return; }
+        hide('loading'); show('app');
+        var hd = document.getElementById('header-date');
+        if (hd) hd.textContent = todayJst();
+        // Leaflet はコンテナが表示されてからサイズを測るので、app を出した後に初期化する。
+        if (window.DispatchMap) window.DispatchMap.initMap_();
+      }).catch(function (e) { showError(e && e.message); });
+    }
+
+    // ── LIFF 初期化（pc-admin.html と同じ流儀） ──
+    liff.init({ liffId: CFG.ADMIN_LIFF_ID }).then(function () {
+      if (!liff.isLoggedIn()) { liff.login(); return; }
+      var decoded = liff.getDecodedIDToken();
+      var nowSec = Math.floor(Date.now() / 1000);
+      if (!decoded || decoded.exp <= nowSec + 60) {
+        try {
+          if (!sessionStorage.getItem('map_relogin_tried')) {
+            sessionStorage.setItem('map_relogin_tried', '1');
+            doRelogin(); return;
+          }
+        } catch (_) {}
+        showNoAccess(); return;
+      }
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+      }
+      startApp(liff.getIDToken());
+    }).catch(function (e) {
+      showError((e && e.message) || '不明なエラー（LIFF init 失敗）');
+    });
+  </script>
+</body>
+</html>
