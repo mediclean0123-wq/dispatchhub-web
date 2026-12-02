@@ -59,6 +59,19 @@
   }
 
   /**
+   * progressUpdatedAt_: 進捗更新（updateProgress）の競合検出トークンを返す。
+   * 保存済み行があればその updatedAt、無ければ ''（＝新規行として作成）。
+   * board.html の hasSavedRow ? pd.updatedAt : '' と同じ扱い。
+   * @param {Object} progressData  { [property]: { status, updatedAt } }
+   * @param {string} prop
+   * @returns {string}
+   */
+  function progressUpdatedAt_(progressData, prop) {
+    var pd = progressData && progressData[prop];
+    return (pd && pd.updatedAt) ? pd.updatedAt : '';
+  }
+
+  /**
    * applySummaryFilters_: ステータスフィルタとチップフィルタを適用する。
    * @param {Array}  rows
    * @param {string} statusFilter  '' | 'DONE' | 'DOING' | 'TODO' | 'PROBLEM'
@@ -141,7 +154,8 @@
       setAreaMap_:           setAreaMap_,
       getAreaDisplayName_:   getAreaDisplayName_,
       statusRowClass_:       statusRowClass_,
-      sectionStats_:         sectionStats_
+      sectionStats_:         sectionStats_,
+      progressUpdatedAt_:    progressUpdatedAt_
     };
     return;
   }
@@ -153,7 +167,8 @@
     setAreaMap_:           setAreaMap_,
     getAreaDisplayName_:   getAreaDisplayName_,
     statusRowClass_:       statusRowClass_,
-    sectionStats_:         sectionStats_
+    sectionStats_:         sectionStats_,
+    progressUpdatedAt_:    progressUpdatedAt_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
