@@ -178,8 +178,8 @@
       if (agg && agg.total) {
         counts = '<div class="cal-counts">' +
           '<span class="c cal-c-total"><span>件</span><span>' + agg.total + '</span></span>' +
-          '<span class="c cal-c-assigned"><span>済</span><span>' + agg.assigned + '</span></span>' +
-          (agg.unassigned ? '<span class="c cal-c-unassigned"><span>未</span><span>' + agg.unassigned + '</span></span>' : '') +
+          '<span class="c cal-c-assigned"><span>担</span><span>' + agg.assigned + '</span></span>' +
+          (agg.unassigned ? '<span class="c cal-c-unassigned"><span>無</span><span>' + agg.unassigned + '</span></span>' : '') +
           '</div>';
       }
       h += '<div class="cal-cell" data-ymd="' + esc(c.ymd) + '">' +
