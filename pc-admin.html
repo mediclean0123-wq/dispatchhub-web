@@ -330,15 +330,38 @@
     .sum-tsec-hd--area       { background: var(--band-bg);    color: var(--band-fg); }
     .sum-tsec-hd--vehicle    { background: #eef3e8;           color: #3a4a26; }
     .sum-tsec-remain { font-weight: normal; font-size: 0.78rem; opacity: 0.9; }
-    /* 地図ビュー（段階4）：枠だけ。実際の地図は M4 で入れる。 */
-    .sum-map-frame {
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 0.5rem; min-height: 320px; border: 2px dashed var(--border); border-radius: 10px;
-      background: var(--th-bg); color: var(--muted); text-align: center; padding: 2rem 1rem;
+    /* 地図ビュー（M4）：段階4の枠に Leaflet 地図を埋め込む。 */
+    .sum-map-toolbar {
+      display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.5rem 0.75rem; margin-bottom: 0.5rem;
     }
-    .sum-map-frame .sum-map-icon { font-size: 2.4rem; opacity: 0.7; }
-    .sum-map-frame .sum-map-title { font-size: 1rem; font-weight: bold; color: var(--fg); }
-    .sum-map-frame .sum-map-note { font-size: 0.82rem; }
+    .sum-map-toolbar .sum-map-tb-label { font-size: 0.82rem; color: var(--muted); white-space: nowrap; }
+    .sum-map-toolbar .mode-btn {
+      padding: 0.3rem 0.85rem; border: 1px solid var(--accent); border-radius: 999px;
+      background: var(--card); color: var(--accent); cursor: pointer;
+      font-size: 0.84rem; font-family: inherit; white-space: nowrap;
+    }
+    .sum-map-toolbar .mode-btn.active { background: var(--accent); color: #fff; font-weight: bold; }
+    #map-legend { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-left: auto; }
+    #map-legend .legend-item {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      font-size: 0.8rem; color: var(--fg); white-space: nowrap;
+    }
+    #map-legend .legend-dot {
+      width: 0.75rem; height: 0.75rem; border-radius: 50%;
+      border: 1px solid rgba(0,0,0,0.2); flex-shrink: 0;
+    }
+    .sum-map-status {
+      border: 2px dashed var(--border); border-radius: 10px; background: var(--th-bg);
+      color: var(--muted); text-align: center; padding: 1.5rem 1rem; font-size: 0.86rem;
+    }
+    /* Leaflet はコンテナの明示的な高さが要る。パネル内なので固定高さにする。 */
+    #map { height: 60vh; min-height: 360px; width: 100%; border-radius: 10px; border: 1px solid var(--border); }
+    @media (max-width: 600px) {
+      #map-legend { margin-left: 0; width: 100%; }
+      #map { height: 55vh; }
+    }
     .sum-tiles {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.4rem;
     }
@@ -633,6 +656,19 @@
           <div id="summary-bulk-bar" hidden></div>
           <div id="summary-content"></div>
           <div id="summary-empty" class="msg" hidden>該当する物件がありません</div>
+
+          <!-- 地図ビュー（M4）：#summary-content とは別の常設ホスト。再描画・自動更新で
+               Leaflet を壊さないよう、ここは hidden の出し入れだけで innerHTML は作り直さない。 -->
+          <div id="summary-map-host" hidden>
+            <div class="sum-map-toolbar">
+              <span class="sum-map-tb-label">ピンの色：</span>
+              <button id="map-mode-area" class="mode-btn active" type="button">エリア色</button>
+              <button id="map-mode-assignee" class="mode-btn" type="button">担当者別</button>
+              <div id="map-legend"></div>
+            </div>
+            <div id="map-status" class="sum-map-status" hidden></div>
+            <div id="map"></div>
+          </div>
 
           <!-- タイルタップで開く編集ドロワー（段階3） -->
           <div id="sum-drawer-overlay" class="drw-overlay" hidden onclick="if(event.target===this)closeDrawer_()">
@@ -1125,13 +1161,92 @@
       return pas.groupRowsForView_(sortedRows, view);
     }
 
-    // 地図ビュー（段階4）の枠だけ。実際の地図（物件→座標の描画）は M4 で入れる。
-    function buildMapFrame_() {
-      return '<div class="sum-map-frame">' +
-        '<div class="sum-map-icon">🗺</div>' +
-        '<div class="sum-map-title">地図表示は準備中です</div>' +
-        '<div class="sum-map-note">物件を地図上に表示する機能は、のちほど（M4）で対応します。</div>' +
-        '</div>';
+    // ── 地図ビュー（M4）── 段階4の枠に M3 の map.js（DispatchMap）を結ぶ ──
+    // Leaflet と map.js は「地図」を初めて開いたときだけ遅延ロードする（通常操作を重くしない）。
+    var _mapLibsPromise = null;
+    var _mapInited  = false;   // Leaflet 地図を initMap_ 済みか
+    var _mapIniting = false;   // 初期化の多重起動ガード
+
+    function loadScript_(src, integrity) {
+      return new Promise(function(resolve, reject) {
+        var s = document.createElement('script');
+        s.src = src;
+        if (integrity) { s.integrity = integrity; s.crossOrigin = ''; }
+        s.onload  = function() { resolve(); };
+        s.onerror = function() { reject(new Error('読み込み失敗: ' + src)); };
+        document.head.appendChild(s);
+      });
+    }
+
+    // Leaflet（CDN）と map.js を1回だけ読み込む。座標は必ずログイン後の API から取るので、
+    // ライブラリだけを CDN から入れる（公開リポジトリに座標・住所は置かない）。
+    function ensureMapLibs_() {
+      if (_mapLibsPromise) return _mapLibsPromise;
+      _mapLibsPromise = new Promise(function(resolve, reject) {
+        if (!document.getElementById('leaflet-css')) {
+          var css = document.createElement('link');
+          css.id = 'leaflet-css';
+          css.rel = 'stylesheet';
+          css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+          css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+          css.crossOrigin = '';
+          document.head.appendChild(css);
+        }
+        var leafletReady = (typeof L !== 'undefined')
+          ? Promise.resolve()
+          : loadScript_('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+                        'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=');
+        leafletReady.then(function() {
+          // map.js は同一オリジン（integrity 不要）。DispatchMap を公開する。
+          return (window.DispatchMap) ? Promise.resolve() : loadScript_('map.js', '');
+        }).then(resolve, reject);
+      });
+      return _mapLibsPromise;
+    }
+
+    function setMapStatus_(msg) {
+      var el = document.getElementById('map-status');
+      if (!el) return;
+      el.textContent = msg || '';
+      el.hidden = !msg;
+    }
+
+    // 地図ビューに入ったとき：ホストを表示し、初回だけ Leaflet 地図を init する。
+    // 2回目以降は invalidateSize（隠れていた間にサイズが 0 だったのを測り直す）だけ。
+    function showMapHost_() {
+      var host = document.getElementById('summary-map-host');
+      if (host) host.hidden = false;
+      if (_mapInited) {
+        if (window.DispatchMap && window.DispatchMap.invalidate_) window.DispatchMap.invalidate_();
+        return;
+      }
+      if (_mapIniting) return;
+      _mapIniting = true;
+      setMapStatus_('地図を読み込み中…');
+      ensureMapLibs_().then(function() {
+        if (!window.DispatchMap || typeof window.DispatchMap.initMap_ !== 'function') {
+          throw new Error('map.js が読み込めませんでした');
+        }
+        return window.DispatchMap.initMap_({ idToken: S.idToken, callApi: callApi, date: S.today });
+      }).then(function() {
+        _mapInited  = true;
+        _mapIniting = false;
+        setMapStatus_('');
+      }).catch(function(e) {
+        _mapIniting = false;
+        setMapStatus_('地図の読み込みに失敗しました（' + (e && e.message ? e.message : '不明') + '）');
+      });
+    }
+
+    function hideMapHost_() {
+      var host = document.getElementById('summary-map-host');
+      if (host) host.hidden = true;
+    }
+
+    // 「更新」ボタンのとき、地図ビューなら地図のピンも取り直す（M4 は手動更新）。
+    function refreshMapIfVisible_() {
+      if (S.summaryView !== 'map' || !_mapInited) return;
+      if (window.DispatchMap && window.DispatchMap.reload_) window.DispatchMap.reload_();
     }
 
     function buildUnifiedTable_(allRows) {
@@ -1253,13 +1368,18 @@
           '<button class="sum-chip sum-chip--unassigned' + (ch.unassigned ? ' active' : '') + '" onclick="toggleChip(\'unassigned\')">担当未定</button>';
       }
 
-      // 地図ビュー（段階4）：枠だけ表示する。実際の地図は M4 で入れる。
+      // 地図ビュー（M4）：常設ホストを出し、初回だけ Leaflet 地図を init（以降は invalidateSize）。
+      // #summary-content は作り直さずに隠すだけ（自動更新で地図を壊さない）。
       if (S.summaryView === 'map') {
         document.getElementById('summary-empty').hidden = true;
-        document.getElementById('summary-content').innerHTML = buildMapFrame_();
+        document.getElementById('summary-content').hidden = true;
+        showMapHost_();
         updateBulkBar_();
         return;
       }
+      // 地図以外のビュー：地図ホストを隠し、通常の一覧を表示に戻す。
+      hideMapHost_();
+      document.getElementById('summary-content').hidden = false;
 
       var pas  = window.PcAdminSummary;
       var rows = pas
@@ -1610,6 +1730,7 @@
         applySummaryData(r);
         loadProgressData_();
         loadVehicleBoard_();
+        refreshMapIfVisible_();
         document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
       }).catch(function(e) {
         document.getElementById('summary-loading').hidden = true;
