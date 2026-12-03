@@ -316,6 +316,77 @@
     .sum-row.row-done    td:first-child { box-shadow: inset 3px 0 0 var(--row-done-accent); }
     .sum-row.row-problem td:first-child { box-shadow: inset 3px 0 0 var(--row-problem-accent); }
 
+    /* ── タイル表示（段階2）── 状態色は段階1の変数を再利用 */
+    .sum-layout-toggle { margin-left: auto; display: flex; gap: 0.4rem; }
+    .sum-tsec { margin-bottom: 0.8rem; }
+    .sum-tsec-hd {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      padding: 0.3rem 0.6rem; border-radius: 6px; margin-bottom: 0.4rem;
+      font-size: 0.86rem; font-weight: bold;
+    }
+    .sum-tsec-hd--problem    { background: var(--s-prob-bg);  color: var(--s-prob-fg); }
+    .sum-tsec-hd--unassigned { background: var(--s-doing-bg); color: var(--s-doing-fg); }
+    .sum-tsec-hd--staff      { background: var(--band-bg);    color: var(--band-fg); }
+    .sum-tsec-hd--area       { background: var(--band-bg);    color: var(--band-fg); }
+    .sum-tsec-hd--vehicle    { background: #eef3e8;           color: #3a4a26; }
+    .sum-tsec-remain { font-weight: normal; font-size: 0.78rem; opacity: 0.9; }
+    /* 地図ビュー（段階4）：枠だけ。実際の地図は M4 で入れる。 */
+    .sum-map-frame {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 0.5rem; min-height: 320px; border: 2px dashed var(--border); border-radius: 10px;
+      background: var(--th-bg); color: var(--muted); text-align: center; padding: 2rem 1rem;
+    }
+    .sum-map-frame .sum-map-icon { font-size: 2.4rem; opacity: 0.7; }
+    .sum-map-frame .sum-map-title { font-size: 1rem; font-weight: bold; color: var(--fg); }
+    .sum-map-frame .sum-map-note { font-size: 0.82rem; }
+    .sum-tiles {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.4rem;
+    }
+    .sum-tile {
+      border: 1px solid var(--border); border-left-width: 4px; border-radius: 8px;
+      padding: 0.4rem 0.55rem; background: var(--card);
+      box-shadow: 0 1px 2px rgba(30,60,100,0.08);
+      display: flex; flex-direction: column; gap: 0.25rem; min-height: 62px;
+    }
+    .sum-tile.row-todo    { background: var(--row-todo-bg);    border-left-color: var(--row-todo-accent); }
+    .sum-tile.row-doing   { background: var(--row-doing-bg);   border-left-color: var(--row-doing-accent); }
+    .sum-tile.row-done    { background: var(--row-done-bg);    border-left-color: var(--row-done-accent); color: #5a6b7b; }
+    .sum-tile.row-problem { background: var(--row-problem-bg); border-left-color: var(--row-problem-accent); }
+    .sum-tile-top  { display: flex; align-items: baseline; gap: 0.3rem; }
+    .sum-tile-num  { font-size: 0.72rem; font-weight: bold; color: var(--muted); min-width: 1.1rem; }
+    .sum-tile-name { font-size: 0.9rem; font-weight: bold; line-height: 1.25; flex: 1; word-break: break-word; }
+    .sum-tile-meta { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+    .sum-tile-staff { font-size: 0.8rem; }
+    .sum-tile-staff.unassigned { color: #c0392b; font-weight: bold; }
+    .sum-tile-area  { font-size: 0.72rem; color: var(--muted); }
+    .sum-tile-time  { font-size: 0.72rem; color: var(--muted); margin-left: auto; }
+    .sum-tile { cursor: pointer; transition: box-shadow 0.12s; }
+    .sum-tile:hover { box-shadow: 0 2px 7px rgba(30,60,100,0.22); }
+
+    /* ── 編集ドロワー（段階3）── 右からスライド */
+    .drw-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 50; }
+    .drw-box {
+      position: fixed; top: 0; right: 0; bottom: 0; width: 340px; max-width: 90vw;
+      background: var(--card); box-shadow: -2px 0 12px rgba(0,0,0,0.25);
+      padding: 1rem; overflow-y: auto;
+    }
+    .drw-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.9rem; gap: 0.5rem; }
+    .drw-title { font-size: 1rem; font-weight: bold; word-break: break-word; }
+    .drw-close { background: none; border: none; font-size: 1.1rem; cursor: pointer; color: var(--muted); padding: 0.2rem 0.4rem; }
+    .drw-sec { margin-bottom: 1.1rem; }
+    .drw-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.4rem; font-weight: bold; }
+    .drw-status-row { display: flex; gap: 0.4rem; }
+    .drw-status-btn {
+      flex: 1; padding: 0.5rem 0.2rem; border: 1.5px solid var(--border); border-radius: 6px;
+      background: var(--bg); font-family: inherit; font-size: 0.85rem; cursor: pointer; color: #666;
+    }
+    .drw-status-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .drw-status-btn.active.act-todo  { border-color: var(--row-todo-accent);  background: #eef2f6;              color: #333; font-weight: bold; }
+    .drw-status-btn.active.act-doing { border-color: var(--row-doing-accent); background: var(--row-doing-bg); color: #7a5500; font-weight: bold; }
+    .drw-status-btn.active.act-done  { border-color: var(--row-done-accent);  background: var(--row-done-bg);  color: #145229; font-weight: bold; }
+    .drw-problem { font-size: 0.8rem; color: var(--s-prob-fg); background: var(--s-prob-bg); padding: 0.45rem 0.55rem; border-radius: 6px; }
+    .drw-note { font-size: 0.72rem; color: var(--muted); margin-top: 0.3rem; line-height: 1.5; }
+
     /* ── 代理入力モーダル ── */
     .modal-overlay {
       position: fixed; inset: 0; background: rgba(0,0,0,0.45);
@@ -427,6 +498,7 @@
     .sum-sec-hd--unassigned td { background: var(--s-doing-bg); color: var(--s-doing-fg); }
     .sum-sec-hd--staff      td { background: var(--band-bg);    color: var(--band-fg); }
     .sum-sec-hd--area       td { background: #e8f0fb;           color: #16315a; }
+    .sum-sec-hd--vehicle    td { background: #eef3e8;           color: #3a4a26; }
     .sum-view-row { display: flex; gap: 0.4rem; margin-bottom: 0.5rem; align-items: center; }
     .sum-view-btn {
       padding: 0.28rem 0.75rem; border: 1px solid var(--border); border-radius: 6px;
@@ -561,6 +633,17 @@
           <div id="summary-bulk-bar" hidden></div>
           <div id="summary-content"></div>
           <div id="summary-empty" class="msg" hidden>該当する物件がありません</div>
+
+          <!-- タイルタップで開く編集ドロワー（段階3） -->
+          <div id="sum-drawer-overlay" class="drw-overlay" hidden onclick="if(event.target===this)closeDrawer_()">
+            <div id="sum-drawer" class="drw-box" role="dialog" aria-modal="true">
+              <div class="drw-header">
+                <div id="drw-title" class="drw-title">─</div>
+                <button class="drw-close" onclick="closeDrawer_()" aria-label="閉じる">✕</button>
+              </div>
+              <div id="drw-body"></div>
+            </div>
+          </div>
         </div>
 
         <!-- 備品パネル -->
@@ -698,6 +781,15 @@
       summaryRows:            [],
       summaryFilter:          '',
       summaryView:            'staff',
+      summaryLayout:          (function () {
+        // 段階3でタイルがタップ編集に対応したため、既定をタイルにする。
+        // 以前「テーブル」を選んだ人はその選択を維持する。
+        try { return localStorage.getItem('pcAdminSummaryLayout') === 'table' ? 'table' : 'tiles'; }
+        catch (e) { return 'tiles'; }
+      })(),
+      progressData:           {},
+      vehByStaff:             {},
+      drawerProp:             null,
       summaryChips:           { incomplete: false, problem: false, unassigned: false },
       supplyRows:             [],
       currentTab:             'summary',
@@ -1024,6 +1116,24 @@
         '</tr>';
     }
 
+    // ビューに応じて行をグループ化する。車別は getVehicleBoard 由来の S.vehByStaff を使う。
+    // PcAdminSummary が無い場合は fallback の1グループを返す。
+    function groupSummaryRows_(sortedRows, view, fallbackGroup) {
+      var pas = window.PcAdminSummary;
+      if (!pas) return [fallbackGroup];
+      if (view === 'vehicle') return pas.groupRowsByVehicle_(sortedRows, S.vehByStaff);
+      return pas.groupRowsForView_(sortedRows, view);
+    }
+
+    // 地図ビュー（段階4）の枠だけ。実際の地図（物件→座標の描画）は M4 で入れる。
+    function buildMapFrame_() {
+      return '<div class="sum-map-frame">' +
+        '<div class="sum-map-icon">🗺</div>' +
+        '<div class="sum-map-title">地図表示は準備中です</div>' +
+        '<div class="sum-map-note">物件を地図上に表示する機能は、のちほど（M4）で対応します。</div>' +
+        '</div>';
+    }
+
     function buildUnifiedTable_(allRows) {
       var COLS = 8;
       var pas  = window.PcAdminSummary;
@@ -1034,8 +1144,8 @@
       var otherRows      = allRows.filter(function(r) { return !!r.assignedStaff && r.status !== 'PROBLEM'; });
 
       var sortedOthers = pas ? pas.sortRowsForView_(otherRows, view) : otherRows;
-      var groups       = pas ? pas.groupRowsForView_(sortedOthers, view)
-                             : [{ key: '__time__', label: '', rows: sortedOthers }];
+      var groups       = groupSummaryRows_(sortedOthers, view,
+                           { key: '__time__', label: '', rows: sortedOthers });
 
       var visibleProps = allRows.map(function(r) { return r.propertyName; });
       var selAll = visibleProps.length > 0 && visibleProps.every(function(p) { return S.summarySelected[p]; });
@@ -1069,7 +1179,8 @@
         if (grp.key === '__time__') {
           grp.rows.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
         } else {
-          var hdClass = view === 'area' ? 'sum-sec-hd--area' : 'sum-sec-hd--staff';
+          var hdClass = view === 'area' ? 'sum-sec-hd--area'
+                      : view === 'vehicle' ? 'sum-sec-hd--vehicle' : 'sum-sec-hd--staff';
           var doneC   = grp.rows.filter(function(r) { return r.status === 'DONE'; }).length;
           var doingC  = grp.rows.filter(function(r) { return r.status === 'DOING'; }).length;
           var detail  = '';
@@ -1124,7 +1235,13 @@
       if (viewEl) {
         viewEl.innerHTML =
           '<button class="sum-view-btn' + (S.summaryView === 'staff' ? ' active' : '') + '" onclick="setView(\'staff\')">スタッフ別</button>' +
-          '<button class="sum-view-btn' + (S.summaryView === 'area'  ? ' active' : '') + '" onclick="setView(\'area\')">エリア別</button>';
+          '<button class="sum-view-btn' + (S.summaryView === 'area'  ? ' active' : '') + '" onclick="setView(\'area\')">エリア別</button>' +
+          '<button class="sum-view-btn' + (S.summaryView === 'vehicle' ? ' active' : '') + '" onclick="setView(\'vehicle\')">車別</button>' +
+          '<button class="sum-view-btn' + (S.summaryView === 'map' ? ' active' : '') + '" onclick="setView(\'map\')">🗺 地図</button>' +
+          '<span class="sum-layout-toggle">' +
+          '<button class="sum-view-btn' + (S.summaryLayout === 'table' ? ' active' : '') + '" onclick="setLayout(\'table\')">テーブル</button>' +
+          '<button class="sum-view-btn' + (S.summaryLayout === 'tiles' ? ' active' : '') + '" onclick="setLayout(\'tiles\')">タイル</button>' +
+          '</span>';
       }
 
       var chipEl = document.getElementById('summary-chip-row');
@@ -1134,6 +1251,14 @@
           '<button class="sum-chip' + (ch.incomplete  ? ' active' : '') + '" onclick="toggleChip(\'incomplete\')">未完了のみ</button>' +
           '<button class="sum-chip sum-chip--problem' + (ch.problem    ? ' active' : '') + '" onclick="toggleChip(\'problem\')">問題</button>' +
           '<button class="sum-chip sum-chip--unassigned' + (ch.unassigned ? ' active' : '') + '" onclick="toggleChip(\'unassigned\')">担当未定</button>';
+      }
+
+      // 地図ビュー（段階4）：枠だけ表示する。実際の地図は M4 で入れる。
+      if (S.summaryView === 'map') {
+        document.getElementById('summary-empty').hidden = true;
+        document.getElementById('summary-content').innerHTML = buildMapFrame_();
+        updateBulkBar_();
+        return;
       }
 
       var pas  = window.PcAdminSummary;
@@ -1150,8 +1275,9 @@
         return;
       }
       document.getElementById('summary-empty').hidden = true;
-      document.getElementById('summary-content').innerHTML = buildUnifiedTable_(rows);
-      // indeterminate: 一部だけ選択されているとき
+      document.getElementById('summary-content').innerHTML =
+        S.summaryLayout === 'tiles' ? buildTileView_(rows) : buildUnifiedTable_(rows);
+      // indeterminate: 一部だけ選択されているとき（テーブル表示のときのみ）
       var allChkEl = document.getElementById('sum-select-all');
       if (allChkEl) {
         var vProps = rows.map(function(r) { return r.propertyName; });
@@ -1174,6 +1300,206 @@
       renderSummary();
     }
 
+    function setLayout(l) {
+      S.summaryLayout = (l === 'tiles') ? 'tiles' : 'table';
+      try { localStorage.setItem('pcAdminSummaryLayout', S.summaryLayout); } catch (e) {}
+      // タイル表示は閲覧専用でチェックボックスが無いため、選択状態は持ち越さない。
+      if (S.summaryLayout === 'tiles') S.summarySelected = {};
+      renderSummary();
+    }
+
+    // ── タイル表示（段階2・閲覧専用。担当変更/一括はテーブル表示で行う）──
+    function buildSummaryTile_(r, idx) {
+      var stCls = (window.PcAdminSummary && window.PcAdminSummary.statusRowClass_)
+        ? window.PcAdminSummary.statusRowClass_(r.status)
+        : 'row-todo';
+      var name     = esc(shortName(r.propertyName));
+      var staffTxt = r.assignedStaff ? esc(r.assignedStaff) : '未設定';
+      var staffCls = r.assignedStaff ? 'sum-tile-staff' : 'sum-tile-staff unassigned';
+      var areaDisp = window.PcAdminSummary
+        ? window.PcAdminSummary.getAreaDisplayName_(r.area) : (r.area || '');
+      var statusHtml;
+      if (r.status === 'PROBLEM' && r.problemType) {
+        var typeJa = PROBLEM_TYPE_JA[r.problemType] || r.problemType;
+        statusHtml = '<span class="badge badge-problem" title="' + esc(r.problemMemo || '') + '">⚠ ' + esc(typeJa) + '</span>';
+      } else {
+        statusHtml = statusBadge(r.status);
+      }
+      var times = '';
+      if (r.startedAt)        times += fmtTime(r.startedAt);
+      if (r.effectiveEndTime) times += (times ? '→' : '') + fmtTime(r.effectiveEndTime);
+      var checkin = r.checkinTime ? '<span class="sum-checkin-time">' + esc(r.checkinTime) + '</span>' : '';
+      var line2 = (areaDisp || checkin)
+        ? '<div class="sum-tile-meta"><span class="sum-tile-area">' + esc(areaDisp) + '</span>' + checkin + '</div>'
+        : '';
+      return '<div class="sum-tile ' + stCls + '" data-prop="' + esc(r.propertyName) + '" title="' + esc(r.propertyName) + '">' +
+        '<div class="sum-tile-top"><span class="sum-tile-num">' + idx + '</span>' +
+        '<span class="sum-tile-name">' + name + '</span></div>' +
+        '<div class="sum-tile-meta">' + statusHtml +
+        '<span class="' + staffCls + '">' + staffTxt + '</span>' +
+        (times ? '<span class="sum-tile-time">' + times + '</span>' : '') + '</div>' +
+        line2 +
+        '</div>';
+    }
+
+    function buildTileView_(allRows) {
+      var pas  = window.PcAdminSummary;
+      var view = S.summaryView;
+
+      var problemRows    = allRows.filter(function(r) { return r.status === 'PROBLEM'; });
+      var unassignedRows = allRows.filter(function(r) { return !r.assignedStaff && r.status !== 'PROBLEM'; });
+      var otherRows      = allRows.filter(function(r) { return !!r.assignedStaff && r.status !== 'PROBLEM'; });
+
+      var sortedOthers = pas ? pas.sortRowsForView_(otherRows, view) : otherRows;
+      var groups       = groupSummaryRows_(sortedOthers, view,
+                           { key: '__none__', label: '', rows: sortedOthers });
+
+      function section(hdHtml, hdCls, items) {
+        var h = '<div class="sum-tsec"><div class="sum-tsec-hd ' + hdCls + '">' + hdHtml + '</div><div class="sum-tiles">';
+        items.forEach(function(r, i) { h += buildSummaryTile_(r, i + 1); });
+        return h + '</div></div>';
+      }
+
+      var html = '';
+      if (problemRows.length) {
+        html += section('⚠ 問題あり ' + problemRows.length + ' 件', 'sum-tsec-hd--problem', problemRows);
+      }
+      if (unassignedRows.length) {
+        var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
+        html += section('<span>⚠ 担当未定 ' + uSorted.length + ' 件</span>' +
+          '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>',
+          'sum-tsec-hd--unassigned', uSorted);
+      }
+      groups.forEach(function(grp) {
+        var st = pas ? pas.sectionStats_(grp.rows)
+                     : { total: grp.rows.length, done: 0, remain: grp.rows.length };
+        var hdCls = view === 'area' ? 'sum-tsec-hd--area'
+                  : view === 'vehicle' ? 'sum-tsec-hd--vehicle' : 'sum-tsec-hd--staff';
+        var hd = '<span>' + esc(grp.label) + '</span>' +
+          '<span class="sum-tsec-remain">残り' + st.remain + '件（完了 ' + st.done + '/' + st.total + '）</span>';
+        html += section(hd, hdCls, grp.rows);
+      });
+      return html;
+    }
+
+    // ── 編集ドロワー（段階3）── タイルタップで状態・担当を編集 ──
+    function summaryRowByProp_(prop) {
+      var found = null;
+      S.summaryRows.forEach(function(r) { if (r.propertyName === prop) found = r; });
+      return found;
+    }
+
+    function openDrawer_(prop) {
+      if (!summaryRowByProp_(prop)) return;
+      S.drawerProp = prop;
+      renderDrawer_();
+      var ov = document.getElementById('sum-drawer-overlay');
+      if (ov) ov.hidden = false;
+    }
+
+    function closeDrawer_() {
+      S.drawerProp = null;
+      var ov = document.getElementById('sum-drawer-overlay');
+      if (ov) ov.hidden = true;
+    }
+
+    function renderDrawer_() {
+      var prop = S.drawerProp;
+      if (!prop) return;
+      var row = summaryRowByProp_(prop);
+      if (!row) { closeDrawer_(); return; }
+
+      document.getElementById('drw-title').textContent = shortName(prop);
+
+      var st  = row.status;
+      var dis = _drawerStatusPending ? ' disabled' : '';
+      function sbtn(val, label, actCls) {
+        var active = (st === val) ? ' active ' + actCls : '';
+        return '<button class="drw-status-btn' + active + '"' + dis +
+          ' onclick="drawerSetStatus_(\'' + val + '\')">' + label + '</button>';
+      }
+
+      var problemHtml = (row.status === 'PROBLEM' && row.problemType)
+        ? '<div class="drw-sec"><div class="drw-problem">⚠ ' +
+            esc(PROBLEM_TYPE_JA[row.problemType] || row.problemType) +
+            (row.problemMemo ? '：' + esc(row.problemMemo) : '') + '</div></div>'
+        : '';
+
+      document.getElementById('drw-body').innerHTML =
+        '<div class="drw-sec"><div class="drw-label">清掃の状況</div>' +
+        '<div class="drw-status-row">' +
+          sbtn('TODO', '未着手', 'act-todo') +
+          sbtn('DOING', '作業中', 'act-doing') +
+          sbtn('DONE', '完了', 'act-done') +
+        '</div></div>' +
+        problemHtml +
+        '<div class="drw-sec"><div class="drw-label">担当</div>' +
+          buildStaffSelect_(prop, row.assignedStaff || '') +
+        '</div>' +
+        '<div class="drw-note">状態はこの画面から変更できます。リネン・ゴミ・チェックの印、同日イン、対応件数は後日対応予定です。</div>';
+    }
+
+    var _drawerStatusPending = false;
+    function drawerSetStatus_(newStatus) {
+      var prop = S.drawerProp;
+      if (!prop || _drawerStatusPending) return;
+      var row = summaryRowByProp_(prop);
+      if (!row) return;
+      var oldStatus = row.status;
+      if (newStatus === oldStatus) return;
+
+      _drawerStatusPending = true;
+      row.status = newStatus;           // 楽観的更新
+      renderSummary();
+      renderDrawer_();
+
+      var known = (window.PcAdminSummary && window.PcAdminSummary.progressUpdatedAt_)
+        ? window.PcAdminSummary.progressUpdatedAt_(S.progressData, prop)
+        : (S.progressData[prop] ? (S.progressData[prop].updatedAt || '') : '');
+
+      callApi({
+        action:         'updateProgress',
+        propertyName:   prop,
+        date:           S.today,
+        fields:         { status: newStatus },
+        knownUpdatedAt: known
+      }).then(function(r) {
+        _drawerStatusPending = false;
+        if (r.ok) {
+          if (!S.progressData[prop]) S.progressData[prop] = { status: newStatus, updatedAt: '' };
+          S.progressData[prop].status = newStatus;
+          if (r.updatedAt) S.progressData[prop].updatedAt = r.updatedAt;
+          renderDrawer_();
+          showToast('状態を変更しました');
+          return;
+        }
+        row.status = oldStatus;
+        renderSummary();
+        renderDrawer_();
+        if (r.error === 'conflict') {
+          showToast('他の人が先に更新しました。再読込します');
+          closeDrawer_();
+          reloadSummary();
+        } else {
+          showToast('状態変更エラー: ' + (r.error || '不明'));
+        }
+      }).catch(function(e) {
+        _drawerStatusPending = false;
+        row.status = oldStatus;
+        renderSummary();
+        renderDrawer_();
+        showToast('通信エラー: ' + (e.message || '不明'));
+      });
+    }
+
+    // タイルタップでドロワーを開く（#summary-content は再描画されても要素自体は残るので委譲で拾える）
+    document.getElementById('summary-content').addEventListener('click', function(e) {
+      var tile = e.target.closest('.sum-tile');
+      if (!tile) return;
+      var prop = tile.getAttribute('data-prop');
+      if (prop) openDrawer_(prop);
+    });
+
     function toggleChip(chip) {
       S.summaryChips[chip] = !S.summaryChips[chip];
       renderSummary();
@@ -1186,6 +1512,35 @@
         .then(function(r)  { _summaryPending = null; return r; })
         .catch(function(e) { _summaryPending = null; throw e; });
       return _summaryPending;
+    }
+
+    // 進捗データ（CleanProgress）を取り込む。status の編集時の競合検出トークン（updatedAt）用。
+    // 失敗しても一覧表示は止めない（ベストエフォート）。
+    function loadProgressData_() {
+      return callApi({ action: 'getProgress', date: S.today })
+        .then(function(pr) {
+          var map = {};
+          if (pr && pr.ok) {
+            (pr.progress || []).forEach(function(p) {
+              map[p.property] = { status: p.status || 'TODO', updatedAt: p.updatedAt || '' };
+            });
+          }
+          S.progressData = map;
+        })
+        .catch(function() {});
+    }
+
+    // 配車データ（getVehicleBoard）を取り込み、車別ビュー用に「担当者→乗る車」を作る。
+    // 失敗しても一覧表示は止めない（ベストエフォート）。車別ビューのときだけ再描画する。
+    function loadVehicleBoard_() {
+      return callApi({ action: 'getVehicleBoard', date: S.today })
+        .then(function(vb) {
+          S.vehByStaff = (vb && vb.ok && window.PcAdminSummary)
+            ? window.PcAdminSummary.buildVehicleByStaff_(vb.vehicles || [])
+            : {};
+          if (S.summaryView === 'vehicle') renderSummary();
+        })
+        .catch(function() {});
     }
 
     function initSummary() {
@@ -1223,6 +1578,8 @@
 
         document.getElementById('app').hidden = false;
         applySummaryData(r);
+        loadProgressData_();
+        loadVehicleBoard_();
         document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
         startAutoRefresh();
         fetchPendingSupplyCount_();
@@ -1251,6 +1608,8 @@
           return;
         }
         applySummaryData(r);
+        loadProgressData_();
+        loadVehicleBoard_();
         document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
       }).catch(function(e) {
         document.getElementById('summary-loading').hidden = true;
@@ -1281,6 +1640,7 @@
           window.scrollTo(0, scrollY);
           document.getElementById('summary-last-updated').textContent = '最終更新 ' + nowHHMM();
         }).catch(function() {});
+      if (!S.staffChangePending) { loadProgressData_(); loadVehicleBoard_(); }
     }
 
     function startAutoRefresh() {
