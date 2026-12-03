@@ -191,6 +191,27 @@
     return { head: s, tail: '' };
   }
 
+  /**
+   * cleanerNamesFromList_: getCleanerList の cleaners から、列に出す清掃員名の配列を作る。
+   *  - active が false の人だけ外す（Active=FALSE の除外）。
+   *  - active が無い（undefined）／true はそのまま残す。これにより GAS 側が未反映で
+   *    active を返さない場合でも従来どおり全員出る（画面が壊れない・後方互換）。
+   *  - 文字列だけの要素（古い形）も名前として扱う。
+   *  - 空名は除き、重複名はまとめる（出現順を保つ）。
+   * @param {Array} list - getCleanerList の cleaners（[{name, canReport?, active?}] または [string]）
+   * @returns {string[]}
+   */
+  function cleanerNamesFromList_(list) {
+    var seen = {}, out = [];
+    (list || []).forEach(function(c) {
+      // active === false のときだけ外す（undefined/true は残す＝後方互換）
+      if (c && typeof c === 'object' && c.active === false) return;
+      var name = (c && typeof c === 'object') ? (c.name || '') : String(c == null ? '' : c);
+      if (name && !seen[name]) { seen[name] = true; out.push(name); }
+    });
+    return out;
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -200,7 +221,8 @@
       buildPrevStaffMap_:            buildPrevStaffMap_,
       groupItemsByArea_:             groupItemsByArea_,
       shortName_:                    shortName_,
-      splitNameTail_:                splitNameTail_
+      splitNameTail_:                splitNameTail_,
+      cleanerNamesFromList_:         cleanerNamesFromList_
     };
     return;
   }
@@ -400,13 +422,6 @@
     try { var v = window.localStorage.getItem(k); return v == null ? def : v; } catch (e) { return def; }
   }
   function lsSet_(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
-
-  // 重複名をまとめた名簿（出現順を保つ）
-  function dedupeNames_(names) {
-    var seen = {}, out = [];
-    (names || []).forEach(function(n) { if (n && !seen[n]) { seen[n] = true; out.push(n); } });
-    return out;
-  }
 
   // 実際に列に出す清掃員。「今日入れる人だけ」が ON かつ誰か選ばれていれば、その人だけ。
   function effectiveCleaners_() {
@@ -751,11 +766,9 @@
       state.allItems = dateData.items || [];
       state.items = state.allItems.filter(function(i) { return !i.cancelled; });
       state.latestUpdatedAt = dateData.latestUpdatedAt || null;
-      // 名簿。重複名はまとめる（同じ名前の列は1つに）。
-      // 注: Active=FALSE の除外は getCleanerList が Active を返さないため未対応（報告書参照）。
-      state.cleaners = dedupeNames_((cr.cleaners || []).map(function(c) {
-        return typeof c === 'object' ? (c.name || '') : String(c || '');
-      }).filter(function(n) { return n; }));
+      // 名簿。Active=FALSE の人は外し、重複名はまとめる（同じ名前の列は1つに）。
+      // getCleanerList が active を返さない（旧 GAS）場合は全員 true 扱い＝従来どおり全員出る。
+      state.cleaners = cleanerNamesFromList_(cr.cleaners);
       state.prevByProp = (gs && gs.ok) ? buildPrevStaffMap_(gs.rows || []) : {};
       state.areas = (as && as.ok && Array.isArray(as.areas)) ? as.areas : [];
 
@@ -1014,7 +1027,8 @@
     buildPrevStaffMap_:            buildPrevStaffMap_,
     groupItemsByArea_:             groupItemsByArea_,
     shortName_:                    shortName_,
-    splitNameTail_:                splitNameTail_
+    splitNameTail_:                splitNameTail_,
+    cleanerNamesFromList_:         cleanerNamesFromList_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
