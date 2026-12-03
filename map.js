@@ -260,9 +260,30 @@
     });
   }
 
-  // 画面に公開する糊付け（map.html から呼ぶ）。
+  // M4: 地図を壊さずにサイズを測り直す。pc-admin の地図ビューに戻ったときなど、
+  // コンテナが隠れていてサイズ 0 だった後に表示されたら呼ぶ。
+  function invalidate_() {
+    if (_state.map && typeof _state.map.invalidateSize === 'function') {
+      _state.map.invalidateSize();
+    }
+  }
+
+  // M4: ピンだけ取り直して描き直す（「更新」用）。地図インスタンスは作り直さない。
+  function reload_() {
+    if (!_state.map) return Promise.resolve();
+    return Promise.resolve(loadProps_()).then(function (props) {
+      _state.props = Array.isArray(props) ? props : [];
+      drawMarkers_();
+      renderLegend_();
+    });
+  }
+
+  // 画面に公開する糊付け（map.html・pc-admin.html から呼ぶ）。
   if (typeof global !== 'undefined') {
-    global.DispatchMap = { initMap_: initMap_, setMode_: setMode_ };
+    global.DispatchMap = {
+      initMap_: initMap_, setMode_: setMode_,
+      invalidate_: invalidate_, reload_: reload_
+    };
   }
 
   // Node テスト用（ブラウザでは module が無いので無視される）。
