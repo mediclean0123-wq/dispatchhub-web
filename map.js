@@ -1,13 +1,14 @@
-// map.js — 物件の地図（マップ）表示のロジック（M2）
+// map.js — 物件の地図（マップ）表示のロジック（M2 → M3）
 //
 // 役割分担：
 //   - 純関数（色の割り当て・凡例・表示範囲・ポップアップ HTML・経路線の組み立て）は
 //     Node でテストする（tests/test-map.js）。
 //   - DOM / Leaflet / ネットワークの糊付けは薄く保つ（下の自己ブート部）。
 //
-// M2 の範囲：地図の画面そのものを作る。座標データはまだ GAS 側（GeoApi.js, M1）が
-//   無いので、このファイル内の getDummyProps_() のダミー座標（実在しない場所）だけを使う。
-//   M1 / M3 で callApi('getPropertyGeo') に差し替える（下の loadProps_ の TODO を参照）。
+// M3 の範囲：loadProps_ を認証つき GAS API（getPropertyGeo・today=1）に差し替え、
+//   その日の担当者・進捗・リネンを座標と一緒に受け取って描く。担当者別の色分けは
+//   M2 で用意済み（markerColorFor_ / pickAssigneeColor_ / buildLegend_ の 'assignee' モード）。
+//   callApi と idToken は initMap_ の呼び出し側（map.html）から注入する。
 //
 // 公開リポジトリ（dispatchhub-web）なので、実際の住所・座標・物件名はここに書かない。
 
@@ -149,10 +150,11 @@
     return out;
   }
 
-  // ── ダミーデータ（M2 限定・実在しない場所） ───────────────────────────
+  // ── ダミーデータ（API 注入が無いときのフォールバック・実在しない場所） ──────
 
   // 実在しない座標（大西洋・ギニア湾沖の赤道付近、実在の物件とは無関係）。
-  // M1 / M3 でこの関数を callApi('getPropertyGeo') に差し替える。
+  // 本番は loadProps_ が callApi('getPropertyGeo', today=1) を使う。これは
+  // callApi が注入されなかった場合（単体確認など）のフォールバックとしてだけ残す。
   // 公開リポジトリなので、実際の住所・座標・物件名はここに置かない。
   function getDummyProps_() {
     return [
@@ -166,12 +168,29 @@
 
   // ── DOM / Leaflet の糊付け（薄く） ────────────────────────────────────
 
-  var _state = { mode: 'area', map: null, layer: null, routeLayer: null, props: [] };
+  var _state = {
+    mode: 'area', map: null, layer: null, routeLayer: null, props: [],
+    api: null, idToken: null, date: null
+  };
 
+  // 認証つき GAS API（getPropertyGeo・today=1）から、その日の物件を取得する。
+  // 返り値は Promise<Array>。api（callApi）が注入されていなければダミーにフォールバックする。
+  // 公開リポジトリには座標を置かないので、座標は必ずログイン後のこの API から取る。
   function loadProps_() {
-    // TODO(M1/M3): GeoApi.js ができたら callApi('getPropertyGeo') に差し替える。
-    //   認証つき GAS API から座標を取得する（公開リポジトリには座標を置かない）。
-    return getDummyProps_();
+    if (typeof _state.api !== 'function') {
+      return Promise.resolve(getDummyProps_());
+    }
+    return _state.api({
+      action:  'getPropertyGeo',
+      today:   1,
+      date:    _state.date || undefined,
+      idToken: _state.idToken
+    }).then(function (resp) {
+      if (!resp || !resp.ok || !Array.isArray(resp.props)) return [];
+      // API のフィールド名（name/lat/lng/area/assignee/status/linen）は
+      // この画面が使う prop の形とそろえてあるので、そのまま描画に渡せる。
+      return resp.props;
+    });
   }
 
   function renderLegend_() {
@@ -213,25 +232,32 @@
     renderLegend_();
   }
 
-  function initMap_() {
-    if (typeof L === 'undefined' || typeof document === 'undefined') return;
-    _state.props = loadProps_();
+  // opts: { idToken, callApi, date }（map.html から注入）。Promise を返す（props 取得が非同期のため）。
+  function initMap_(opts) {
+    if (typeof L === 'undefined' || typeof document === 'undefined') return Promise.resolve();
+    opts = opts || {};
+    _state.api     = (typeof opts.callApi === 'function') ? opts.callApi : null;
+    _state.idToken = opts.idToken || null;
+    _state.date    = opts.date || null;
+
     _state.map = L.map('map');
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors'
     }).addTo(_state.map);
 
-    var bounds = computeBounds_(_state.props);
-    if (bounds) _state.map.fitBounds(bounds, { padding: [40, 40] });
-    else _state.map.setView([0, 0], 2);
-
     var areaBtn = document.getElementById('map-mode-area');
     var asgBtn  = document.getElementById('map-mode-assignee');
     if (areaBtn) areaBtn.addEventListener('click', function () { setMode_('area'); });
     if (asgBtn)  asgBtn.addEventListener('click', function () { setMode_('assignee'); });
 
-    setMode_('area');
+    return Promise.resolve(loadProps_()).then(function (props) {
+      _state.props = Array.isArray(props) ? props : [];
+      var bounds = computeBounds_(_state.props);
+      if (bounds) _state.map.fitBounds(bounds, { padding: [40, 40] });
+      else _state.map.setView([35.68, 139.76], 10);  // 座標ゼロ件のときは東京あたりを表示
+      setMode_('area');
+    });
   }
 
   // 画面に公開する糊付け（map.html から呼ぶ）。

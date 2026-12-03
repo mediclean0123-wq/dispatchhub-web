@@ -114,11 +114,6 @@
       <span id="header-date" style="font-size:0.82rem;opacity:0.9;"></span>
     </div>
 
-    <!-- M2 のあいだはダミー座標。M1/M3 で GAS の認証つき API に差し替える。 -->
-    <div class="dummy-banner">
-      ダミー表示です（座標データは未接続）。実際の物件・座標は GAS 側（M1）ができてから表示されます。
-    </div>
-
     <div class="map-toolbar">
       <span class="tb-label">ピンの色：</span>
       <button id="map-mode-area" class="mode-btn active" type="button">エリア色</button>
@@ -163,10 +158,16 @@
       callApi({ action: 'whoami', idToken: idToken }).then(function (resp) {
         if (!resp || !resp.ok || resp.role !== 'ADMIN') { showNoAccess(); return; }
         hide('loading'); show('app');
+        var today = todayJst();
         var hd = document.getElementById('header-date');
-        if (hd) hd.textContent = todayJst();
+        if (hd) hd.textContent = today;
         // Leaflet はコンテナが表示されてからサイズを測るので、app を出した後に初期化する。
-        if (window.DispatchMap) window.DispatchMap.initMap_();
+        // 座標＋その日の担当・進捗・リネンは、認証つき API（getPropertyGeo・today=1）から取る。
+        if (window.DispatchMap) {
+          Promise.resolve(
+            window.DispatchMap.initMap_({ idToken: idToken, callApi: callApi, date: today })
+          ).catch(function (e) { showError(e && e.message); });
+        }
       }).catch(function (e) { showError(e && e.message); });
     }
 
