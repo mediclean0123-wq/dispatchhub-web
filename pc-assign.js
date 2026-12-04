@@ -212,6 +212,81 @@
     return out;
   }
 
+  // ── 「今日は休み」（欠勤）の扱い ─────────────────────────────────────────────
+  // 休みの状態は日付ごとに localStorage に保存する。保存できない環境でも画面は動く
+  // （読み書きは必ず try/catch で包み、失敗しても空の集合として扱う）。
+
+  /** absentStorageKey_: 日付ごとの保存キー。日付が違えば別のキーになる（その日の分だけ読む）。 */
+  function absentStorageKey_(date) {
+    return 'pcAssign.absent.' + (date == null ? '' : String(date));
+  }
+
+  /** parseAbsentArray_: 保存された JSON 文字列を名前の配列に戻す。壊れていても [] を返す。 */
+  function parseAbsentArray_(raw) {
+    if (!raw) return [];
+    try {
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr.filter(function(n) { return typeof n === 'string' && n; });
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /** absentArrayFromSet_: { [name]: true } を名前の配列にする（excludeStaff・保存で使う）。 */
+  function absentArrayFromSet_(set) {
+    var out = [];
+    for (var k in set) {
+      if (Object.prototype.hasOwnProperty.call(set, k) && set[k]) out.push(k);
+    }
+    return out;
+  }
+
+  /**
+   * readAbsentFromStorage_: storage（localStorage 互換）から、その日の休みの名前配列を読む。
+   * storage が無い・getItem が投げる環境でも必ず [] を返す（画面を止めない）。
+   */
+  function readAbsentFromStorage_(storage, date) {
+    try {
+      if (!storage || typeof storage.getItem !== 'function') return [];
+      return parseAbsentArray_(storage.getItem(absentStorageKey_(date)));
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /**
+   * writeAbsentToStorage_: その日の休みの集合を storage に保存する。
+   * 保存できた場合 true、storage が無い・setItem が投げる場合は false（でも投げない）。
+   */
+  function writeAbsentToStorage_(storage, date, set) {
+    try {
+      if (!storage || typeof storage.setItem !== 'function') return false;
+      storage.setItem(absentStorageKey_(date), JSON.stringify(absentArrayFromSet_(set)));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /**
+   * filterSuggestionsByAbsent_: 自動提案マップから「休みの人を割り当てている提案」を捨てる。
+   * バックエンドが excludeStaff を無視しても、休みの人が提案に残らないようにする最後の防波堤。
+   * @param {Object} suggestionMap - buildSuggestionMap_ の戻り値 { [pn]: {staff, reason} }
+   * @param {Object} absentSet     - { [name]: true } 休みの人
+   * @returns {Object} 新しいマップ（休みの人の提案は含まない）
+   */
+  function filterSuggestionsByAbsent_(suggestionMap, absentSet) {
+    var out = {};
+    for (var pn in suggestionMap) {
+      if (!Object.prototype.hasOwnProperty.call(suggestionMap, pn)) continue;
+      var s = suggestionMap[pn];
+      if (s && s.staff && absentSet && absentSet[s.staff]) continue; // 休みの人の提案は捨てる
+      out[pn] = s;
+    }
+    return out;
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -222,7 +297,13 @@
       groupItemsByArea_:             groupItemsByArea_,
       shortName_:                    shortName_,
       splitNameTail_:                splitNameTail_,
-      cleanerNamesFromList_:         cleanerNamesFromList_
+      cleanerNamesFromList_:         cleanerNamesFromList_,
+      absentStorageKey_:             absentStorageKey_,
+      parseAbsentArray_:             parseAbsentArray_,
+      absentArrayFromSet_:           absentArrayFromSet_,
+      readAbsentFromStorage_:        readAbsentFromStorage_,
+      writeAbsentToStorage_:         writeAbsentToStorage_,
+      filterSuggestionsByAbsent_:    filterSuggestionsByAbsent_
     };
     return;
   }
@@ -386,6 +467,18 @@
     '  display: block; white-space: normal; word-break: break-all;',
     '  line-height: 1.02; font-size: 0.68rem; margin-top: 1px; }',
 
+    /* 「今日は休み」トグル（見出しの ①②件数の右の小さな「休」） */
+    '.pa-cl-absent-tgl {',
+    '  flex: 0 0 auto; cursor: pointer; user-select: none; font-size: 0.6rem;',
+    '  color: #bbb; border: 1px solid #ddd; border-radius: 3px;',
+    '  padding: 0 2px; margin-left: 1px; line-height: 1.3; }',
+    '.pa-cl-absent-tgl.on {',
+    '  color: #c62828; border-color: #ef9a9a; background: #ffebee; font-weight: bold; }',
+    /* 休みの人の列は薄く見せる（手動では選べるが、自動提案の候補からは外れる） */
+    '.pa-tbl thead th.pa-cl-col.pa-cl-absent .pa-cl-name {',
+    '  opacity: 0.45; text-decoration: line-through; }',
+    '.pa-tbl td.pa-cl-col.pa-cl-absent .pa-dot { opacity: 0.3; }',
+
     /* 車ごとのドライバー・バー（表の上） */
     '.pa-driverbar { flex: 0 0 auto; }',
 
@@ -405,6 +498,7 @@
     viewCleaners:    [],    // 実際に列に出す清掃員（「今日入れる人だけ」フィルタ後）
     todayOnly:       false, // 今日入れる人だけ表示
     todaySet:        {},    // { [name]: true } 今日入れる人（localStorage 保存）
+    absentSet:       {},    // { [name]: true } 今日は休みの人（日付ごとに localStorage 保存）
     latestUpdatedAt: null,
     selections:      {},
     conflictProps:   {},
@@ -426,6 +520,20 @@
     try { var v = window.localStorage.getItem(k); return v == null ? def : v; } catch (e) { return def; }
   }
   function lsSet_(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+
+  // その日の「休み」集合を localStorage から読む（読めない環境でも空集合で動く）
+  function loadAbsentSet_(date) {
+    var set = {};
+    var names = readAbsentFromStorage_(
+      (typeof window !== 'undefined') ? window.localStorage : null, date);
+    names.forEach(function(n) { set[n] = true; });
+    return set;
+  }
+  // 現在の日付の「休み」集合を保存する（保存できなくても例外を投げない）
+  function persistAbsent_() {
+    writeAbsentToStorage_(
+      (typeof window !== 'undefined') ? window.localStorage : null, state.date, state.absentSet);
+  }
 
   // 実際に列に出す清掃員。「今日入れる人だけ」が ON かつ誰か選ばれていれば、その人だけ。
   function effectiveCleaners_() {
@@ -511,7 +619,8 @@
       var dot = current === cname
         ? (isConf ? 'pa-dot conflict' : 'pa-dot selected')
         : (sugStaff === cname ? 'pa-dot suggested' : 'pa-dot');
-      h += '<td class="pa-cl-col pa-cell" data-prop="' + esc(pn) + '" data-staff="' + esc(cname) + '">' +
+      var cellAbsent = state.absentSet[cname] ? ' pa-cl-absent' : '';
+      h += '<td class="pa-cl-col pa-cell' + cellAbsent + '" data-prop="' + esc(pn) + '" data-staff="' + esc(cname) + '">' +
            '<span class="' + dot + '"></span></td>';
     }
 
@@ -543,9 +652,11 @@
     for (var ci = 0; ci < state.viewCleaners.length; ci++) {
       var cn = state.viewCleaners[ci];
       var picked = state.todaySet[cn] ? ' checked' : '';
-      hd += '<th class="pa-cl-col" title="' + esc(cn) + '">' +
+      var isAbsent = !!state.absentSet[cn];
+      hd += '<th class="pa-cl-col' + (isAbsent ? ' pa-cl-absent' : '') + '" title="' + esc(cn) + (isAbsent ? '（今日は休み）' : '') + '">' +
             '<span class="pa-cl-top"><input type="checkbox" class="pa-cl-pick" data-cleaner="' + esc(cn) + '"' + picked + ' title="今日入れる人に入れる">' +
-            '<span class="pa-cnt">' + (cc.counts[cn] || 0) + '</span></span>' +
+            '<span class="pa-cnt">' + (cc.counts[cn] || 0) + '</span>' +
+            '<span class="pa-cl-absent-tgl' + (isAbsent ? ' on' : '') + '" data-absent-cleaner="' + esc(cn) + '" title="今日は休み（自動提案の候補から外す）">休</span></span>' +
             '<span class="pa-cl-name">' + esc(cn) + '</span></th>';
     }
     hd += '<th class="pa-car-col">車・順番</th>';
@@ -734,6 +845,18 @@
     render();
   }
 
+  // 見出しの「休」をクリック＝その清掃員の「今日は休み」を切り替える（日付ごとに保存）
+  function onAbsentToggleClick(e) {
+    var el = (e.target && e.target.closest) ? e.target.closest('[data-absent-cleaner]') : null;
+    if (!el) return;
+    var name = el.getAttribute('data-absent-cleaner');
+    if (!name) return;
+    if (state.absentSet[name]) delete state.absentSet[name];
+    else                       state.absentSet[name] = true;
+    persistAbsent_();
+    render();
+  }
+
   // ── データ取得 ────────────────────────────────────────────────────────────────
 
   function loadData(preserveSelections) {
@@ -741,6 +864,8 @@
       state.selections    = {};
       state.conflictProps = {};
     }
+    // その日の「休み」をこの日付の分に切り替える（日付ごとに保存・復元）
+    state.absentSet = loadAbsentSet_(state.date);
     clearSuggestionsUi_();
 
     $('pa-loading').hidden      = false;
@@ -872,13 +997,20 @@
     if (!state.items.length) return;
     var btn = $('pa-suggest-btn'); if (btn) btn.disabled = true;
     $('pa-err').hidden = true;
-    _callApi({ action: 'getAutoAssignSuggestion', date: state.date }).then(function(r) {
+    // 休みの人は候補から外す。リクエストに excludeStaff を付けて送る。
+    _callApi({
+      action: 'getAutoAssignSuggestion',
+      date: state.date,
+      excludeStaff: absentArrayFromSet_(state.absentSet)
+    }).then(function(r) {
       if (btn) btn.disabled = false;
       if (!r || !r.ok) {
         $('pa-err').textContent = '自動提案エラー: ' + ((r && (r.reason || r.error)) || '不明');
         $('pa-err').hidden = false; return;
       }
-      state.suggestions = buildSuggestionMap_(r.suggestions || []);
+      // バックエンドが excludeStaff を無視しても、休みの人の提案は画面側で捨てる。
+      state.suggestions = filterSuggestionsByAbsent_(
+        buildSuggestionMap_(r.suggestions || []), state.absentSet);
       var cnt = 0;
       for (var k in state.suggestions) {
         if (Object.prototype.hasOwnProperty.call(state.suggestions, k) && state.suggestions[k].staff) cnt++;
@@ -935,6 +1067,7 @@
     state.selections  = {};
     state.conflictProps = {};
     state.saving      = false;
+    state.absentSet   = {};  // その日の分は loadData で読み込む
     // 「今日入れる人だけ表示」の状態を localStorage から復元
     state.todayOnly = lsGet_(LS_TODAY_ONLY, '0') === '1';
     state.todaySet  = {};
@@ -991,6 +1124,7 @@
     $('pa-apply-suggest-btn').addEventListener('click', applySuggestions);
     $('pa-clear-suggest-btn').addEventListener('click', clearSuggestions);
     container.addEventListener('click', onCellClick);
+    container.addEventListener('click', onAbsentToggleClick);
 
     // 「今日入れる人だけ表示」トグル
     $('pa-today-only').addEventListener('change', function() {
@@ -1035,7 +1169,13 @@
     groupItemsByArea_:             groupItemsByArea_,
     shortName_:                    shortName_,
     splitNameTail_:                splitNameTail_,
-    cleanerNamesFromList_:         cleanerNamesFromList_
+    cleanerNamesFromList_:         cleanerNamesFromList_,
+    absentStorageKey_:             absentStorageKey_,
+    parseAbsentArray_:             parseAbsentArray_,
+    absentArrayFromSet_:           absentArrayFromSet_,
+    readAbsentFromStorage_:        readAbsentFromStorage_,
+    writeAbsentToStorage_:         writeAbsentToStorage_,
+    filterSuggestionsByAbsent_:    filterSuggestionsByAbsent_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
