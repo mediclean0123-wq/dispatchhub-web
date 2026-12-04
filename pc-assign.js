@@ -521,18 +521,24 @@
   }
   function lsSet_(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
 
+  // window.localStorage の「プロパティ参照そのもの」が投げる環境がある
+  // （opaque origin の document では "Access is denied" になる）。
+  // 参照を必ず try/catch で包み、取れなければ null を返す（lsGet_/lsSet_ と同じ方針）。
+  function safeLocalStorage_() {
+    try { return (typeof window !== 'undefined') ? window.localStorage : null; }
+    catch (e) { return null; }
+  }
+
   // その日の「休み」集合を localStorage から読む（読めない環境でも空集合で動く）
   function loadAbsentSet_(date) {
     var set = {};
-    var names = readAbsentFromStorage_(
-      (typeof window !== 'undefined') ? window.localStorage : null, date);
+    var names = readAbsentFromStorage_(safeLocalStorage_(), date);
     names.forEach(function(n) { set[n] = true; });
     return set;
   }
   // 現在の日付の「休み」集合を保存する（保存できなくても例外を投げない）
   function persistAbsent_() {
-    writeAbsentToStorage_(
-      (typeof window !== 'undefined') ? window.localStorage : null, state.date, state.absentSet);
+    writeAbsentToStorage_(safeLocalStorage_(), state.date, state.absentSet);
   }
 
   // 実際に列に出す清掃員。「今日入れる人だけ」が ON かつ誰か選ばれていれば、その人だけ。
