@@ -343,10 +343,14 @@
     '.pa-prop-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; }',
     '.pa-pn-head { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }',
     '.pa-pn-tail { flex: 0 0 auto; white-space: nowrap; }',
-    '.pa-prop-marks { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 0.2rem; }',
-    '.pa-m-sdi { color: #1565c0; font-size: 0.64rem; background: #e3f2fd; border-radius: 3px; padding: 0 0.2rem; }',
-    '.pa-m-prev { color: #aaa; font-size: 0.66rem; max-width: 56px; overflow: hidden; text-overflow: ellipsis; }',
-    '.pa-m-sug { color: #00897b; font-size: 0.7rem; cursor: help; }',
+    /* 印の領域は上限を決めて縮む（はみ出しは左から隠す）。物件名の幅を守るため。 */
+    '.pa-prop-marks {',
+    '  flex: 0 1 auto; min-width: 0; max-width: 92px; overflow: hidden;',
+    '  display: inline-flex; align-items: center; gap: 0.2rem; justify-content: flex-end; }',
+    '.pa-m-sdi { flex: 0 0 auto; color: #1565c0; font-size: 0.64rem; background: #e3f2fd; border-radius: 3px; padding: 0 0.2rem; }',
+    '.pa-m-prev { flex: 0 1 auto; min-width: 0; color: #aaa; font-size: 0.66rem; max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+    /* 提案スロットは常に同じ幅を占める（提案の有無で物件名の幅が変わらないように） */
+    '.pa-m-sug { flex: 0 0 auto; display: inline-block; width: 15px; min-width: 15px; text-align: center; color: #00897b; font-size: 0.7rem; cursor: help; }',
     '.pa-unsaved-badge { color: #e65100; font-size: 0.64rem; background: #fff3e0; border: 1px solid #ffcc80; border-radius: 3px; padding: 0 0.2rem; }',
 
     /* 清掃員セル（ラジオ） */
@@ -479,8 +483,11 @@
     var marks = '';
     if (item.isSameDayIn) marks += '<span class="pa-m-sdi">同</span>';
     if (prev)     marks += '<span class="pa-m-prev">前:' + esc(prev) + '</span>';
-    if (sugStaff) marks += '<span class="pa-m-sug" title="提案: ' + esc(sugStaff) +
-                           (sug.reason ? '（' + esc(sug.reason) + '）' : '') + '">💡</span>';
+    // 提案の 💡 スロットは「常に」確保する（提案の有無で物件名の幅が変わらないようにする）。
+    // これをしないと、提案を表示したときだけ 💡 のぶん物件名が削られて左が切れて見える。
+    marks += '<span class="pa-m-sug"' +
+             (sugStaff ? ' title="提案: ' + esc(sugStaff) + (sug.reason ? '（' + esc(sug.reason) + '）' : '') + '"' : '') +
+             '>' + (sugStaff ? '💡' : '') + '</span>';
     if (isUnsvd)  marks += '<span class="pa-unsaved-badge">未</span>';
 
     var rowCls = isConf ? 'pa-row-conflict' : (isUnsvd ? 'pa-row-unsaved' : '');
