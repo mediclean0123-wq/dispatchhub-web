@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>オペレーター</title>
+  <script src="config.js"></script>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    [hidden] { display: none !important; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --green:  #00a84f;
+      --amber:  #f59e0b;
+      --red:    #ef4444;
+      --blue:   #1976d2;
+      --purple: #7c3aed;
+      --fg:     #1b1b1b;
+      --bg:     #eef1f4;
+      --card:   #fff;
+      --border: #e2e5e9;
+      --muted:  #7a7f87;
+      --manual: #fff3cd;
+    }
+    html, body { -webkit-text-size-adjust: 100%; }
+    body {
+      font-family: -apple-system, "Hiragino Sans", "Meiryo", sans-serif;
+      background: var(--bg); color: var(--fg); font-size: 15px; min-height: 100vh;
+      padding-bottom: 5.5rem; overflow-x: hidden;
+    }
+    button, select { font-family: inherit; }
+
+    /* ── ローディング / エラー ── */
+    .fill {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; min-height: 100vh;
+      padding: 2rem; text-align: center; gap: 1rem;
+    }
+    #error-view { color: #c00; }
+    .spin { display: inline-block; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── ヘッダー（上部固定・当番・日付・自動更新） ── */
+    .header {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--green); color: #fff;
+      padding: 0.55rem 0.8rem;
+      display: flex; flex-direction: column; gap: 0.4rem;
+    }
+    .header-row1 { display: flex; align-items: center; gap: 0.5rem; }
+    .header h1 { font-size: 0.95rem; font-weight: bold; flex: 1 1 auto; }
+    .refresh-ind {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      font-size: 0.72rem; background: rgba(255,255,255,0.18);
+      padding: 0.2rem 0.5rem; border-radius: 999px; white-space: nowrap;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #d1ffe0; }
+    .dot.pulsing { animation: pulse 0.9s ease-out; }
+    @keyframes pulse { 0% { transform: scale(0.6); opacity: 0.4; } 100% { transform: scale(1); opacity: 1; } }
+
+    .header-row2 { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .onduty {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      background: rgba(255,255,255,0.16); border-radius: 8px; padding: 0.25rem 0.5rem;
+      font-size: 0.82rem;
+    }
+    .onduty select {
+      background: #fff; color: var(--fg); border: none; border-radius: 6px;
+      padding: 0.25rem 0.4rem; font-size: 0.82rem; font-weight: bold; max-width: 9rem;
+    }
+    .onduty.unset { background: var(--red); font-weight: bold; }
+    .date-label { font-size: 0.85rem; font-weight: bold; margin-left: auto; }
+
+    /* ── 要対応帯（§6 の器だけ） ── */
+    .attention {
+      position: sticky; top: 0; z-index: 25;
+      background: #fff7ed; border-bottom: 1px solid #fed7aa;
+      padding: 0.5rem 0.8rem; display: flex; flex-direction: column; gap: 0.4rem;
+    }
+    .attention[hidden] { display: none; }
+    .attention-title { font-size: 0.8rem; font-weight: bold; color: #9a3412; }
+    .att-list { display: flex; flex-direction: column; gap: 0.35rem; }
+    .att-item {
+      display: flex; align-items: center; gap: 0.5rem;
+      background: #fff; border: 1px solid #fed7aa; border-radius: 8px;
+      padding: 0.4rem 0.55rem; font-size: 0.82rem;
+    }
+    .att-item.sev-warn  { border-color: var(--amber); }
+    .att-item.sev-alert { border-color: var(--red); background: #fef2f2; }
+    .att-icon { font-size: 1rem; }
+    .att-text { flex: 1 1 auto; line-height: 1.3; }
+    .att-min { font-weight: bold; color: #9a3412; }
+    .att-item.sev-alert .att-min { color: var(--red); }
+    .att-ok {
+      border: none; background: var(--green); color: #fff; border-radius: 6px;
+      padding: 0.3rem 0.6rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; white-space: nowrap;
+    }
+
+    /* ── ボード ── */
+    .board { padding: 0.7rem 0.6rem; display: flex; flex-direction: column; gap: 0.8rem; }
+    .vehicle {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden;
+    }
+    .veh-head {
+      display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+      padding: 0.55rem 0.65rem; background: #f1f6ff; border-bottom: 1px solid var(--border);
+    }
+    .veh-name { font-weight: bold; font-size: 0.92rem; }
+    .veh-driver { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; min-width: 0; }
+    .veh-driver select {
+      background: #fff; color: var(--fg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 0.3rem 0.4rem; font-size: 0.82rem; font-weight: bold;
+      max-width: 8.5rem;
+    }
+    .veh-stage { font-size: 0.72rem; color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.15rem 0.45rem; }
+
+    .stops { display: flex; flex-direction: column; }
+    .stop {
+      display: flex; align-items: flex-start; gap: 0.55rem;
+      padding: 0.6rem 0.65rem; border-top: 1px solid #f0f0f0; cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .stop:first-child { border-top: none; }
+    .stop:active { background: #f7fbff; }
+    .stop.manual { background: var(--manual); }
+    .stop-seq {
+      flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+      background: #eef1f4; color: var(--muted); font-size: 0.8rem; font-weight: bold;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .stop-body { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
+    .stop-line1 { display: flex; align-items: baseline; gap: 0.4rem; flex-wrap: wrap; }
+    .stop-time { font-weight: bold; font-size: 0.9rem; }
+    .stop-prop { font-size: 0.9rem; }
+    .stop-line2 { font-size: 0.8rem; color: #444; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+    .cleaner-tag { color: #333; }
+    .instr-tag { color: var(--blue); font-weight: bold; }
+    .manual-mark { font-size: 0.72rem; color: #8a6d00; font-weight: bold; }
+
+    .pill { font-size: 0.72rem; border-radius: 999px; padding: 0.12rem 0.45rem; font-weight: bold; white-space: nowrap; }
+    .pill.plan    { background: #eef1f4; color: #666; }
+    .pill.running { background: #e3f2fd; color: var(--blue); }
+    .pill.done    { background: #e8f8ee; color: var(--green); }
+    .pill.late    { background: #fff4e5; color: #b26a00; }
+    .pill.cancel  { background: #fde8e8; color: var(--red); text-decoration: line-through; }
+    .pill.cand    { background: #fff4e5; color: #b26a00; }
+    .pill.unassigned { background: #fde8e8; color: var(--red); }
+
+    .reorder { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.15rem; }
+    .reorder button {
+      width: 1.9rem; height: 1.6rem; border: 1px solid var(--border); background: #fff;
+      border-radius: 6px; font-size: 0.9rem; cursor: pointer; color: #555;
+    }
+    .reorder button:active { background: #eef1f4; }
+    .reorder button:disabled { opacity: 0.3; }
+
+    /* ── 清掃員（車に乗っていない動き） ── */
+    .cleaners {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    }
+    .cleaners .veh-head { background: #f3f0ff; }
+    .cleaner-row {
+      display: flex; align-items: center; gap: 0.55rem;
+      padding: 0.55rem 0.65rem; border-top: 1px solid #f0f0f0; cursor: pointer;
+    }
+    .cleaner-row:first-child { border-top: none; }
+    .cleaner-row:active { background: #f8f6ff; }
+
+    /* ── 下部のバー（電話指示10秒入力・履歴） ── */
+    .bottombar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+      background: #fff; border-top: 1px solid var(--border);
+      display: flex; gap: 0.5rem; padding: 0.55rem 0.7rem;
+      padding-bottom: calc(0.55rem + env(safe-area-inset-bottom, 0px));
+    }
+    .bottombar button {
+      flex: 1 1 0; border: none; border-radius: 10px; padding: 0.7rem 0.4rem;
+      font-size: 0.86rem; font-weight: bold; cursor: pointer; color: #fff;
+    }
+    .btn-phone { background: var(--purple); }
+    .btn-history { background: #455a64; }
+
+    /* ── モーダル（下から出るシート） ── */
+    .sheet-backdrop {
+      position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,0.4);
+      display: flex; align-items: flex-end;
+    }
+    .sheet-backdrop[hidden] { display: none; }
+    .sheet {
+      background: #fff; width: 100%; max-height: 85vh; overflow-y: auto;
+      border-radius: 16px 16px 0 0; padding: 0.9rem 0.9rem 1.4rem;
+      animation: slideup 0.18s ease-out;
+    }
+    @keyframes slideup { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .sheet-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.7rem; }
+    .sheet-title { font-size: 1rem; font-weight: bold; flex: 1 1 auto; }
+    .sheet-sub { font-size: 0.8rem; color: var(--muted); margin-top: -0.5rem; margin-bottom: 0.8rem; }
+    .sheet-close { border: none; background: #eef1f4; border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.9rem; cursor: pointer; }
+
+    .sheet-sec-title { font-size: 0.78rem; font-weight: bold; color: var(--muted); margin: 0.9rem 0 0.4rem; }
+    .opt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+    .opt-btn {
+      border: 1px solid var(--border); background: #fafbfc; border-radius: 10px;
+      padding: 0.7rem 0.5rem; font-size: 0.86rem; cursor: pointer; text-align: center; line-height: 1.25;
+    }
+    .opt-btn:active { background: #eef4ff; border-color: var(--blue); }
+    .opt-btn.selected { background: #e7f0ff; border-color: var(--blue); color: var(--blue); font-weight: bold; }
+    .opt-btn.wide { grid-column: 1 / -1; }
+    .opt-btn.danger { color: var(--red); border-color: #f3c0c0; }
+
+    .field-label { font-size: 0.8rem; font-weight: bold; margin: 0.8rem 0 0.3rem; }
+    select.full, input.full, textarea.full {
+      width: 100%; border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.6rem 0.5rem; font-size: 0.9rem; background: #fff;
+    }
+    textarea.full { min-height: 3.5rem; resize: vertical; }
+    .save-btn {
+      width: 100%; margin-top: 1rem; border: none; border-radius: 10px;
+      background: var(--green); color: #fff; font-size: 0.95rem; font-weight: bold;
+      padding: 0.85rem; cursor: pointer;
+    }
+    .save-btn:active { background: #008f44; }
+    .save-btn:disabled { opacity: 0.5; }
+
+    /* ── 衝突の警告 ── */
+    .conflict {
+      background: #fef2f2; border: 1px solid var(--red); color: #991b1b;
+      border-radius: 10px; padding: 0.7rem; font-size: 0.85rem; margin-top: 0.8rem; line-height: 1.4;
+    }
+    .conflict[hidden] { display: none; }
+
+    /* ── 履歴 ── */
+    .hist-item {
+      border-top: 1px solid #f0f0f0; padding: 0.55rem 0.1rem; font-size: 0.83rem; line-height: 1.4;
+    }
+    .hist-item:first-child { border-top: none; }
+    .hist-meta { color: var(--muted); font-size: 0.74rem; }
+
+    /* ── 電話指示の対象選択リスト ── */
+    .target-list { display: flex; flex-direction: column; gap: 0.4rem; }
+    .target-item {
+      border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem;
+      font-size: 0.86rem; cursor: pointer; display: flex; align-items: center; gap: 0.5rem;
+    }
+    .target-item.selected { border-color: var(--blue); background: #e7f0ff; }
+
+    /* ── サンプル切り替え（モックのみ・開発用） ── */
+    .samplebar {
+      background: #263238; color: #cfd8dc; font-size: 0.74rem;
+      display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; flex-wrap: wrap;
+    }
+    .samplebar b { color: #fff; }
+    .samplebar button {
+      border: 1px solid #546e7a; background: #37474f; color: #eceff1;
+      border-radius: 6px; padding: 0.2rem 0.5rem; font-size: 0.74rem; cursor: pointer;
+    }
+    .samplebar button.active { background: var(--amber); color: #222; border-color: var(--amber); font-weight: bold; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%);
+      background: #323232; color: #fff; padding: 0.6rem 1rem; border-radius: 999px;
+      font-size: 0.85rem; z-index: 50; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <!-- ローディング / エラー -->
+  <div id="loading-view" class="fill">
+    <div class="spin" style="font-size:2rem">⟳</div>
+    <div>読み込み中…</div>
+  </div>
+  <div id="error-view" class="fill" hidden></div>
+
+  <!-- 本体 -->
+  <div id="app" hidden>
+    <!-- モック用：サンプル切り替え（本番 API 接続時は自動で消える） -->
+    <div class="samplebar" id="samplebar">
+      <b>サンプル（モック）:</b>
+      <button data-sample="normal" class="active">通常</button>
+      <button data-sample="busy">要対応おおめ</button>
+      <button data-sample="unset">当番未設定</button>
+      <button data-sample="conflict">衝突デモ</button>
+    </div>
+
+    <div class="header">
+      <div class="header-row1">
+        <h1>オペレーター</h1>
+        <span class="refresh-ind">
+          <span class="dot" id="refresh-dot"></span>
+          自動更新 <span id="refresh-sec">20</span>s
+        </span>
+      </div>
+      <div class="header-row2">
+        <span class="onduty" id="onduty-wrap">
+          今日の当番：
+          <select id="onduty-select"></select>
+        </span>
+        <span class="date-label" id="date-label"></span>
+      </div>
+    </div>
+
+    <!-- 要対応帯（§6 の器だけ） -->
+    <div class="attention" id="attention" hidden>
+      <div class="attention-title">⚠ 要対応</div>
+      <div class="att-list" id="att-list"></div>
+    </div>
+
+    <div class="board" id="board"></div>
+    <div style="text-align:center;color:var(--muted);font-size:0.75rem;padding:0 0.6rem 1rem">
+      最終取得：<span id="last-fetched">—</span>
+    </div>
+  </div>
+
+  <!-- 下部バー -->
+  <div class="bottombar" id="bottombar" hidden>
+    <button class="btn-phone" id="btn-phone">📞 電話指示を入力（10秒）</button>
+    <button class="btn-history" id="btn-history">🕒 変更履歴</button>
+  </div>
+
+  <!-- シート（汎用コンテナ） -->
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden>
+    <div class="sheet" id="sheet"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+(function () {
+
+  var CFG = window.DISPATCH_CONFIG || {};
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  API 層（差し替え口はここ1か所だけ）
+  //  GAS 側の API がまだ無いので、既定はモック。実装できたら USE_MOCK を
+  //  false にし、各関数の中を callApi(...) に差し替える。callApi は
+  //  cleaner.html / pc-admin.html と同じく idToken を毎回付けて POST する。
+  // ═══════════════════════════════════════════════════════════════════
+  var USE_MOCK = true;   // ← 本番 API ができたら false
+
+  var OperatorApi = {
+    // 実データの糊付け（本番用。idToken を毎回送る形は既存ページと同じ）
+    _call: function (body) {
+      body.idToken = S.idToken;
+      return fetch(CFG.GAS_API_URL + '?api=1', {
+        method:  'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body:    JSON.stringify(body)
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+    },
+
+    // 全ドライバー×時刻順＋清掃員＋当番＋要対応（案：getOperatorBoard(date)）
+    getBoard: function (date) {
+      if (USE_MOCK) return Mock.getBoard(date);
+      return this._call({ action: 'getOperatorBoard', date: date });
+    },
+
+    // 1操作ずつの更新（案：operatorUpdateSlot）。
+    // payload 例：{ kind:'driver'|'reorder'|'passenger'|'status'|'instruction',
+    //               slotId, ..., baseUpdatedAt }
+    // 返り値：{ ok:true, board } / 楽観ロック衝突時 { ok:false, error:'conflict', by, secondsAgo }
+    updateSlot: function (payload) {
+      if (USE_MOCK) return Mock.updateSlot(payload);
+      payload.action = 'operatorUpdateSlot';
+      return this._call(payload);
+    },
+
+    // 電話で決めた指示の保存（案：operatorSaveInstruction）
+    saveInstruction: function (payload) {
+      if (USE_MOCK) return Mock.updateSlot(payload);   // モックでは同じ扱い
+      payload.action = 'operatorSaveInstruction';
+      return this._call(payload);
+    },
+
+    // 今日の当番の変更（案：saveOperatorOnDuty(date, staffName)）
+    saveOnDuty: function (date, staffName) {
+      if (USE_MOCK) return Mock.saveOnDuty(date, staffName);
+      return this._call({ action: 'saveOperatorOnDuty', date: date, staffName: staffName });
+    },
+
+    // 要対応の「確認」記録（案：operatorAckAttention(id)）
+    ackAttention: function (id) {
+      if (USE_MOCK) return Mock.ackAttention(id);
+      return this._call({ action: 'operatorAckAttention', id: id });
+    },
+
+    // 直近の変更履歴（案：getOperatorHistory(date)）
+    getHistory: function (date) {
+      if (USE_MOCK) return Mock.getHistory(date);
+      return this._call({ action: 'getOperatorHistory', date: date });
+    }
+  };
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  指示の選択肢（§2-4）。公開リポジトリなので文言は一般名詞のみ。
+  // ═══════════════════════════════════════════════════════════════════
+  var INSTRUCTIONS = [
+    { id: 'move_prop',  label: '物件へ移動' },
+    { id: 'pick_up',    label: '清掃員を乗せる' },
+    { id: 'drop_off',   label: '清掃員を下ろす' },
+    { id: 'wait_near',  label: '近くで待機' },
+    { id: 'to_depot',   label: '倉庫に戻る' },
+    { id: 'linen',      label: 'リネン' },
+    { id: 'trash',      label: 'ゴミ回収' },
+    { id: 'laundry',    label: 'コインランドリー' },
+    { id: 'shopping',   label: '買い物' },
+    { id: 'gas',        label: 'ガソリン' },
+    { id: 'check',      label: 'チェック' },
+    { id: 'key_code',   label: '鍵・コード受け渡し' },
+    { id: 'finish',     label: '業務終了' }
+  ];
+  function instrLabel(id) {
+    for (var i = 0; i < INSTRUCTIONS.length; i++) if (INSTRUCTIONS[i].id === id) return INSTRUCTIONS[i].label;
+    return id || '';
+  }
+
+  var STATUS = [
+    { id: 'plan',    label: '予定',   cls: 'plan' },
+    { id: 'running', label: '進行中', cls: 'running' },
+    { id: 'done',    label: '完了',   cls: 'done' },
+    { id: 'late',    label: '遅れ',   cls: 'late' },
+    { id: 'cancel',  label: '取消',   cls: 'cancel' }
+  ];
+  function statusMeta(id) {
+    for (var i = 0; i < STATUS.length; i++) if (STATUS[i].id === id) return STATUS[i];
+    return STATUS[0];
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  状態
+  // ═══════════════════════════════════════════════════════════════════
+  var S = {
+    idToken:    null,
+    today:      null,
+    board:      null,      // getBoard の結果
+    boardFetchedAt: null,  // 楽観ロックの基準（画面が持っている取得時刻）
+    refreshSec: 20,        // 15〜30秒
+    timer:      null,
+    sample:     'normal'   // モックのサンプル
+  };
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  小物
+  // ═══════════════════════════════════════════════════════════════════
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmtClock(d) {
+    d = d || new Date();
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+  }
+  function fmtDateLabel(iso) {
+    // iso: YYYY-MM-DD → "YYYY-MM-DD(曜)"
+    var parts = String(iso).split('-');
+    if (parts.length !== 3) return iso;
+    var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
+    var w = ['日', '月', '火', '水', '木', '金', '土'][d.getDay()];
+    return iso + '(' + w + ')';
+  }
+  function todayIso() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 1800);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  描画
+  // ═══════════════════════════════════════════════════════════════════
+  function renderAll() {
+    var b = S.board;
+    if (!b) return;
+
+    $('date-label').textContent = fmtDateLabel(b.date);
+
+    // 当番
+    var wrap = $('onduty-wrap');
+    var sel = $('onduty-select');
+    sel.innerHTML = '';
+    var optNone = document.createElement('option');
+    optNone.value = ''; optNone.textContent = '（未設定）';
+    sel.appendChild(optNone);
+    (b.operatorCandidates || []).forEach(function (name) {
+      var o = document.createElement('option');
+      o.value = name; o.textContent = name;
+      if (name === b.operatorOnDuty) o.selected = true;
+      sel.appendChild(o);
+    });
+    if (!b.operatorOnDuty) { wrap.classList.add('unset'); optNone.selected = true; }
+    else { wrap.classList.remove('unset'); }
+
+    renderAttention(b);
+    renderBoard(b);
+
+    $('last-fetched').textContent = fmtClock(S.boardFetchedAt);
+  }
+
+  function renderAttention(b) {
+    var box = $('attention');
+    var list = $('att-list');
+    var items = (b.attention || []).filter(function (a) { return !a.acked; });
+    if (!items.length) { box.hidden = true; list.innerHTML = ''; return; }
+    box.hidden = false;
+    list.innerHTML = '';
+    items.forEach(function (a) {
+      var sev = a.minutes >= 30 ? 'sev-alert' : (a.minutes >= 10 ? 'sev-warn' : '');
+      var row = document.createElement('div');
+      row.className = 'att-item ' + sev;
+      var min = (a.minutes != null) ? '<span class="att-min">' + a.minutes + '分</span>' : '';
+      row.innerHTML =
+        '<span class="att-icon">' + esc(a.icon || '•') + '</span>' +
+        '<span class="att-text">' + esc(a.text) + ' ' + min + '</span>' +
+        '<button class="att-ok" data-ack="' + esc(a.id) + '">確認</button>';
+      list.appendChild(row);
+    });
+  }
+
+  function renderBoard(b) {
+    var board = $('board');
+    board.innerHTML = '';
+
+    (b.vehicles || []).forEach(function (v) {
+      var card = document.createElement('div');
+      card.className = 'vehicle';
+
+      var head = document.createElement('div');
+      head.className = 'veh-head';
+      var driverSel = '<select data-veh-driver="' + esc(v.id) + '">' +
+        '<option value="">（ドライバー未定）</option>' +
+        (b.driverCandidates || []).map(function (d) {
+          return '<option value="' + esc(d) + '"' + (d === v.driver ? ' selected' : '') + '>' + esc(d) + '</option>';
+        }).join('') + '</select>';
+      head.innerHTML =
+        '<span class="veh-name">🚗 ' + esc(v.name) + '</span>' +
+        '<span class="veh-driver">ドライバー：' + driverSel + '</span>' +
+        (v.stage ? '<span class="veh-stage">' + esc(v.stage) + '</span>' : '');
+      card.appendChild(head);
+
+      var stops = document.createElement('div');
+      stops.className = 'stops';
+      (v.stops || []).forEach(function (st, idx) {
+        stops.appendChild(renderStop(v, st, idx, (v.stops || []).length));
+      });
+      card.appendChild(stops);
+      board.appendChild(card);
+    });
+
+    // 清掃員（車に乗っていない動き）
+    if ((b.cleaners || []).length) {
+      var cl = document.createElement('div');
+      cl.className = 'cleaners';
+      var ch = document.createElement('div');
+      ch.className = 'veh-head';
+      ch.innerHTML = '<span class="veh-name">🧽 清掃員（車に乗っていない動き）</span>';
+      cl.appendChild(ch);
+      b.cleaners.forEach(function (c) {
+        var row = document.createElement('div');
+        row.className = 'cleaner-row';
+        var sm = statusMeta(c.status);
+        var extra = c.candidate ? '<span class="pill cand">完了候補(' + esc(c.candidate) + ')</span>' : '';
+        row.innerHTML =
+          '<span class="stop-body"><span class="stop-prop">' + esc(c.name) + '</span>' +
+          '<div class="stop-line2">物件〔' + esc(c.propCode) + '〕 ' + extra + '</div></span>' +
+          '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>';
+        row.addEventListener('click', function () { openCleanerSheet(c); });
+        cl.appendChild(row);
+      });
+      board.appendChild(cl);
+    }
+  }
+
+  function renderStop(v, st, idx, total) {
+    var row = document.createElement('div');
+    row.className = 'stop' + (st.manual ? ' manual' : '');
+    var sm = statusMeta(st.status);
+
+    var statusHtml;
+    if (st.status === 'running' && st.checkIn) {
+      statusHtml = '<span class="pill running">進行中(' + esc(st.checkIn) + ')</span>';
+    } else if (st.candidate) {
+      statusHtml = '<span class="pill cand">完了候補(' + esc(st.candidate) + ')</span>';
+    } else {
+      statusHtml = '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>';
+    }
+
+    var cleaner = st.unassigned
+      ? '<span class="pill unassigned">未割当</span>'
+      : '<span class="cleaner-tag">清掃：' + esc(st.cleaner || '—') + '</span>';
+    var passengers = (st.passengers && st.passengers.length)
+      ? ' ＋同乗:' + st.passengers.map(esc).join('・') : '';
+    var instr = st.instruction ? '<span class="instr-tag">➤ ' + esc(instrLabel(st.instruction)) + '</span>' : '';
+    var linen = st.linen ? '🧺' : '';
+    var manual = st.manual ? '<span class="manual-mark">✎手動</span>' : '';
+
+    var body = document.createElement('div');
+    body.className = 'stop-body';
+    body.innerHTML =
+      '<div class="stop-line1">' +
+        '<span class="stop-time">' + esc(st.time) + '</span>' +
+        '<span class="stop-prop">物件〔' + esc(st.propCode) + '〕</span>' +
+        statusHtml + ' ' + linen +
+      '</div>' +
+      '<div class="stop-line2">' + cleaner + passengers + ' ' + instr + ' ' + manual + '</div>';
+
+    var seq = document.createElement('div');
+    seq.className = 'stop-seq';
+    seq.textContent = idx + 1;
+
+    var reorder = document.createElement('div');
+    reorder.className = 'reorder';
+    var up = document.createElement('button'); up.textContent = '↑'; up.disabled = idx === 0;
+    var down = document.createElement('button'); down.textContent = '↓'; down.disabled = idx === total - 1;
+    up.addEventListener('click', function (e) { e.stopPropagation(); reorderStop(v, st, -1); });
+    down.addEventListener('click', function (e) { e.stopPropagation(); reorderStop(v, st, 1); });
+    reorder.appendChild(up); reorder.appendChild(down);
+
+    row.appendChild(seq);
+    row.appendChild(body);
+    row.appendChild(reorder);
+    row.addEventListener('click', function () { openStopSheet(v, st); });
+    return row;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  シート（モーダル）
+  // ═══════════════════════════════════════════════════════════════════
+  function openSheet(html) {
+    $('sheet').innerHTML = html;
+    $('sheet-backdrop').hidden = false;
+  }
+  function closeSheet() { $('sheet-backdrop').hidden = true; $('sheet').innerHTML = ''; }
+
+  // 停車をタップ → 操作メニュー（ドライバー入替・順番・同乗者・遅れ・取消・指示）
+  function openStopSheet(v, st) {
+    var html =
+      '<div class="sheet-head"><div class="sheet-title">' + esc(v.name) + ' / 物件〔' + esc(st.propCode) + '〕</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div>' +
+      '<div class="sheet-sub">' + esc(st.time) + '　清掃：' + esc(st.cleaner || '未割当') + '</div>' +
+
+      '<div class="sheet-sec-title">指示</div><div class="opt-grid" id="instr-grid">' +
+      INSTRUCTIONS.map(function (o) {
+        return '<button class="opt-btn' + (st.instruction === o.id ? ' selected' : '') +
+          '" data-instr="' + o.id + '">' + esc(o.label) + '</button>';
+      }).join('') + '</div>' +
+
+      '<div class="sheet-sec-title">状態</div><div class="opt-grid" id="status-grid">' +
+      STATUS.map(function (s) {
+        return '<button class="opt-btn' + (st.status === s.id ? ' selected' : '') +
+          '" data-status="' + s.id + '">' + esc(s.label) + '</button>';
+      }).join('') + '</div>' +
+
+      '<div class="field-label">ドライバー入替</div>' +
+      '<select class="full" id="drv">' +
+        '<option value="">（ドライバー未定）</option>' +
+        (S.board.driverCandidates || []).map(function (d) {
+          return '<option value="' + esc(d) + '"' + (d === v.driver ? ' selected' : '') + '>' + esc(d) + '</option>';
+        }).join('') +
+      '</select>' +
+
+      '<div class="field-label">同乗者（清掃ヘルプ）</div>' +
+      '<div class="opt-grid" id="pass-grid">' +
+      (S.board.helperCandidates || []).map(function (h) {
+        var on = (st.passengers || []).indexOf(h) >= 0;
+        return '<button class="opt-btn' + (on ? ' selected' : '') + '" data-pass="' + esc(h) + '">' + esc(h) + '</button>';
+      }).join('') + '</div>' +
+
+      '<div class="conflict" id="conflict" hidden></div>' +
+      '<button class="save-btn" id="save">保存</button>';
+    openSheet(html);
+
+    // ドラフトの状態（保存するまで board には反映しない）
+    var draft = {
+      slotId:      st.id,
+      vehicleId:   v.id,
+      instruction: st.instruction || '',
+      status:      st.status,
+      driver:      v.driver || '',
+      passengers:  (st.passengers || []).slice()
+    };
+
+    $('x').addEventListener('click', closeSheet);
+    bindToggleGrid('instr-grid', 'instr', function (val) { draft.instruction = (draft.instruction === val) ? '' : val; }, true);
+    bindToggleGrid('status-grid', 'status', function (val) { draft.status = val; }, true);
+    $('drv').addEventListener('change', function () { draft.driver = this.value; });
+    Array.prototype.forEach.call($('pass-grid').querySelectorAll('[data-pass]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var name = btn.getAttribute('data-pass');
+        var i = draft.passengers.indexOf(name);
+        if (i >= 0) { draft.passengers.splice(i, 1); btn.classList.remove('selected'); }
+        else { draft.passengers.push(name); btn.classList.add('selected'); }
+      });
+    });
+    $('save').addEventListener('click', function () {
+      submitUpdate({
+        kind: 'stop',
+        slotId: draft.slotId, vehicleId: draft.vehicleId,
+        instruction: draft.instruction, status: draft.status,
+        driver: draft.driver, passengers: draft.passengers,
+        baseUpdatedAt: S.board.updatedAt
+      });
+    });
+  }
+
+  function openCleanerSheet(c) {
+    var html =
+      '<div class="sheet-head"><div class="sheet-title">' + esc(c.name) + '</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div>' +
+      '<div class="sheet-sub">物件〔' + esc(c.propCode) + '〕</div>' +
+      '<div class="sheet-sec-title">状態</div><div class="opt-grid" id="status-grid">' +
+      STATUS.map(function (s) {
+        return '<button class="opt-btn' + (c.status === s.id ? ' selected' : '') +
+          '" data-status="' + s.id + '">' + esc(s.label) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="sheet-sec-title">指示</div><div class="opt-grid" id="instr-grid">' +
+      INSTRUCTIONS.map(function (o) {
+        return '<button class="opt-btn" data-instr="' + o.id + '">' + esc(o.label) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="conflict" id="conflict" hidden></div>' +
+      '<button class="save-btn" id="save">保存</button>';
+    openSheet(html);
+
+    var draft = { slotId: c.id, status: c.status, instruction: '' };
+    $('x').addEventListener('click', closeSheet);
+    bindToggleGrid('status-grid', 'status', function (val) { draft.status = val; }, true);
+    bindToggleGrid('instr-grid', 'instr', function (val) { draft.instruction = (draft.instruction === val) ? '' : val; }, true);
+    $('save').addEventListener('click', function () {
+      submitUpdate({ kind: 'cleaner', slotId: draft.slotId, status: draft.status,
+        instruction: draft.instruction, baseUpdatedAt: S.board.updatedAt });
+    });
+  }
+
+  // グリッド内のボタンをトグル選択。single=true は1つだけ選択。
+  function bindToggleGrid(gridId, attr, onPick, single) {
+    var grid = $(gridId);
+    if (!grid) return;
+    Array.prototype.forEach.call(grid.querySelectorAll('[data-' + attr + ']'), function (btn) {
+      btn.addEventListener('click', function () {
+        var val = btn.getAttribute('data-' + attr);
+        if (single) {
+          Array.prototype.forEach.call(grid.querySelectorAll('.opt-btn'), function (b2) { b2.classList.remove('selected'); });
+          btn.classList.add('selected');
+        } else {
+          btn.classList.toggle('selected');
+        }
+        onPick(val);
+      });
+    });
+  }
+
+  // 電話で決めた指示の10秒入力（対象を選ぶ → 指示を選ぶ → 保存）
+  function openPhoneSheet() {
+    var targets = [];
+    (S.board.vehicles || []).forEach(function (v) {
+      targets.push({ id: 'drv:' + v.id, label: '🚗 ' + v.name + '（ドライバー：' + (v.driver || '未定') + '）' });
+      (v.stops || []).forEach(function (st) {
+        targets.push({ id: 'slot:' + st.id, label: '　' + st.time + ' 物件〔' + st.propCode + '〕' });
+      });
+    });
+    (S.board.cleaners || []).forEach(function (c) {
+      targets.push({ id: 'slot:' + c.id, label: '🧽 ' + c.name + '（物件〔' + c.propCode + '〕）' });
+    });
+
+    var html =
+      '<div class="sheet-head"><div class="sheet-title">📞 電話で決めた指示</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div>' +
+      '<div class="sheet-sub">対象を選んで指示を1つ選ぶだけ（10秒）。LINE は送らず画面で共有します。</div>' +
+      '<div class="sheet-sec-title">対象</div>' +
+      '<div class="target-list" id="target-list">' +
+      targets.map(function (t) {
+        return '<div class="target-item" data-target="' + esc(t.id) + '">' + esc(t.label) + '</div>';
+      }).join('') + '</div>' +
+      '<div class="sheet-sec-title">指示</div><div class="opt-grid" id="instr-grid">' +
+      INSTRUCTIONS.map(function (o) {
+        return '<button class="opt-btn" data-instr="' + o.id + '">' + esc(o.label) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="field-label">メモ（任意・短文）</div>' +
+      '<input class="full" id="memo" placeholder="例：先に向かって待機">' +
+      '<div class="conflict" id="conflict" hidden></div>' +
+      '<button class="save-btn" id="save" disabled>保存</button>';
+    openSheet(html);
+
+    var draft = { target: null, instruction: null };
+    function refreshSave() { $('save').disabled = !(draft.target && draft.instruction); }
+
+    $('x').addEventListener('click', closeSheet);
+    Array.prototype.forEach.call($('target-list').querySelectorAll('[data-target]'), function (el) {
+      el.addEventListener('click', function () {
+        Array.prototype.forEach.call($('target-list').children, function (c) { c.classList.remove('selected'); });
+        el.classList.add('selected');
+        draft.target = el.getAttribute('data-target');
+        refreshSave();
+      });
+    });
+    bindToggleGrid('instr-grid', 'instr', function (val) { draft.instruction = val; refreshSave(); }, true);
+    $('save').addEventListener('click', function () {
+      submitInstruction({ kind: 'phone', target: draft.target, instruction: draft.instruction,
+        memo: $('memo').value, baseUpdatedAt: S.board.updatedAt });
+    });
+  }
+
+  // 変更履歴
+  function openHistorySheet() {
+    openSheet('<div class="sheet-head"><div class="sheet-title">🕒 変更履歴</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div><div id="hist">読み込み中…</div>');
+    $('x').addEventListener('click', closeSheet);
+    OperatorApi.getHistory(S.board.date).then(function (res) {
+      var items = (res && res.items) || [];
+      $('hist').innerHTML = items.length
+        ? items.map(function (h) {
+            return '<div class="hist-item">' + esc(h.actor) + ' が <b>' + esc(h.target) + '</b> を ' + esc(h.action) +
+              '<div class="hist-meta">' + esc(h.at) +
+              (h.before ? '　' + esc(h.before) + ' → ' + esc(h.after) : '') + '</div></div>';
+          }).join('')
+        : '<div style="color:var(--muted);padding:1rem 0">履歴はまだありません。</div>';
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  書き込み（楽観ロックの衝突表示つき）
+  // ═══════════════════════════════════════════════════════════════════
+  function handleWriteResult(res) {
+    if (res && res.ok) {
+      S.board = res.board;
+      S.boardFetchedAt = new Date();
+      renderAll();
+      closeSheet();
+      toast('保存しました');
+      return true;
+    }
+    if (res && res.error === 'conflict') {
+      var el = $('conflict');
+      if (el) {
+        el.hidden = false;
+        el.innerHTML = '⚠ ' + esc(res.by || '他の人') + ' さんが ' + esc(res.secondsAgo != null ? res.secondsAgo + '秒前' : 'さきほど') +
+          'に変更しました。<br>上書きせず、最新を読み込みます。';
+      }
+      // 最新を読み込んで再表示（黙って上書きしない）
+      setTimeout(function () { load(true).then(closeSheet); }, 1600);
+      return false;
+    }
+    toast('保存できませんでした');
+    return false;
+  }
+
+  function submitUpdate(payload) {
+    var btn = $('save'); if (btn) btn.disabled = true;
+    OperatorApi.updateSlot(payload).then(handleWriteResult).catch(function () {
+      toast('通信エラー'); if (btn) btn.disabled = false;
+    });
+  }
+  function submitInstruction(payload) {
+    var btn = $('save'); if (btn) btn.disabled = true;
+    OperatorApi.saveInstruction(payload).then(handleWriteResult).catch(function () {
+      toast('通信エラー'); if (btn) btn.disabled = false;
+    });
+  }
+
+  // 順番変更（↑↓）。dir: -1 上 / +1 下
+  function reorderStop(v, st, dir) {
+    var stops = v.stops;
+    var i = stops.indexOf(st);
+    var j = i + dir;
+    if (j < 0 || j >= stops.length) return;
+    OperatorApi.updateSlot({ kind: 'reorder', vehicleId: v.id, slotId: st.id, dir: dir,
+      baseUpdatedAt: S.board.updatedAt }).then(function (res) {
+      if (res && res.ok) { S.board = res.board; S.boardFetchedAt = new Date(); renderAll(); toast('順番を変更'); }
+      else if (res && res.error === 'conflict') { toast('他の人が変更中。最新を読み込みます'); load(true); }
+    }).catch(function () { toast('通信エラー'); });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  読み込み・自動更新
+  // ═══════════════════════════════════════════════════════════════════
+  function load(silent) {
+    if (!silent) {
+      // 初回のみローディング表示
+    }
+    pulseRefresh();
+    return OperatorApi.getBoard(S.today).then(function (board) {
+      S.board = board;
+      S.boardFetchedAt = new Date();
+      renderAll();
+      $('loading-view').hidden = true;
+      $('app').hidden = false;
+      $('bottombar').hidden = false;
+    }).catch(function (err) {
+      if (!silent) showError('ボードを読み込めませんでした（' + (err.message || '不明') + '）');
+    });
+  }
+
+  function pulseRefresh() {
+    var dot = $('refresh-dot');
+    dot.classList.remove('pulsing');
+    void dot.offsetWidth; // reflow
+    dot.classList.add('pulsing');
+  }
+
+  function startAutoRefresh() {
+    if (S.timer) clearInterval(S.timer);
+    $('refresh-sec').textContent = S.refreshSec;
+    S.timer = setInterval(function () {
+      // シートを開いている最中は再描画で邪魔しないよう、読み込みだけ静かに行う
+      load(true);
+    }, S.refreshSec * 1000);
+  }
+
+  function showError(msg) {
+    $('loading-view').hidden = true;
+    $('app').hidden = true;
+    $('bottombar').hidden = true;
+    var el = $('error-view');
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  イベント
+  // ═══════════════════════════════════════════════════════════════════
+  function wireEvents() {
+    $('btn-phone').addEventListener('click', openPhoneSheet);
+    $('btn-history').addEventListener('click', openHistorySheet);
+
+    // 要対応の「確認」（委譲）
+    $('att-list').addEventListener('click', function (e) {
+      var id = e.target && e.target.getAttribute && e.target.getAttribute('data-ack');
+      if (!id) return;
+      OperatorApi.ackAttention(id).then(function (res) {
+        if (res && res.ok) { S.board = res.board; S.boardFetchedAt = new Date(); renderAll(); toast('確認しました'); }
+      });
+    });
+
+    // 当番の変更
+    $('onduty-select').addEventListener('change', function () {
+      var name = this.value;
+      OperatorApi.saveOnDuty(S.today, name).then(function (res) {
+        if (res && res.ok) { S.board = res.board; S.boardFetchedAt = new Date(); renderAll(); toast('当番を変更'); }
+      });
+    });
+
+    // ボード上のドライバー入替（委譲）
+    $('board').addEventListener('change', function (e) {
+      var vid = e.target && e.target.getAttribute && e.target.getAttribute('data-veh-driver');
+      if (!vid) return;
+      OperatorApi.updateSlot({ kind: 'driver', vehicleId: vid, driver: e.target.value,
+        baseUpdatedAt: S.board.updatedAt }).then(function (res) {
+        if (res && res.ok) { S.board = res.board; S.boardFetchedAt = new Date(); renderAll(); toast('ドライバーを変更'); }
+        else if (res && res.error === 'conflict') { toast('他の人が変更中。最新を読み込みます'); load(true); }
+      });
+    });
+
+    // 背景タップで閉じる
+    $('sheet-backdrop').addEventListener('click', function (e) {
+      if (e.target === $('sheet-backdrop')) closeSheet();
+    });
+
+    // サンプル切り替え（モックのみ）
+    $('samplebar').addEventListener('click', function (e) {
+      var s = e.target && e.target.getAttribute && e.target.getAttribute('data-sample');
+      if (!s) return;
+      Array.prototype.forEach.call($('samplebar').querySelectorAll('button'), function (b) { b.classList.remove('active'); });
+      e.target.classList.add('active');
+      S.sample = s;
+      Mock.reset(s);
+      load(false);
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  起動（LIFF：既存ページと同じ idToken 方式。ブラウザ確認用に失敗時は
+  //  モックへフォールバックし、位置情報 URL は画面に出さない）
+  // ═══════════════════════════════════════════════════════════════════
+  function boot() {
+    S.today = todayIso();
+    if (!USE_MOCK) $('samplebar').hidden = true;
+    wireEvents();
+
+    var liffId = CFG.OPERATOR_LIFF_ID || CFG.ADMIN_LIFF_ID;
+    if (typeof liff === 'undefined' || !liffId) {
+      // LIFF 不在（ローカルのブラウザ確認）：モックで描画
+      S.idToken = 'MOCK';
+      startAfterAuth();
+      return;
+    }
+    liff.init({ liffId: liffId }).then(function () {
+      if (!liff.isLoggedIn()) { liff.login(); return; }
+      S.idToken = liff.getIDToken();
+      // location.href を画面に出さない（URL のクエリ・ハッシュを履歴から消す）
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      startAfterAuth();
+    }).catch(function () {
+      // LIFF 失敗時もモックで画面だけは確認できるようにする
+      S.idToken = 'MOCK';
+      startAfterAuth();
+    });
+  }
+
+  function startAfterAuth() {
+    load(false).then(function () { startAutoRefresh(); });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  モックデータ（公開リポジトリのため架空ラベルのみ）
+  //  本番 API ができたら OperatorApi の USE_MOCK を false にする。
+  // ═══════════════════════════════════════════════════════════════════
+  var Mock = (function () {
+    var state = null;
+
+    function base(date) {
+      return {
+        date: date,
+        updatedAt: Date.now(),
+        operatorOnDuty: 'オペレーターP',
+        operatorCandidates: ['オペレーターP', 'オペレーターQ', 'オペレーターR'],
+        driverCandidates: ['ドライバーA', 'ドライバーB', 'ドライバーC', 'ドライバーD'],
+        helperCandidates: ['清掃員X', '清掃員Y', '清掃員Z', '清掃員W'],
+        attention: [],
+        vehicles: [
+          { id: 'V1', name: '車A', driver: 'ドライバーA', stage: '運転+チェック', stops: [
+            { id: 'S1', time: '08:30', propCode: 'A01', cleaner: '清掃員X', status: 'running', checkIn: '08:25', linen: true, manual: true, instruction: 'linen', passengers: [] },
+            { id: 'S2', time: '10:00', propCode: 'A02', cleaner: '清掃員Y', status: 'plan', instruction: 'to_depot', passengers: [] },
+            { id: 'S3', time: '11:30', propCode: 'A03', cleaner: '清掃員X', status: 'plan', passengers: [] }
+          ]},
+          { id: 'V2', name: '車B', driver: 'ドライバーB', stage: '運転+チェック+清掃ヘルプ', stops: [
+            { id: 'S4', time: '09:00', propCode: 'B01', cleaner: '清掃員Z', status: 'running', candidate: '15枚↑・12分', passengers: ['清掃員W'] },
+            { id: 'S5', time: '11:00', propCode: 'B02', unassigned: true, status: 'plan', passengers: [] }
+          ]},
+          { id: 'V3', name: '車C', driver: '', stops: [
+            { id: 'S6', time: '13:00', propCode: 'C01', cleaner: '清掃員Y', status: 'plan', passengers: [] }
+          ]}
+        ],
+        cleaners: [
+          { id: 'C1', name: '清掃員W', propCode: 'D01', status: 'running' }
+        ]
+      };
+    }
+
+    function attNormal() {
+      return [
+        { id: 'A_cand', icon: '📸', text: '完了候補：物件〔B01〕 清掃員Z', minutes: 12 },
+        { id: 'A_unassigned', icon: '❓', text: '未割当：物件〔B02〕', minutes: null }
+      ];
+    }
+    function attBusy() {
+      return [
+        { id: 'A_cand', icon: '📸', text: '完了候補：物件〔B01〕 清掃員Z', minutes: 32 },
+        { id: 'A_noitem', icon: '🚫', text: '物がない：物件〔A03〕 ドライバーA', minutes: 14 },
+        { id: 'A_un1', icon: '❓', text: '未割当：物件〔B02〕', minutes: null },
+        { id: 'A_un2', icon: '❓', text: '未割当：物件〔C01〕', minutes: null },
+        { id: 'A_late', icon: '⏰', text: '遅れ：車A の 10:00 が未開始', minutes: 8 }
+      ];
+    }
+
+    function reset(sample) {
+      var s = base(todayIso());
+      if (sample === 'busy') {
+        s.attention = attBusy();
+      } else if (sample === 'unset') {
+        s.operatorOnDuty = '';
+        s.attention = [{ id: 'A_onduty', icon: '👤', text: '今日の当番が未設定です', minutes: null }].concat(attNormal());
+      } else if (sample === 'conflict') {
+        s.attention = attNormal();
+        s._conflictNext = true;   // 次の保存で衝突を1回だけ返す
+      } else {
+        s.attention = attNormal();
+      }
+      state = s;
+      return s;
+    }
+
+    function ensure() { if (!state) reset('normal'); return state; }
+    function clone(o) { return JSON.parse(JSON.stringify(o)); }
+    function resolve() { return Promise.resolve.apply(Promise, arguments); }
+
+    return {
+      reset: reset,
+      getBoard: function () {
+        var s = ensure();
+        s.updatedAt = Date.now();
+        return resolve(clone(s));
+      },
+      updateSlot: function (payload) {
+        var s = ensure();
+        if (s._conflictNext) {
+          s._conflictNext = false;   // 1回だけ衝突
+          return resolve({ ok: false, error: 'conflict', by: 'オペレーターQ', secondsAgo: 9 });
+        }
+        applyUpdate(s, payload);
+        s.updatedAt = Date.now();
+        return resolve({ ok: true, board: clone(s) });
+      },
+      saveOnDuty: function (date, name) {
+        var s = ensure();
+        s.operatorOnDuty = name;
+        // 未設定警告を消す
+        s.attention = (s.attention || []).filter(function (a) { return a.id !== 'A_onduty'; });
+        s.updatedAt = Date.now();
+        return resolve({ ok: true, board: clone(s) });
+      },
+      ackAttention: function (id) {
+        var s = ensure();
+        (s.attention || []).forEach(function (a) { if (a.id === id) a.acked = true; });
+        return resolve({ ok: true, board: clone(s) });
+      },
+      getHistory: function () {
+        return resolve({ ok: true, items: [
+          { actor: 'オペレーターP', target: '車A / 物件〔A01〕', action: '指示＝リネン に変更', at: '08:12:40' },
+          { actor: 'オペレーターP', target: '車B', action: 'ドライバーを ドライバーB に変更', at: '08:05:11' },
+          { actor: '（自動）',      target: '車A', action: 'たたき台を生成', at: '07:30:02', before: '', after: '' }
+        ]});
+      }
+    };
+
+    // モックの更新をボードへ反映（本番では GAS が担当）
+    function applyUpdate(s, p) {
+      function findStop(id) {
+        for (var i = 0; i < s.vehicles.length; i++) {
+          var v = s.vehicles[i];
+          for (var j = 0; j < (v.stops || []).length; j++) if (v.stops[j].id === id) return { v: v, st: v.stops[j], idx: j };
+        }
+        for (var k = 0; k < (s.cleaners || []).length; k++) if (s.cleaners[k].id === id) return { cleaner: s.cleaners[k] };
+        return null;
+      }
+
+      if (p.kind === 'driver') {
+        var v = s.vehicles.filter(function (x) { return x.id === p.vehicleId; })[0];
+        if (v) v.driver = p.driver;
+        return;
+      }
+      if (p.kind === 'reorder') {
+        var vv = s.vehicles.filter(function (x) { return x.id === p.vehicleId; })[0];
+        if (!vv) return;
+        var a = vv.stops, idx = -1;
+        for (var i = 0; i < a.length; i++) if (a[i].id === p.slotId) idx = i;
+        var jdx = idx + p.dir;
+        if (idx >= 0 && jdx >= 0 && jdx < a.length) { var tmp = a[idx]; a[idx] = a[jdx]; a[jdx] = tmp; a[idx].manual = a[jdx].manual = true; }
+        return;
+      }
+      var hit = findStop(p.slotId);
+      if (!hit) return;
+      if (hit.cleaner) {
+        if (p.status) hit.cleaner.status = p.status;
+        return;
+      }
+      var st = hit.st;
+      if (p.instruction !== undefined) st.instruction = p.instruction;
+      if (p.status) { st.status = p.status; if (p.status !== 'running') st.candidate = null; }
+      if (p.passengers) st.passengers = p.passengers;
+      if (p.driver !== undefined && hit.v) hit.v.driver = p.driver;
+      st.manual = true;   // 人が直した印
+      if (st.unassigned && (p.status || p.instruction)) {/* 未割当のまま */}
+    }
+  })();
+
+  // 起動
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+})();
+</script>
+</body>
+</html>
