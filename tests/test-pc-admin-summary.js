@@ -10,7 +10,8 @@
 const assert = require('assert');
 const {
   statusRowClass_, sectionStats_, progressUpdatedAt_,
-  buildVehicleByStaff_, groupRowsByVehicle_
+  buildVehicleByStaff_, groupRowsByVehicle_,
+  buildTileMarks_, buildTaskCntHtml_
 } = require('../pc-admin-summary.js');
 
 let passed = 0;
@@ -165,6 +166,59 @@ test('物件が複数グループに重複しない（件数が正しい）', fu
   var groups = groupRowsByVehicle_(ROWS, vbs);
   var total = groups.reduce(function (n, g) { return n + g.rows.length; }, 0);
   assert.strictEqual(total, ROWS.length);
+});
+
+// ── 段階3.5：リネン(リ) の印・リネンの件数（黒木の決定で ゴ/チ は廃止） ──────────────
+console.log('\nbuildTileMarks_（リネンだけ・ゴ/チ は廃止）');
+
+test('linen=NEED → 「リ」の印（未完了色）', function () {
+  var h = buildTileMarks_({ linen: 'NEED' });
+  assert.ok(h.indexOf('prog-mark-linen') >= 0 && h.indexOf('>リ<') >= 0, h);
+  assert.ok(h.indexOf('prog-mark-linen-done') < 0, '未完了なのに done 色: ' + h);
+});
+
+test('linen=DONE → 「リ✓」の印（完了色）', function () {
+  var h = buildTileMarks_({ linen: 'DONE' });
+  assert.ok(h.indexOf('prog-mark-linen-done') >= 0 && h.indexOf('リ✓') >= 0, h);
+});
+
+test('linen が空/未定義/未知 → 印なし（非表示）', function () {
+  assert.strictEqual(buildTileMarks_({ linen: '' }), '');
+  assert.strictEqual(buildTileMarks_({}), '');
+  assert.strictEqual(buildTileMarks_(undefined), '');
+  assert.strictEqual(buildTileMarks_({ linen: 'FOO' }), '');
+});
+
+test('ゴミ(trash)・チェック(check) は印を出さない（廃止）', function () {
+  // trash/check があっても、linen が無ければ印は空
+  assert.strictEqual(buildTileMarks_({ trash: 'NEED', check: 'NEED' }), '');
+  assert.strictEqual(buildTileMarks_({ trash: 'DONE', check: 'DONE' }), '');
+  // linen がある場合も、ゴ/チ の印（文字・クラス）は一切含まない
+  var h = buildTileMarks_({ linen: 'NEED', trash: 'NEED', check: 'DONE' });
+  assert.ok(h.indexOf('ゴ') < 0 && h.indexOf('チ') < 0, 'ゴ/チ が残っている: ' + h);
+  assert.ok(h.indexOf('prog-mark-trash') < 0 && h.indexOf('prog-mark-check') < 0, h);
+});
+
+console.log('\nbuildTaskCntHtml_（リネンだけ・未処理のみ数える）');
+
+test('linen=NEED → 「リネン1件」', function () {
+  var h = buildTaskCntHtml_({ linen: 'NEED' });
+  assert.ok(h.indexOf('sum-task-cnt') >= 0 && h.indexOf('リネン1件') >= 0, h);
+});
+
+test('linen=DONE / 空 / 未定義 → 件数なし（非表示）', function () {
+  assert.strictEqual(buildTaskCntHtml_({ linen: 'DONE' }), '');
+  assert.strictEqual(buildTaskCntHtml_({ linen: '' }), '');
+  assert.strictEqual(buildTaskCntHtml_({}), '');
+  assert.strictEqual(buildTaskCntHtml_(undefined), '');
+});
+
+test('taskCount(CleanTasks) や trash/check は件数に数えない', function () {
+  // 旧実装は r.taskCount を表示していた。今は linen だけを見るので、taskCount があっても無視。
+  assert.strictEqual(buildTaskCntHtml_({ taskCount: 5, trash: 'NEED', check: 'NEED' }), '');
+  // linen=NEED なら、taskCount の値にかかわらず常に「リネン1件」
+  assert.strictEqual(buildTaskCntHtml_({ linen: 'NEED', taskCount: 5 }),
+    '<span class="sum-task-cnt">リネン1件</span>');
 });
 
 console.log('\n' + passed + ' passed');

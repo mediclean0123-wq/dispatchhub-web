@@ -394,7 +394,8 @@
     .sum-tile { cursor: pointer; transition: box-shadow 0.12s; }
     .sum-tile:hover { box-shadow: 0 2px 7px rgba(30,60,100,0.22); }
 
-    /* ── 段階3.5：リ/ゴ/チ の印・対応件数（board.html と同じ配色・表示専用） ── */
+    /* ── 段階3.5：リネン(リ) の印・リネンの件数（board.html と同じ配色・表示専用）
+         黒木の決定で、ゴミ(ゴ)・チェック(チ)の印と件数は廃止。リネンだけを残す。 ── */
     .sum-tile-marks { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
     .prog-mark {
       font-size: 0.6rem; padding: 0.05rem 0.22rem; border-radius: 3px;
@@ -402,10 +403,6 @@
     }
     .prog-mark-linen      { background: #fff3cd; color: #e65100; }
     .prog-mark-linen-done { background: #c8e6c9; color: #2e7d32; }
-    .prog-mark-trash      { background: #ffcdd2; color: #b71c1c; }
-    .prog-mark-trash-done { background: #c8e6c9; color: #2e7d32; }
-    .prog-mark-check      { background: #fff9c4; color: #f57f17; }
-    .prog-mark-check-done { background: #c8e6c9; color: #2e7d32; }
     .sum-task-cnt {
       font-size: 0.6rem; font-weight: bold; color: #e65100; background: #fff3e0;
       border: 1px solid #ffcc80; border-radius: 3px; padding: 0.05rem 0.22rem;
@@ -1456,22 +1453,16 @@
     }
 
     // ── タイル表示（段階2・閲覧専用。担当変更/一括はテーブル表示で行う）──
-    // ── 段階3.5：リ/ゴ/チ の印・対応件数（表示専用・board.html と同じルール） ──
-    // GAS 未反映でフィールドが無い場合は NEED/DONE 以外なので印は出ない（＝非表示）。
+    // ── 段階3.5：リネン(リ) の印・リネンの件数（表示専用） ──
+    // 実体は pc-admin-summary.js（純関数・テスト対象）。黒木の決定で、ゴミ(ゴ)・チェック(チ)の
+    // 印と件数は廃止し、リネンだけを残す。件数は未処理(NEED)のリネンがある物件だけ「リネン1件」。
     function buildTileMarks_(r) {
-      var marks = '';
-      if (r.linen === 'DONE')      marks += '<span class="prog-mark prog-mark-linen-done">リ✓</span>';
-      else if (r.linen === 'NEED') marks += '<span class="prog-mark prog-mark-linen">リ</span>';
-      if (r.trash === 'DONE')      marks += '<span class="prog-mark prog-mark-trash-done">ゴ✓</span>';
-      else if (r.trash === 'NEED') marks += '<span class="prog-mark prog-mark-trash">ゴ</span>';
-      if (r.check === 'DONE')      marks += '<span class="prog-mark prog-mark-check-done">チ✓</span>';
-      else if (r.check === 'NEED') marks += '<span class="prog-mark prog-mark-check">チ</span>';
-      return marks;
+      return (window.PcAdminSummary && window.PcAdminSummary.buildTileMarks_)
+        ? window.PcAdminSummary.buildTileMarks_(r) : '';
     }
-    // taskCount が数値で 1 以上のときだけ「対応○件」。無い/0 のときは空（非表示）。
     function buildTaskCntHtml_(r) {
-      var tc = (typeof r.taskCount === 'number' && r.taskCount > 0) ? r.taskCount : 0;
-      return tc > 0 ? '<span class="sum-task-cnt">対応' + tc + '件</span>' : '';
+      return (window.PcAdminSummary && window.PcAdminSummary.buildTaskCntHtml_)
+        ? window.PcAdminSummary.buildTaskCntHtml_(r) : '';
     }
 
     function buildSummaryTile_(r, idx) {
@@ -1497,7 +1488,7 @@
       var line2 = (areaDisp || checkin)
         ? '<div class="sum-tile-meta"><span class="sum-tile-area">' + esc(areaDisp) + '</span>' + checkin + '</div>'
         : '';
-      // 段階3.5：リ/ゴ/チ の印＋対応件数。どちらも無ければ行自体を出さない（既存表示は不変）。
+      // 段階3.5：リネン(リ) の印＋リネンの件数。どちらも無ければ行自体を出さない（既存表示は不変）。
       var marks    = buildTileMarks_(r);
       var taskHtml = buildTaskCntHtml_(r);
       var line3    = (marks || taskHtml)
@@ -1597,11 +1588,11 @@
             (row.problemMemo ? '：' + esc(row.problemMemo) : '') + '</div></div>'
         : '';
 
-      // 段階3.5：リ/ゴ/チ の印・対応件数（表示専用）。どちらも無ければ節ごと出さない。
+      // 段階3.5：リネン(リ) の印・リネンの件数（表示専用）。どちらも無ければ節ごと出さない。
       var drawerMarks = buildTileMarks_(row);
       var drawerTask  = buildTaskCntHtml_(row);
       var marksHtml = (drawerMarks || drawerTask)
-        ? '<div class="drw-sec"><div class="drw-label">リネン・ゴミ・チェック / 対応</div>' +
+        ? '<div class="drw-sec"><div class="drw-label">リネン</div>' +
             '<div class="drw-marks">' + drawerMarks + drawerTask + '</div></div>'
         : '';
 
@@ -1617,7 +1608,7 @@
           buildStaffSelect_(prop, row.assignedStaff || '') +
         '</div>' +
         marksHtml +
-        '<div class="drw-note">状態はこの画面から変更できます。リネン・ゴミ・チェックの印・対応件数は表示のみ（変更は清掃員の画面から）。同日インの表示は後日対応予定です。</div>';
+        '<div class="drw-note">状態はこの画面から変更できます。リネンの印・件数は表示のみ（変更は清掃員の画面から）。同日インの表示は後日対応予定です。</div>';
     }
 
     var _drawerStatusPending = false;

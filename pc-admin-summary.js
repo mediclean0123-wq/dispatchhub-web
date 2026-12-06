@@ -231,6 +231,33 @@
     });
   }
 
+  /**
+   * buildTileMarks_: 今日の一覧タイル／ドロワーの「リネン(リ)の印」を作る（表示専用）。
+   * 黒木の決定で、ゴミ(ゴ)・チェック(チ)の印は廃止。リネンだけを残す。
+   * r.linen が 'DONE' なら「リ✓」、'NEED' なら「リ」。それ以外は ''（＝非表示）。
+   * GAS 未反映で linen が無い場合も NEED/DONE 以外なので空になる。
+   * @param {{linen?: string}} r
+   * @returns {string} 印の HTML（無ければ ''）
+   */
+  function buildTileMarks_(r) {
+    if (!r) return '';
+    if (r.linen === 'DONE') return '<span class="prog-mark prog-mark-linen-done">リ✓</span>';
+    if (r.linen === 'NEED') return '<span class="prog-mark prog-mark-linen">リ</span>';
+    return '';
+  }
+
+  /**
+   * buildTaskCntHtml_: リネンの件数バッジ（表示専用）。未処理(NEED)のリネンがある物件だけ
+   * 「リネン1件」を出す。ゴミ・チェックや CleanTasks(taskCount) は数えない。
+   * 黒木の決定で「リネンだけを数える」。DONE / 無しは '' （＝非表示）。
+   * @param {{linen?: string}} r
+   * @returns {string} 件数バッジの HTML（0 件なら ''）
+   */
+  function buildTaskCntHtml_(r) {
+    var n = (r && r.linen === 'NEED') ? 1 : 0;
+    return n > 0 ? '<span class="sum-task-cnt">リネン' + n + '件</span>' : '';
+  }
+
   if (typeof module !== 'undefined') {
     module.exports = {
       applySummaryFilters_:  applySummaryFilters_,
@@ -242,7 +269,9 @@
       getAreaDisplayName_:   getAreaDisplayName_,
       statusRowClass_:       statusRowClass_,
       sectionStats_:         sectionStats_,
-      progressUpdatedAt_:    progressUpdatedAt_
+      progressUpdatedAt_:    progressUpdatedAt_,
+      buildTileMarks_:       buildTileMarks_,
+      buildTaskCntHtml_:     buildTaskCntHtml_
     };
     return;
   }
@@ -257,7 +286,9 @@
     getAreaDisplayName_:   getAreaDisplayName_,
     statusRowClass_:       statusRowClass_,
     sectionStats_:         sectionStats_,
-    progressUpdatedAt_:    progressUpdatedAt_
+    progressUpdatedAt_:    progressUpdatedAt_,
+    buildTileMarks_:       buildTileMarks_,
+    buildTaskCntHtml_:     buildTaskCntHtml_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
