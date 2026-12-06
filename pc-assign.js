@@ -287,6 +287,44 @@
     return out;
   }
 
+  // ── サーバー（StaffAbsence シート）との同期 ───────────────────────────────────
+  // 休みの状態はシートで全員共有する。localStorage は「サーバーに届かないときの控え」。
+
+  /**
+   * absenceListToSet_: getAbsence の戻り（absences 配列）を、その日の休み集合に変換する。
+   * @param {Array<{date:string, staffName:string}>} absences サーバーの休み一覧
+   * @param {string} date その日（指定すると日付が一致する分だけ採用。null なら全部）
+   * @returns {Object} { [name]: true }
+   */
+  function absenceListToSet_(absences, date) {
+    var set = {};
+    (absences || []).forEach(function(a) {
+      if (!a) return;
+      if (date != null && a.date !== date) return;
+      var n = a.staffName;
+      if (typeof n === 'string' && n) set[n] = true;
+    });
+    return set;
+  }
+
+  /**
+   * applyAbsenceToSet_: 休み集合に1人分の変更を当てた「新しい集合」を返す（元は変えない）。
+   * トグルの楽観更新にも、失敗時の巻き戻しにも同じ関数を使う（absent を反転させるだけ）。
+   * @param {Object} set    元の集合 { [name]: true }
+   * @param {string} name   対象の清掃員名
+   * @param {boolean} absent true=休みにする / false=解除する
+   * @returns {Object} 新しい集合
+   */
+  function applyAbsenceToSet_(set, name, absent) {
+    var out = {};
+    for (var k in set) {
+      if (Object.prototype.hasOwnProperty.call(set, k) && set[k]) out[k] = true;
+    }
+    if (absent) out[name] = true;
+    else        delete out[name];
+    return out;
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -303,7 +341,9 @@
       absentArrayFromSet_:           absentArrayFromSet_,
       readAbsentFromStorage_:        readAbsentFromStorage_,
       writeAbsentToStorage_:         writeAbsentToStorage_,
-      filterSuggestionsByAbsent_:    filterSuggestionsByAbsent_
+      filterSuggestionsByAbsent_:    filterSuggestionsByAbsent_,
+      absenceListToSet_:             absenceListToSet_,
+      applyAbsenceToSet_:            applyAbsenceToSet_
     };
     return;
   }
@@ -544,6 +584,18 @@
   // 現在の日付の「休み」集合を保存する（保存できなくても例外を投げない）
   function persistAbsent_() {
     writeAbsentToStorage_(safeLocalStorage_(), state.date, state.absentSet);
+  }
+
+  // エラートースト（pc-admin.html の showToast を使う。無ければ画面のエラー欄に出す）
+  function showAbsenceToast_(msg) {
+    try {
+      if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
+        window.showToast(msg);
+        return;
+      }
+    } catch (e) {}
+    var el = (_root && _root.querySelector) ? _root.querySelector('#pa-err') : null;
+    if (el) { el.textContent = msg; el.hidden = false; }
   }
 
   // 実際に列に出す清掃員。「今日入れる人だけ」が ON かつ誰か選ばれていれば、その人だけ。
@@ -853,16 +905,37 @@
     render();
   }
 
-  // 見出しの「休」をクリック＝その清掃員の「今日は休み」を切り替える（日付ごとに保存）
+  // 見出しの「休」をクリック＝その清掃員の「今日は休み」を切り替える。
+  // サーバー（StaffAbsence シート）に保存して全員で共有する。localStorage は控え。
+  // 通信に失敗したらトグルを元に戻し、エラートーストを出す。
   function onAbsentToggleClick(e) {
     var el = (e.target && e.target.closest) ? e.target.closest('[data-absent-cleaner]') : null;
     if (!el) return;
     var name = el.getAttribute('data-absent-cleaner');
     if (!name) return;
-    if (state.absentSet[name]) delete state.absentSet[name];
-    else                       state.absentSet[name] = true;
+
+    var date      = state.date;
+    var nowAbsent = !state.absentSet[name];   // トグル後に「休み」かどうか
+
+    // 楽観更新：先に画面と控え（localStorage）を更新する
+    state.absentSet = applyAbsenceToSet_(state.absentSet, name, nowAbsent);
     persistAbsent_();
     render();
+
+    if (typeof _callApi !== 'function') return;
+    _callApi({ action: 'setAbsence', date: date, staffName: name, absent: nowAbsent })
+      .then(function(r) {
+        if (!r || !r.ok) throw new Error((r && r.error) ? r.error : 'unknown');
+      })
+      .catch(function() {
+        // 失敗：日付が変わっていなければ元に戻す（別の日に切り替わっていたら触らない）
+        if (state.date === date) {
+          state.absentSet = applyAbsenceToSet_(state.absentSet, name, !nowAbsent);
+          persistAbsent_();
+          render();
+        }
+        showAbsenceToast_('休みの変更を保存できませんでした。元に戻しました');
+      });
   }
 
   // ── データ取得 ────────────────────────────────────────────────────────────────
@@ -872,7 +945,8 @@
       state.selections    = {};
       state.conflictProps = {};
     }
-    // その日の「休み」をこの日付の分に切り替える（日付ごとに保存・復元）
+    // その日の「休み」はサーバー（StaffAbsence シート）が正。
+    // まず localStorage の控えで即表示し、下の getAbsence が返ったらサーバーの値で上書きする。
     state.absentSet = loadAbsentSet_(state.date);
     clearSuggestionsUi_();
 
@@ -888,10 +962,11 @@
       _callApi({ action: 'getScheduleRange', fromDate: date, toDate: date }),
       _callApi({ action: 'getCleanerList' }),
       _callApi({ action: 'getAdminSummary', date: date }).catch(function() { return { ok: false }; }),
-      _callApi({ action: 'getAreaSettings' }).catch(function() { return { ok: false }; })
+      _callApi({ action: 'getAreaSettings' }).catch(function() { return { ok: false }; }),
+      _callApi({ action: 'getAbsence', fromDate: date, toDate: date }).catch(function() { return { ok: false }; })
     ]).then(function(results) {
       $('pa-loading').hidden = true;
-      var sr = results[0], cr = results[1], gs = results[2], as = results[3];
+      var sr = results[0], cr = results[1], gs = results[2], as = results[3], ab = results[4];
 
       if (!sr.ok) {
         $('pa-err').textContent = 'スケジュール取得エラー: ' + (sr.error || '不明');
@@ -911,6 +986,12 @@
       state.cleaners = cleanerNamesFromList_(cr.cleaners);
       state.prevByProp = (gs && gs.ok) ? buildPrevStaffMap_(gs.rows || []) : {};
       state.areas = (as && as.ok && Array.isArray(as.areas)) ? as.areas : [];
+      // 休みはサーバーが正。取得できたらサーバーの値で上書きし、控え（localStorage）も更新する。
+      // 取得に失敗したときは、上で読んだ localStorage の控えをそのまま使う。
+      if (ab && ab.ok && Array.isArray(ab.absences)) {
+        state.absentSet = absenceListToSet_(ab.absences, date);
+        persistAbsent_();
+      }
 
       if (preserveSelections) {
         var newConflicts = {};
