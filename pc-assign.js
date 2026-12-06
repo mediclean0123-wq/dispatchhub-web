@@ -334,7 +334,8 @@
   // ── CSS ─────────────────────────────────────────────────────────────────────
 
   var CSS = [
-    '.pa-wrap { font-size: 13px; display: flex; flex-direction: column; }',
+    /* 画面の高さに収める：#panel-assign（flex 列）の中で縦に伸び、はみ出しは内側の枠で吸収する */
+    '.pa-wrap { font-size: 13px; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }',
 
     '.pa-toolbar {',
     '  display: flex; gap: 0.4rem; margin-bottom: 0.4rem;',
@@ -365,14 +366,18 @@
     '  font-size: 0.8rem; background: #fff3cd; border: 1px solid #ffc107;',
     '  border-radius: 6px; padding: 0.35rem 0.6rem; margin-bottom: 0.4rem; color: #856404; flex: 0 0 auto; }',
 
-    /* 一覧の枠：ここがスクロール親（高さは JS で画面下端まで広げる） */
+    /* 一覧の枠：ここが唯一のスクロール領域。高さは flex で親（.pa-wrap）いっぱいに広がり、
+       min-height:0 で親より大きくなれない＝ページ/パネルをあふれさせない（＝全体スクロールしない）。 */
     '.pa-tbl-wrap {',
     '  overflow: auto; border: 1px solid #e0e0e0; border-radius: 8px;',
-    '  background: #fff; flex: 1 1 auto; min-height: 160px; }',
+    '  background: #fff; flex: 1 1 auto; min-height: 0; }',
 
+    /* overflow:visible は必須。pc-admin.html のグローバル table{overflow:hidden} を打ち消す。
+       これが効いていると表自身が sticky のスクロール親になり、見出し行・固定列が
+       スクロールで一緒に流れて消える（実機で発生していた不具合の主因）。 */
     '.pa-tbl {',
     '  border-collapse: separate; border-spacing: 0; table-layout: fixed;',
-    '  width: max-content; background: #fff; font-size: 0.75rem; }',
+    '  width: max-content; background: #fff; font-size: 0.75rem; overflow: visible; }',
 
     /* セル共通：高さ約30px・1行・はみ出しは省略 */
     '.pa-tbl th, .pa-tbl td {',
@@ -691,15 +696,12 @@
     renderCarCells_();
   }
 
-  // 一覧の枠を画面下端まで広げ（＝ここをスクロール親にして sticky を効かせる）、
-  // 見出し行の高さを計ってエリア見出しの top に渡す。
+  // 枠の高さは CSS（flex）で画面に収める。JS は補助として、見出し行の高さを計って
+  // エリア見出しの sticky top（--pa-hdr-h）に渡すだけにする（見出しが折り返して高さが
+  // 変わっても、エリア見出しが見出し行の真下に固定されるように）。
   function adjustLayout_() {
     var wrap = $('pa-tbl-wrap');
     if (!wrap) return;
-    var rect = wrap.getBoundingClientRect();
-    var h = (window.innerHeight || 900) - rect.top - 6;
-    if (h < 160) h = 160;
-    wrap.style.height = h + 'px';
     var thead = wrap.querySelector('thead');
     if (thead) wrap.style.setProperty('--pa-hdr-h', thead.offsetHeight + 'px');
   }
