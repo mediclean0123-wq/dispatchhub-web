@@ -71,7 +71,7 @@
     .onduty.unset { background: var(--red); font-weight: bold; }
     .date-label { font-size: 0.85rem; font-weight: bold; margin-left: auto; }
 
-    /* ── 要対応帯（§6 の器だけ） ── */
+    /* ── 要対応帯（§6） ── */
     .attention {
       position: sticky; top: 0; z-index: 25;
       background: #fff7ed; border-bottom: 1px solid #fed7aa;
@@ -108,12 +108,12 @@
     }
     .veh-name { font-weight: bold; font-size: 0.92rem; }
     .veh-driver { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; min-width: 0; }
-    .veh-driver select {
-      background: #fff; color: var(--fg); border: 1px solid var(--border);
-      border-radius: 6px; padding: 0.3rem 0.4rem; font-size: 0.82rem; font-weight: bold;
-      max-width: 8.5rem;
+    .veh-driver .driver-val { font-weight: bold; }
+    .veh-slot { font-size: 0.72rem; color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.15rem 0.45rem; }
+    .veh-load {
+      padding: 0.4rem 0.65rem; background: #fffbeb; border-bottom: 1px dashed #fde68a;
+      font-size: 0.78rem; color: #92400e; line-height: 1.4;
     }
-    .veh-stage { font-size: 0.72rem; color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.15rem 0.45rem; }
 
     .stops { display: flex; flex-direction: column; }
     .stop {
@@ -131,11 +131,10 @@
     }
     .stop-body { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
     .stop-line1 { display: flex; align-items: baseline; gap: 0.4rem; flex-wrap: wrap; }
-    .stop-time { font-weight: bold; font-size: 0.9rem; }
-    .stop-prop { font-size: 0.9rem; }
+    .stop-prop { font-size: 0.9rem; font-weight: bold; }
     .stop-line2 { font-size: 0.8rem; color: #444; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
     .cleaner-tag { color: #333; }
-    .instr-tag { color: var(--blue); font-weight: bold; }
+    .memo-line { font-size: 0.78rem; color: #555; margin-top: 0.15rem; }
     .manual-mark { font-size: 0.72rem; color: #8a6d00; font-weight: bold; }
 
     .pill { font-size: 0.72rem; border-radius: 999px; padding: 0.12rem 0.45rem; font-weight: bold; white-space: nowrap; }
@@ -143,31 +142,28 @@
     .pill.running { background: #e3f2fd; color: var(--blue); }
     .pill.done    { background: #e8f8ee; color: var(--green); }
     .pill.late    { background: #fff4e5; color: #b26a00; }
-    .pill.cancel  { background: #fde8e8; color: var(--red); text-decoration: line-through; }
     .pill.cand    { background: #fff4e5; color: #b26a00; }
     .pill.unassigned { background: #fde8e8; color: var(--red); }
 
-    .reorder { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.15rem; }
-    .reorder button {
-      width: 1.9rem; height: 1.6rem; border: 1px solid var(--border); background: #fff;
-      border-radius: 6px; font-size: 0.9rem; cursor: pointer; color: #555;
-    }
-    .reorder button:active { background: #eef1f4; }
-    .reorder button:disabled { opacity: 0.3; }
-
-    /* ── 清掃員（車に乗っていない動き） ── */
-    .cleaners {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
-    }
-    .cleaners .veh-head { background: #f3f0ff; }
-    .cleaner-row {
+    /* ── 物件なし動き（MovementTask） ── */
+    .movements { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .movements .veh-head { background: #f3f0ff; }
+    .move-row {
       display: flex; align-items: center; gap: 0.55rem;
       padding: 0.55rem 0.65rem; border-top: 1px solid #f0f0f0; cursor: pointer;
     }
-    .cleaner-row:first-child { border-top: none; }
-    .cleaner-row:active { background: #f8f6ff; }
+    .move-row:first-child { border-top: none; }
+    .move-row:active { background: #f8f6ff; }
 
-    /* ── 下部のバー（電話指示10秒入力・履歴） ── */
+    /* ── 物件情報カード（§トーク分析の穴・getPropertyGeo 由来） ── */
+    .prop-card {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
+      padding: 0.6rem 0.7rem; font-size: 0.82rem; line-height: 1.55; margin: 0.2rem 0 0.4rem;
+    }
+    .prop-card .k { color: var(--muted); margin-right: 0.3rem; }
+    .prop-card .linen-pill { font-weight: bold; }
+
+    /* ── 下部のバー ── */
     .bottombar {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
       background: #fff; border-top: 1px solid var(--border);
@@ -207,7 +203,6 @@
     .opt-btn:active { background: #eef4ff; border-color: var(--blue); }
     .opt-btn.selected { background: #e7f0ff; border-color: var(--blue); color: var(--blue); font-weight: bold; }
     .opt-btn.wide { grid-column: 1 / -1; }
-    .opt-btn.danger { color: var(--red); border-color: #f3c0c0; }
 
     .field-label { font-size: 0.8rem; font-weight: bold; margin: 0.8rem 0 0.3rem; }
     select.full, input.full, textarea.full {
@@ -215,6 +210,17 @@
       padding: 0.6rem 0.5rem; font-size: 0.9rem; background: #fff;
     }
     textarea.full { min-height: 3.5rem; resize: vertical; }
+    .deferred-note {
+      font-size: 0.76rem; color: var(--muted); background: #f4f5f7;
+      border: 1px dashed var(--border); border-radius: 8px; padding: 0.5rem 0.6rem; margin-top: 0.6rem; line-height: 1.4;
+    }
+    .linen-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+    .linen-actions button {
+      flex: 1 1 0; border: 1px solid var(--border); background: #fff; border-radius: 8px;
+      padding: 0.55rem; font-size: 0.82rem; font-weight: bold; cursor: pointer;
+    }
+    .linen-actions .order  { color: var(--blue);  border-color: #bcd9f7; }
+    .linen-actions .done   { color: var(--green); border-color: #bfe8cf; }
     .save-btn {
       width: 100%; margin-top: 1rem; border: none; border-radius: 10px;
       background: var(--green); color: #fff; font-size: 0.95rem; font-weight: bold;
@@ -237,7 +243,7 @@
     .hist-item:first-child { border-top: none; }
     .hist-meta { color: var(--muted); font-size: 0.74rem; }
 
-    /* ── 電話指示の対象選択リスト ── */
+    /* ── 対象選択リスト ── */
     .target-list { display: flex; flex-direction: column; gap: 0.4rem; }
     .target-item {
       border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem;
@@ -261,6 +267,7 @@
       position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%);
       background: #323232; color: #fff; padding: 0.6rem 1rem; border-radius: 999px;
       font-size: 0.85rem; z-index: 50; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+      max-width: 90%; text-align: center;
     }
     .toast.show { opacity: 1; }
   </style>
@@ -302,7 +309,7 @@
       </div>
     </div>
 
-    <!-- 要対応帯（§6 の器だけ） -->
+    <!-- 要対応帯（§6） -->
     <div class="attention" id="attention" hidden>
       <div class="attention-title">⚠ 要対応</div>
       <div class="att-list" id="att-list"></div>
@@ -316,8 +323,8 @@
 
   <!-- 下部バー -->
   <div class="bottombar" id="bottombar" hidden>
-    <button class="btn-phone" id="btn-phone">📞 電話指示を入力（10秒）</button>
-    <button class="btn-history" id="btn-history">🕒 変更履歴</button>
+    <button class="btn-phone" id="btn-phone">📞 電話指示（動きを追加）</button>
+    <button class="btn-history" id="btn-history" hidden>🕒 変更履歴</button>
   </div>
 
   <!-- シート（汎用コンテナ） -->
@@ -331,106 +338,96 @@
 'use strict';
 (function () {
 
-  var CFG = window.DISPATCH_CONFIG || {};
+  var CFG = (typeof window !== 'undefined' && window.DISPATCH_CONFIG) || {};
 
   // ═══════════════════════════════════════════════════════════════════
-  //  API 層（差し替え口はここ1か所だけ）
-  //  GAS 側の API がまだ無いので、既定はモック。実装できたら USE_MOCK を
-  //  false にし、各関数の中を callApi(...) に差し替える。callApi は
-  //  cleaner.html / pc-admin.html と同じく idToken を毎回付けて POST する。
+  //  動きの状態・種類（DispatchHub の src/TaskLink.js と文字列まで一致させる）
+  //    MOVEMENT_STATUS_OPTIONS = ['', '指示済み', '移動中', '到着', '完了']
+  //    MOVEMENT_KIND_OPTIONS   = 13種（物件なし動き＝MovementTask の Kind）
+  //  これ以外の値を送ると GAS 側が invalid_status / invalid_kind で弾く。
   // ═══════════════════════════════════════════════════════════════════
-  var USE_MOCK = true;   // ← 本番 API ができたら false
+  var STOP_STATUS = [
+    { id: '',       label: '未指示',   cls: 'plan'    },
+    { id: '指示済み', label: '指示済み', cls: 'cand'    },
+    { id: '移動中',   label: '移動中',   cls: 'running' },
+    { id: '到着',     label: '到着',     cls: 'late'    },
+    { id: '完了',     label: '完了',     cls: 'done'    }
+  ];
+  var MOVEMENT_KINDS = ['移動', '倉庫に戻る', '近くで待機', 'リネン積込', 'リネン搬入',
+                        '物を渡す', '買い物', 'ゴミ回収', 'コインランドリー', 'ガソリン',
+                        'チェック', '鍵コード受け渡し', '業務終了'];
+  var LINEN_DONE = '搬入済み';
+  var LINEN_ORDERED = '指示済み';
+
+  function statusMeta(id) {
+    id = String(id == null ? '' : id).trim();
+    for (var i = 0; i < STOP_STATUS.length; i++) if (STOP_STATUS[i].id === id) return STOP_STATUS[i];
+    return STOP_STATUS[0];
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  API 層（差し替え口はここ1か所。idToken を毎リクエスト付けて POST）
+  //    本番 API：getOperatorBoard / getOperatorOnDuty / getPropertyGeo（読み取り）
+  //              saveTaskLink（停車状態・メモ・動きの総入れ替え＋expectedUpdatedAt）
+  //              orderLinenTask / completeLinenTask / saveOperatorOnDuty（書き込み）
+  //    ※ ドライバー入替・同乗者の書き込みは候補 API（getOperatorCandidates）の後に開放する。
+  // ═══════════════════════════════════════════════════════════════════
+  var USE_MOCK = true;             // 本番接続時は boot() 内で false にする（LIFF で idToken が取れたとき）
+  var CANDIDATES_API = false;      // タブ5の getOperatorCandidates が main に入ったら true にする
 
   var OperatorApi = {
-    // 実データの糊付け（本番用。idToken を毎回送る形は既存ページと同じ）
     _call: function (body) {
-      body.idToken = S.idToken;
+      // idToken は毎回必ず付ける（既存ページ driver.js / cleaner.html と同じ方式）
+      var payload = buildRequestBody_(body, S.idToken);
       return fetch(CFG.GAS_API_URL + '?api=1', {
         method:  'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body:    JSON.stringify(body)
+        body:    JSON.stringify(payload)
       }).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       });
     },
 
-    // 全ドライバー×時刻順＋清掃員＋当番＋要対応（案：getOperatorBoard(date)）
     getBoard: function (date) {
-      if (USE_MOCK) return Mock.getBoard(date);
+      if (USE_MOCK) return Mock.getOperatorBoard(date);
       return this._call({ action: 'getOperatorBoard', date: date });
     },
-
-    // 1操作ずつの更新（案：operatorUpdateSlot）。
-    // payload 例：{ kind:'driver'|'reorder'|'passenger'|'status'|'instruction',
-    //               slotId, ..., baseUpdatedAt }
-    // 返り値：{ ok:true, board } / 楽観ロック衝突時 { ok:false, error:'conflict', by, secondsAgo }
-    updateSlot: function (payload) {
-      if (USE_MOCK) return Mock.updateSlot(payload);
-      payload.action = 'operatorUpdateSlot';
-      return this._call(payload);
+    getOnDuty: function (date) {
+      if (USE_MOCK) return Mock.getOperatorOnDuty(date);
+      return this._call({ action: 'getOperatorOnDuty', date: date });
+    },
+    getPropertyGeo: function (date) {
+      if (USE_MOCK) return Mock.getPropertyGeo(date);
+      // getPropertyGeo は失敗しても画面は動かす（物件カードの追加情報が出ないだけ）
+      return this._call({ action: 'getPropertyGeo', date: date, today: 1 })
+        .catch(function () { return { ok: false, props: [] }; });
+    },
+    getCandidates: function (date) {
+      if (!CANDIDATES_API) return Promise.resolve({ ok: false });   // 当面はボードから導出
+      return this._call({ action: 'getOperatorCandidates', date: date })
+        .catch(function () { return { ok: false }; });
     },
 
-    // 電話で決めた指示の保存（案：operatorSaveInstruction）
-    saveInstruction: function (payload) {
-      if (USE_MOCK) return Mock.updateSlot(payload);   // モックでは同じ扱い
-      payload.action = 'operatorSaveInstruction';
-      return this._call(payload);
+    // 停車の状態/メモ・物件なし動きの保存（その日ぶん総入れ替え＋楽観ロック）
+    saveTaskLink: function (date, crew, route, movements, expectedUpdatedAt) {
+      if (USE_MOCK) return Mock.saveTaskLink(date, crew, route, movements, expectedUpdatedAt);
+      return this._call({ action: 'saveTaskLink', date: date, crew: crew, route: route,
+        movements: movements, expectedUpdatedAt: expectedUpdatedAt });
     },
-
-    // 今日の当番の変更（案：saveOperatorOnDuty(date, staffName)）
+    orderLinenTask: function (date, propertyCode, assignedDriver) {
+      if (USE_MOCK) return Mock.orderLinenTask(date, propertyCode, assignedDriver);
+      return this._call({ action: 'orderLinenTask', date: date, propertyCode: propertyCode, assignedDriver: assignedDriver });
+    },
+    completeLinenTask: function (date, propertyCode) {
+      if (USE_MOCK) return Mock.completeLinenTask(date, propertyCode);
+      return this._call({ action: 'completeLinenTask', date: date, propertyCode: propertyCode });
+    },
     saveOnDuty: function (date, staffName) {
-      if (USE_MOCK) return Mock.saveOnDuty(date, staffName);
+      if (USE_MOCK) return Mock.saveOperatorOnDuty(date, staffName);
       return this._call({ action: 'saveOperatorOnDuty', date: date, staffName: staffName });
-    },
-
-    // 要対応の「確認」記録（案：operatorAckAttention(id)）
-    ackAttention: function (id) {
-      if (USE_MOCK) return Mock.ackAttention(id);
-      return this._call({ action: 'operatorAckAttention', id: id });
-    },
-
-    // 直近の変更履歴（案：getOperatorHistory(date)）
-    getHistory: function (date) {
-      if (USE_MOCK) return Mock.getHistory(date);
-      return this._call({ action: 'getOperatorHistory', date: date });
     }
   };
-
-  // ═══════════════════════════════════════════════════════════════════
-  //  指示の選択肢（§2-4）。公開リポジトリなので文言は一般名詞のみ。
-  // ═══════════════════════════════════════════════════════════════════
-  var INSTRUCTIONS = [
-    { id: 'move_prop',  label: '物件へ移動' },
-    { id: 'pick_up',    label: '清掃員を乗せる' },
-    { id: 'drop_off',   label: '清掃員を下ろす' },
-    { id: 'wait_near',  label: '近くで待機' },
-    { id: 'to_depot',   label: '倉庫に戻る' },
-    { id: 'linen',      label: 'リネン' },
-    { id: 'trash',      label: 'ゴミ回収' },
-    { id: 'laundry',    label: 'コインランドリー' },
-    { id: 'shopping',   label: '買い物' },
-    { id: 'gas',        label: 'ガソリン' },
-    { id: 'check',      label: 'チェック' },
-    { id: 'key_code',   label: '鍵・コード受け渡し' },
-    { id: 'finish',     label: '業務終了' }
-  ];
-  function instrLabel(id) {
-    for (var i = 0; i < INSTRUCTIONS.length; i++) if (INSTRUCTIONS[i].id === id) return INSTRUCTIONS[i].label;
-    return id || '';
-  }
-
-  var STATUS = [
-    { id: 'plan',    label: '予定',   cls: 'plan' },
-    { id: 'running', label: '進行中', cls: 'running' },
-    { id: 'done',    label: '完了',   cls: 'done' },
-    { id: 'late',    label: '遅れ',   cls: 'late' },
-    { id: 'cancel',  label: '取消',   cls: 'cancel' }
-  ];
-  function statusMeta(id) {
-    for (var i = 0; i < STATUS.length; i++) if (STATUS[i].id === id) return STATUS[i];
-    return STATUS[0];
-  }
 
   // ═══════════════════════════════════════════════════════════════════
   //  状態
@@ -438,11 +435,16 @@
   var S = {
     idToken:    null,
     today:      null,
-    board:      null,      // getBoard の結果
-    boardFetchedAt: null,  // 楽観ロックの基準（画面が持っている取得時刻）
-    refreshSec: 20,        // 15〜30秒
+    real:       null,     // getOperatorBoard の生データ（保存の総入れ替えに使う）
+    onduty:     null,     // getOperatorOnDuty の結果
+    candidates: null,     // getOperatorCandidates（あれば）
+    geo:        null,     // getPropertyGeo の props を物件名で引けるマップ
+    model:      null,     // 画面描画用に組み直したもの（boardFromReal_）
+    boardFetchedAt: null,
+    ackedAtt:   {},       // 要対応の「確認」（本番に ack API が無いので画面内で隠す）
+    refreshSec: 20,
     timer:      null,
-    sample:     'normal'   // モックのサンプル
+    sample:     'normal'
   };
 
   // ═══════════════════════════════════════════════════════════════════
@@ -459,7 +461,6 @@
     return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
   }
   function fmtDateLabel(iso) {
-    // iso: YYYY-MM-DD → "YYYY-MM-DD(曜)"
     var parts = String(iso).split('-');
     if (parts.length !== 3) return iso;
     var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
@@ -478,11 +479,223 @@
     toast._t = setTimeout(function () { el.classList.remove('show'); }, 1800);
   }
 
+  // ╔══════════════════════════════════════════════════════════════════╗
+  // ║ TEST-EXPORT START : DOM にも S/CFG にも触らない純関数（Node テスト用）║
+  // ╚══════════════════════════════════════════════════════════════════╝
+
+  // idToken を毎回必ず body に乗せる。location.href 等の URL は一切含めない。
+  function buildRequestBody_(body, idToken) {
+    var out = {};
+    for (var k in body) if (Object.prototype.hasOwnProperty.call(body, k)) out[k] = body[k];
+    out.idToken = idToken;
+    return out;
+  }
+
+  // 停車・動きの clean な行配列（route/movements）の中から、ボードに出す候補名をかき集める。
+  // 能力フラグ API（getOperatorCandidates）が無い間の暫定（§plan §2-7 の候補＝CanDrive/CanCleanHelp）。
+  function buildDerivedCandidates_(real) {
+    real = real || {};
+    function uniq(arr) {
+      var seen = {}, out = [];
+      (arr || []).forEach(function (n) {
+        n = String(n == null ? '' : n).trim();
+        if (n && !seen[n]) { seen[n] = true; out.push(n); }
+      });
+      return out;
+    }
+    var drivers = uniq((real.vehicles || []).map(function (v) { return v.driver; }));
+    var cleaners = uniq(
+      (real.crew || []).map(function (c) { return c.cleaner; })
+        .concat((real.route || []).map(function (s) { return s.cleaner; }))
+    );
+    return {
+      driverCandidates:   drivers,
+      helperCandidates:   cleaners,                       // CanCleanHelp が分からないので清掃員で代用
+      operatorCandidates: uniq(drivers.concat(cleaners))  // CanOperate が分からないので暫定
+    };
+  }
+
+  // getOperatorCandidates（タブ5）の応答を候補3種に正規化する。使えなければ null。
+  function candidatesFromApi_(res) {
+    if (!res || res.ok !== true) return null;
+    if (Array.isArray(res.staff)) {
+      var d = [], h = [], o = [];
+      res.staff.forEach(function (s) {
+        var n = String(s && s.name || '').trim();
+        if (!n) return;
+        if (s.canDrive)     d.push(n);
+        if (s.canCleanHelp) h.push(n);
+        if (s.canOperate)   o.push(n);
+      });
+      return { driverCandidates: d, helperCandidates: h, operatorCandidates: o };
+    }
+    if (Array.isArray(res.drivers) || Array.isArray(res.operators)) {
+      return {
+        driverCandidates:   res.drivers   || [],
+        helperCandidates:   res.helpers   || [],
+        operatorCandidates: res.operators || []
+      };
+    }
+    return null;
+  }
+
+  // 要対応（§6）を手元のデータから組む。本番に ack API が無いので画面内で隠すだけ。
+  function deriveAttention_(real, onduty) {
+    real = real || {};
+    var items = [];
+    var dutyName = onduty && onduty.staffName ? String(onduty.staffName).trim() : '';
+    if (!dutyName) items.push({ id: 'onduty', icon: '👤', text: '今日の当番が未設定です', minutes: null });
+
+    // 未割当の停車（担当なし）
+    (real.route || []).forEach(function (s) {
+      if (!String(s.cleaner || '').trim()) {
+        var pn = String(s.propertyName || '').trim();
+        items.push({ id: 'unassigned:' + (s.vehicleId || '') + ':' + s.stopSeq + ':' + pn,
+          icon: '❓', text: '未割当：物件〔' + (pn || '—') + '〕', minutes: null });
+      }
+    });
+
+    // リネン搬入が指示済みのまま（未完了）
+    (real.linenTasks || []).forEach(function (t) {
+      if (String(t.status || '').trim() === LINEN_ORDERED) {
+        items.push({ id: 'linen:' + t.propertyCode, icon: '🧺',
+          text: 'リネン搬入 指示済み：物件〔' + t.propertyCode + '〕', minutes: null });
+      }
+    });
+    return items;
+  }
+
+  // getOperatorBoard の生データ + 当番 + 候補 → 画面描画用モデル
+  function boardFromReal_(real, onduty, candidates) {
+    real = real || {};
+    candidates = candidates || buildDerivedCandidates_(real);
+
+    var loadBy = real.loadByVehicle || {};
+    var vehicles = (real.vehicles || []).map(function (v) {
+      var vid = String(v.vehicleId || '').trim();
+      var slot = String(v.slot || '').trim();
+      var stops = (real.route || [])
+        .filter(function (s) { return String(s.vehicleId || '').trim() === vid && String(s.slot || '').trim() === slot; })
+        .sort(function (a, b) { return (a.stopSeq || 0) - (b.stopSeq || 0); })
+        .map(function (s) {
+          return {
+            propName:   String(s.propertyName || '').trim(),
+            cleaner:    String(s.cleaner || '').trim(),
+            status:     String(s.status || '').trim(),
+            memo:       String(s.memo || '').trim(),
+            linen:      s.isLinenCutoff === true,
+            manual:     s.manualOverride === true,
+            unassigned: !String(s.cleaner || '').trim(),
+            _ref:       { vehicleId: vid, slot: slot, stopSeq: s.stopSeq }
+          };
+        });
+      var load = (loadBy[vid] || loadBy[v.driver] || []).map(function (x) { return String(x.propertyCode || '').trim(); })
+        .filter(function (x) { return !!x; });
+      return { id: vid + '' + slot, name: vid, slot: slot, driver: String(v.driver || '').trim(),
+        stops: stops, load: load };
+    });
+
+    var movements = (real.movements || []).map(function (m, i) {
+      return {
+        index:           i,
+        vehicleOrDriver: String(m.vehicleOrDriver || '').trim(),
+        kind:            String(m.kind || '').trim(),
+        propCode:        String(m.propertyCode || '').trim(),
+        status:          String(m.status || '').trim(),
+        memo:            String(m.memo || '').trim()
+      };
+    });
+
+    var dutyName = onduty && onduty.staffName ? String(onduty.staffName).trim() : '';
+    var ops = (candidates.operatorCandidates || []).slice();
+    if (dutyName && ops.indexOf(dutyName) < 0) ops.unshift(dutyName);
+
+    return {
+      date:               real.date || '',
+      updatedAt:          real.updatedAt || '',
+      operatorOnDuty:     dutyName,
+      operatorCandidates: ops,
+      driverCandidates:   candidates.driverCandidates || [],
+      helperCandidates:   candidates.helperCandidates || [],
+      attention:          deriveAttention_(real, onduty),
+      vehicles:           vehicles,
+      movements:          movements,
+      linenTasks:         (real.linenTasks || []).slice()
+    };
+  }
+
+  // 停車の状態/メモを route（生データ）に当て込んだ新しい route 配列を返す（総入れ替え保存用）。
+  function applyStopEdit_(route, ref, status, memo) {
+    return (route || []).map(function (s) {
+      if (String(s.vehicleId || '').trim() === String(ref.vehicleId).trim() &&
+          String(s.slot || '').trim() === String(ref.slot).trim() &&
+          Number(s.stopSeq) === Number(ref.stopSeq)) {
+        var copy = {};
+        for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) copy[k] = s[k];
+        copy.status = String(status == null ? '' : status).trim();
+        copy.memo = String(memo == null ? '' : memo);
+        copy.manualOverride = true;   // 人が直した印
+        return copy;
+      }
+      return s;
+    });
+  }
+
+  // 物件なし動きの追加/編集を movements（生データ）に当て込んだ新しい配列を返す。
+  // mv.index が数値なら上書き、無ければ末尾に追加。
+  function upsertMovement_(movements, mv) {
+    var out = (movements || []).map(function (m) {
+      var copy = {};
+      for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) copy[k] = m[k];
+      return copy;
+    });
+    var row = {
+      vehicleOrDriver: String(mv.vehicleOrDriver == null ? '' : mv.vehicleOrDriver).trim(),
+      kind:            String(mv.kind == null ? '' : mv.kind).trim(),
+      propertyCode:    String(mv.propCode == null ? '' : mv.propCode).trim(),
+      status:          String(mv.status == null ? '' : mv.status).trim(),
+      memo:            String(mv.memo == null ? '' : mv.memo)
+    };
+    if (typeof mv.index === 'number' && mv.index >= 0 && mv.index < out.length) {
+      var ex = out[mv.index];
+      row.orderedBy = ex.orderedBy; row.orderedAt = ex.orderedAt; row.doneAt = ex.doneAt;
+      out[mv.index] = row;
+    } else {
+      out.push(row);
+    }
+    return out;
+  }
+
+  // getPropertyGeo の props を物件名で引く（完全一致 → 前方/部分一致の順）。無ければ null。
+  function findGeoProp_(geoList, propName, propCode) {
+    if (!geoList || !geoList.length) return null;
+    var name = String(propName || '').trim();
+    var code = String(propCode || '').trim();
+    var key = name || code;
+    if (!key) return null;
+    var i;
+    for (i = 0; i < geoList.length; i++) if (String(geoList[i].name || '').trim() === key) return geoList[i];
+    for (i = 0; i < geoList.length; i++) {
+      var gn = String(geoList[i].name || '').trim();
+      if (gn && (gn.indexOf(key) >= 0 || key.indexOf(gn) >= 0)) return geoList[i];
+    }
+    return null;
+  }
+
+  // ╔══════════════════════════════════════════════════════════════════╗
+  // ║ TEST-EXPORT END                                                    ║
+  // ╚══════════════════════════════════════════════════════════════════╝
+
   // ═══════════════════════════════════════════════════════════════════
   //  描画
   // ═══════════════════════════════════════════════════════════════════
+  function rebuildModel() {
+    var cands = (S.candidates) ? S.candidates : buildDerivedCandidates_(S.real);
+    S.model = boardFromReal_(S.real, S.onduty, cands);
+  }
+
   function renderAll() {
-    var b = S.board;
+    var b = S.model;
     if (!b) return;
 
     $('date-label').textContent = fmtDateLabel(b.date);
@@ -512,7 +725,7 @@
   function renderAttention(b) {
     var box = $('attention');
     var list = $('att-list');
-    var items = (b.attention || []).filter(function (a) { return !a.acked; });
+    var items = (b.attention || []).filter(function (a) { return !S.ackedAtt[a.id]; });
     if (!items.length) { box.hidden = true; list.innerHTML = ''; return; }
     box.hidden = false;
     list.innerHTML = '';
@@ -539,98 +752,87 @@
 
       var head = document.createElement('div');
       head.className = 'veh-head';
-      var driverSel = '<select data-veh-driver="' + esc(v.id) + '">' +
-        '<option value="">（ドライバー未定）</option>' +
-        (b.driverCandidates || []).map(function (d) {
-          return '<option value="' + esc(d) + '"' + (d === v.driver ? ' selected' : '') + '>' + esc(d) + '</option>';
-        }).join('') + '</select>';
       head.innerHTML =
         '<span class="veh-name">🚗 ' + esc(v.name) + '</span>' +
-        '<span class="veh-driver">ドライバー：' + driverSel + '</span>' +
-        (v.stage ? '<span class="veh-stage">' + esc(v.stage) + '</span>' : '');
+        '<span class="veh-driver">ドライバー：<span class="driver-val">' + esc(v.driver || '未定') + '</span></span>' +
+        (v.slot ? '<span class="veh-slot">' + esc(v.slot) + '</span>' : '');
       card.appendChild(head);
+
+      // 積込済みで搬入前（loadByVehicle・§2-10(3)）
+      if ((v.load || []).length) {
+        var ld = document.createElement('div');
+        ld.className = 'veh-load';
+        ld.innerHTML = '🧺 積載（搬入前）：' + v.load.map(function (c) { return '〔' + esc(c) + '〕'; }).join(' ');
+        card.appendChild(ld);
+      }
 
       var stops = document.createElement('div');
       stops.className = 'stops';
+      if (!(v.stops || []).length) {
+        var empty = document.createElement('div');
+        empty.className = 'stop';
+        empty.style.cursor = 'default';
+        empty.innerHTML = '<div class="stop-body" style="color:var(--muted)">送り順はまだありません</div>';
+        stops.appendChild(empty);
+      }
       (v.stops || []).forEach(function (st, idx) {
-        stops.appendChild(renderStop(v, st, idx, (v.stops || []).length));
+        stops.appendChild(renderStop(v, st, idx));
       });
       card.appendChild(stops);
       board.appendChild(card);
     });
 
-    // 清掃員（車に乗っていない動き）
-    if ((b.cleaners || []).length) {
-      var cl = document.createElement('div');
-      cl.className = 'cleaners';
-      var ch = document.createElement('div');
-      ch.className = 'veh-head';
-      ch.innerHTML = '<span class="veh-name">🧽 清掃員（車に乗っていない動き）</span>';
-      cl.appendChild(ch);
-      b.cleaners.forEach(function (c) {
+    // 物件なし動き（MovementTask）
+    if ((b.movements || []).length) {
+      var mv = document.createElement('div');
+      mv.className = 'movements';
+      var mh = document.createElement('div');
+      mh.className = 'veh-head';
+      mh.innerHTML = '<span class="veh-name">🔁 物件なし動き</span>';
+      mv.appendChild(mh);
+      b.movements.forEach(function (m) {
         var row = document.createElement('div');
-        row.className = 'cleaner-row';
-        var sm = statusMeta(c.status);
-        var extra = c.candidate ? '<span class="pill cand">完了候補(' + esc(c.candidate) + ')</span>' : '';
+        row.className = 'move-row';
+        var sm = statusMeta(m.status);
         row.innerHTML =
-          '<span class="stop-body"><span class="stop-prop">' + esc(c.name) + '</span>' +
-          '<div class="stop-line2">物件〔' + esc(c.propCode) + '〕 ' + extra + '</div></span>' +
+          '<span class="stop-body"><span class="stop-prop">' + esc(m.vehicleOrDriver || '—') + '</span>' +
+          '<div class="stop-line2">' + esc(m.kind || '') +
+          (m.propCode ? ' 〔' + esc(m.propCode) + '〕' : '') + '</div>' +
+          (m.memo ? '<div class="memo-line">📝 ' + esc(m.memo) + '</div>' : '') + '</span>' +
           '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>';
-        row.addEventListener('click', function () { openCleanerSheet(c); });
-        cl.appendChild(row);
+        row.addEventListener('click', function () { openMovementSheet(m); });
+        mv.appendChild(row);
       });
-      board.appendChild(cl);
+      board.appendChild(mv);
     }
   }
 
-  function renderStop(v, st, idx, total) {
+  function renderStop(v, st, idx) {
     var row = document.createElement('div');
     row.className = 'stop' + (st.manual ? ' manual' : '');
     var sm = statusMeta(st.status);
 
-    var statusHtml;
-    if (st.status === 'running' && st.checkIn) {
-      statusHtml = '<span class="pill running">進行中(' + esc(st.checkIn) + ')</span>';
-    } else if (st.candidate) {
-      statusHtml = '<span class="pill cand">完了候補(' + esc(st.candidate) + ')</span>';
-    } else {
-      statusHtml = '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>';
-    }
-
     var cleaner = st.unassigned
       ? '<span class="pill unassigned">未割当</span>'
       : '<span class="cleaner-tag">清掃：' + esc(st.cleaner || '—') + '</span>';
-    var passengers = (st.passengers && st.passengers.length)
-      ? ' ＋同乗:' + st.passengers.map(esc).join('・') : '';
-    var instr = st.instruction ? '<span class="instr-tag">➤ ' + esc(instrLabel(st.instruction)) + '</span>' : '';
     var linen = st.linen ? '🧺' : '';
-    var manual = st.manual ? '<span class="manual-mark">✎手動</span>' : '';
 
     var body = document.createElement('div');
     body.className = 'stop-body';
     body.innerHTML =
       '<div class="stop-line1">' +
-        '<span class="stop-time">' + esc(st.time) + '</span>' +
-        '<span class="stop-prop">物件〔' + esc(st.propCode) + '〕</span>' +
-        statusHtml + ' ' + linen +
+        '<span class="stop-prop">物件〔' + esc(st.propName || '—') + '〕</span>' +
+        '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span> ' + linen +
       '</div>' +
-      '<div class="stop-line2">' + cleaner + passengers + ' ' + instr + ' ' + manual + '</div>';
+      '<div class="stop-line2">' + cleaner + '</div>' +
+      (st.memo ? '<div class="memo-line">📝 ' + esc(st.memo) + '</div>' : '');
 
     var seq = document.createElement('div');
     seq.className = 'stop-seq';
     seq.textContent = idx + 1;
 
-    var reorder = document.createElement('div');
-    reorder.className = 'reorder';
-    var up = document.createElement('button'); up.textContent = '↑'; up.disabled = idx === 0;
-    var down = document.createElement('button'); down.textContent = '↓'; down.disabled = idx === total - 1;
-    up.addEventListener('click', function (e) { e.stopPropagation(); reorderStop(v, st, -1); });
-    down.addEventListener('click', function (e) { e.stopPropagation(); reorderStop(v, st, 1); });
-    reorder.appendChild(up); reorder.appendChild(down);
-
     row.appendChild(seq);
     row.appendChild(body);
-    row.appendChild(reorder);
     row.addEventListener('click', function () { openStopSheet(v, st); });
     return row;
   }
@@ -644,102 +846,170 @@
   }
   function closeSheet() { $('sheet-backdrop').hidden = true; $('sheet').innerHTML = ''; }
 
-  // 停車をタップ → 操作メニュー（ドライバー入替・順番・同乗者・遅れ・取消・指示）
+  // 物件情報カード（getPropertyGeo 由来）。見つからなければコードだけ出す。
+  function propCardHtml(propName, propCode) {
+    var g = findGeoProp_(S.geo || [], propName, propCode);
+    var lines = [];
+    lines.push('<span class="k">物件</span>' + esc(propName || propCode || '—'));
+    if (g) {
+      if (g.area)     lines.push('<span class="k">エリア</span>' + esc(g.area));
+      if (g.address)  lines.push('<span class="k">住所</span>' + esc(g.address));
+      if (g.assignee) lines.push('<span class="k">担当</span>' + esc(g.assignee));
+      if (g.status)   lines.push('<span class="k">進捗</span>' + esc(g.status));
+      if (g.linen)    lines.push('<span class="k">リネン</span><span class="linen-pill">' + esc(g.linenStatus || g.linen) + '</span>');
+    } else {
+      lines.push('<span class="k" style="color:var(--muted)">物件情報の追加データは取得できませんでした</span>');
+    }
+    return '<div class="prop-card">' + lines.join('<br>') + '</div>';
+  }
+
+  // リネン搬入「指示→完了」（その物件の現在の状態＋ボタン）
+  function linenBlockHtml(propCode) {
+    var t = (S.model.linenTasks || []).filter(function (x) { return String(x.propCode || '').trim() === String(propCode).trim(); })[0];
+    var state = t ? t.status : '';
+    var label = state === LINEN_DONE ? '搬入済み' : (state === LINEN_ORDERED ? '指示済み' : '未指示');
+    return '<div class="sheet-sec-title">リネン搬入（指示→完了）</div>' +
+      '<div style="font-size:0.84rem">現在：<b>' + esc(label) + '</b></div>' +
+      '<div class="linen-actions">' +
+      '<button class="order" data-linen="order">搬入を指示</button>' +
+      '<button class="done" data-linen="done">搬入完了</button>' +
+      '</div>';
+  }
+
+  // 停車をタップ → 物件カード・状態・メモ（＋リネン）。保存は saveTaskLink（総入れ替え）。
   function openStopSheet(v, st) {
     var html =
-      '<div class="sheet-head"><div class="sheet-title">' + esc(v.name) + ' / 物件〔' + esc(st.propCode) + '〕</div>' +
+      '<div class="sheet-head"><div class="sheet-title">' + esc(v.name) + ' / 物件〔' + esc(st.propName || '—') + '〕</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
-      '<div class="sheet-sub">' + esc(st.time) + '　清掃：' + esc(st.cleaner || '未割当') + '</div>' +
+      '<div class="sheet-sub">清掃：' + esc(st.cleaner || '未割当') + '</div>' +
 
-      '<div class="sheet-sec-title">指示</div><div class="opt-grid" id="instr-grid">' +
-      INSTRUCTIONS.map(function (o) {
-        return '<button class="opt-btn' + (st.instruction === o.id ? ' selected' : '') +
-          '" data-instr="' + o.id + '">' + esc(o.label) + '</button>';
-      }).join('') + '</div>' +
+      propCardHtml(st.propName, st.propName) +
 
       '<div class="sheet-sec-title">状態</div><div class="opt-grid" id="status-grid">' +
-      STATUS.map(function (s) {
+      STOP_STATUS.map(function (s) {
         return '<button class="opt-btn' + (st.status === s.id ? ' selected' : '') +
-          '" data-status="' + s.id + '">' + esc(s.label) + '</button>';
+          '" data-status="' + esc(s.id) + '">' + esc(s.label) + '</button>';
       }).join('') + '</div>' +
 
-      '<div class="field-label">ドライバー入替</div>' +
-      '<select class="full" id="drv">' +
-        '<option value="">（ドライバー未定）</option>' +
-        (S.board.driverCandidates || []).map(function (d) {
-          return '<option value="' + esc(d) + '"' + (d === v.driver ? ' selected' : '') + '>' + esc(d) + '</option>';
-        }).join('') +
-      '</select>' +
+      '<div class="field-label">停車メモ（この停車だけの自由記入）</div>' +
+      '<textarea class="full" id="memo" placeholder="例：自販機あたりに止めて／ここに15個">' + esc(st.memo || '') + '</textarea>' +
 
-      '<div class="field-label">同乗者（清掃ヘルプ）</div>' +
-      '<div class="opt-grid" id="pass-grid">' +
-      (S.board.helperCandidates || []).map(function (h) {
-        var on = (st.passengers || []).indexOf(h) >= 0;
-        return '<button class="opt-btn' + (on ? ' selected' : '') + '" data-pass="' + esc(h) + '">' + esc(h) + '</button>';
-      }).join('') + '</div>' +
+      (st.linen ? linenBlockHtml(st.propName) : '') +
 
+      '<div class="deferred-note">ドライバー入替・同乗者の変更は、当番/候補の API（getOperatorCandidates）が入ったあとに開放します。</div>' +
       '<div class="conflict" id="conflict" hidden></div>' +
       '<button class="save-btn" id="save">保存</button>';
     openSheet(html);
 
-    // ドラフトの状態（保存するまで board には反映しない）
-    var draft = {
-      slotId:      st.id,
-      vehicleId:   v.id,
-      instruction: st.instruction || '',
-      status:      st.status,
-      driver:      v.driver || '',
-      passengers:  (st.passengers || []).slice()
-    };
-
+    var draft = { status: st.status, memo: st.memo || '' };
     $('x').addEventListener('click', closeSheet);
-    bindToggleGrid('instr-grid', 'instr', function (val) { draft.instruction = (draft.instruction === val) ? '' : val; }, true);
     bindToggleGrid('status-grid', 'status', function (val) { draft.status = val; }, true);
-    $('drv').addEventListener('change', function () { draft.driver = this.value; });
-    Array.prototype.forEach.call($('pass-grid').querySelectorAll('[data-pass]'), function (btn) {
-      btn.addEventListener('click', function () {
-        var name = btn.getAttribute('data-pass');
-        var i = draft.passengers.indexOf(name);
-        if (i >= 0) { draft.passengers.splice(i, 1); btn.classList.remove('selected'); }
-        else { draft.passengers.push(name); btn.classList.add('selected'); }
+    $('memo').addEventListener('input', function () { draft.memo = this.value; });
+
+    if (st.linen) {
+      Array.prototype.forEach.call($('sheet').querySelectorAll('[data-linen]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var kind = btn.getAttribute('data-linen');
+          var driver = v.driver || '';
+          var p = (kind === 'order')
+            ? OperatorApi.orderLinenTask(S.model.date, st.propName, driver)
+            : OperatorApi.completeLinenTask(S.model.date, st.propName);
+          btn.disabled = true;
+          p.then(function (res) {
+            if (res && res.ok) { toast(kind === 'order' ? 'リネン搬入を指示' : 'リネン搬入を完了'); load(true).then(closeSheet); }
+            else { toast(linenErr(res)); btn.disabled = false; }
+          }).catch(function () { toast('通信エラー'); btn.disabled = false; });
+        });
       });
-    });
+    }
+
     $('save').addEventListener('click', function () {
-      submitUpdate({
-        kind: 'stop',
-        slotId: draft.slotId, vehicleId: draft.vehicleId,
-        instruction: draft.instruction, status: draft.status,
-        driver: draft.driver, passengers: draft.passengers,
-        baseUpdatedAt: S.board.updatedAt
-      });
+      var route = applyStopEdit_(S.real.route || [], st._ref, draft.status, draft.memo);
+      saveBoard(route, S.real.movements || [], $('save'));
     });
   }
 
-  function openCleanerSheet(c) {
+  function linenErr(res) {
+    if (!res) return '保存できませんでした';
+    if (res.error === 'not_found') return '先に搬入を指示してください';
+    if (res.error === 'unauthorized') return '管理者のみ操作できます';
+    if (res.error === 'property_required') return '物件が指定されていません';
+    return '保存できませんでした';
+  }
+
+  // 物件なし動きの追加/編集（13種の Kind・状態・メモ）。保存は saveTaskLink。
+  function openMovementSheet(existing) {
+    var isEdit = !!existing;
+    var targets = (S.model.vehicles || []).map(function (v) { return v.driver || v.name; })
+      .filter(function (n) { return !!n; });
+    (S.model.driverCandidates || []).forEach(function (d) { if (targets.indexOf(d) < 0) targets.push(d); });
+
+    var draft = {
+      index:           isEdit ? existing.index : undefined,
+      vehicleOrDriver: isEdit ? existing.vehicleOrDriver : (targets[0] || ''),
+      kind:            isEdit ? existing.kind : '',
+      propCode:        isEdit ? existing.propCode : '',
+      status:          isEdit ? existing.status : '',
+      memo:            isEdit ? existing.memo : ''
+    };
+
     var html =
-      '<div class="sheet-head"><div class="sheet-title">' + esc(c.name) + '</div>' +
+      '<div class="sheet-head"><div class="sheet-title">' + (isEdit ? '動きを編集' : '📞 電話指示（動きを追加）') + '</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
-      '<div class="sheet-sub">物件〔' + esc(c.propCode) + '〕</div>' +
+      '<div class="sheet-sub">対象と動きを選ぶだけ。LINE は送らず画面で共有します。</div>' +
+
+      '<div class="field-label">対象（車 / ドライバー）</div>' +
+      '<select class="full" id="target">' +
+      targets.map(function (t) {
+        return '<option value="' + esc(t) + '"' + (t === draft.vehicleOrDriver ? ' selected' : '') + '>' + esc(t) + '</option>';
+      }).join('') + '</select>' +
+
+      '<div class="sheet-sec-title">動きの種類</div><div class="opt-grid" id="kind-grid">' +
+      MOVEMENT_KINDS.map(function (k) {
+        return '<button class="opt-btn' + (draft.kind === k ? ' selected' : '') + '" data-kind="' + esc(k) + '">' + esc(k) + '</button>';
+      }).join('') + '</div>' +
+
+      '<div class="field-label">物件コード（任意：リネン積込/搬入など）</div>' +
+      '<input class="full" id="prop" value="' + esc(draft.propCode) + '" placeholder="任意">' +
+
       '<div class="sheet-sec-title">状態</div><div class="opt-grid" id="status-grid">' +
-      STATUS.map(function (s) {
-        return '<button class="opt-btn' + (c.status === s.id ? ' selected' : '') +
-          '" data-status="' + s.id + '">' + esc(s.label) + '</button>';
+      STOP_STATUS.map(function (s) {
+        return '<button class="opt-btn' + (draft.status === s.id ? ' selected' : '') + '" data-status="' + esc(s.id) + '">' + esc(s.label) + '</button>';
       }).join('') + '</div>' +
-      '<div class="sheet-sec-title">指示</div><div class="opt-grid" id="instr-grid">' +
-      INSTRUCTIONS.map(function (o) {
-        return '<button class="opt-btn" data-instr="' + o.id + '">' + esc(o.label) + '</button>';
-      }).join('') + '</div>' +
+
+      '<div class="field-label">メモ（「物を渡す」の相手・物の説明など）</div>' +
+      '<textarea class="full" id="memo" placeholder="例：先に向かって待機">' + esc(draft.memo) + '</textarea>' +
+
       '<div class="conflict" id="conflict" hidden></div>' +
-      '<button class="save-btn" id="save">保存</button>';
+      '<button class="save-btn" id="save" ' + (draft.kind ? '' : 'disabled') + '>保存</button>';
     openSheet(html);
 
-    var draft = { slotId: c.id, status: c.status, instruction: '' };
     $('x').addEventListener('click', closeSheet);
+    $('target').addEventListener('change', function () { draft.vehicleOrDriver = this.value; });
+    $('prop').addEventListener('input', function () { draft.propCode = this.value; });
+    $('memo').addEventListener('input', function () { draft.memo = this.value; });
+    bindToggleGrid('kind-grid', 'kind', function (val) { draft.kind = val; $('save').disabled = !draft.kind; }, true);
     bindToggleGrid('status-grid', 'status', function (val) { draft.status = val; }, true);
-    bindToggleGrid('instr-grid', 'instr', function (val) { draft.instruction = (draft.instruction === val) ? '' : val; }, true);
+
     $('save').addEventListener('click', function () {
-      submitUpdate({ kind: 'cleaner', slotId: draft.slotId, status: draft.status,
-        instruction: draft.instruction, baseUpdatedAt: S.board.updatedAt });
+      if (!draft.kind) { toast('動きの種類を選んでください'); return; }
+      var movements = upsertMovement_(S.real.movements || [], draft);
+      saveBoard(S.real.route || [], movements, $('save'));
+    });
+  }
+
+  function openHistorySheet() {
+    openSheet('<div class="sheet-head"><div class="sheet-title">🕒 変更履歴</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div><div id="hist">読み込み中…</div>');
+    $('x').addEventListener('click', closeSheet);
+    Mock.getHistory().then(function (res) {
+      var items = (res && res.items) || [];
+      $('hist').innerHTML = items.length
+        ? items.map(function (h) {
+            return '<div class="hist-item">' + esc(h.actor) + ' が <b>' + esc(h.target) + '</b> を ' + esc(h.action) +
+              '<div class="hist-meta">' + esc(h.at) + '</div></div>';
+          }).join('')
+        : '<div style="color:var(--muted);padding:1rem 0">履歴はまだありません。</div>';
     });
   }
 
@@ -761,151 +1031,72 @@
     });
   }
 
-  // 電話で決めた指示の10秒入力（対象を選ぶ → 指示を選ぶ → 保存）
-  function openPhoneSheet() {
-    var targets = [];
-    (S.board.vehicles || []).forEach(function (v) {
-      targets.push({ id: 'drv:' + v.id, label: '🚗 ' + v.name + '（ドライバー：' + (v.driver || '未定') + '）' });
-      (v.stops || []).forEach(function (st) {
-        targets.push({ id: 'slot:' + st.id, label: '　' + st.time + ' 物件〔' + st.propCode + '〕' });
-      });
-    });
-    (S.board.cleaners || []).forEach(function (c) {
-      targets.push({ id: 'slot:' + c.id, label: '🧽 ' + c.name + '（物件〔' + c.propCode + '〕）' });
-    });
-
-    var html =
-      '<div class="sheet-head"><div class="sheet-title">📞 電話で決めた指示</div>' +
-      '<button class="sheet-close" id="x">閉じる</button></div>' +
-      '<div class="sheet-sub">対象を選んで指示を1つ選ぶだけ（10秒）。LINE は送らず画面で共有します。</div>' +
-      '<div class="sheet-sec-title">対象</div>' +
-      '<div class="target-list" id="target-list">' +
-      targets.map(function (t) {
-        return '<div class="target-item" data-target="' + esc(t.id) + '">' + esc(t.label) + '</div>';
-      }).join('') + '</div>' +
-      '<div class="sheet-sec-title">指示</div><div class="opt-grid" id="instr-grid">' +
-      INSTRUCTIONS.map(function (o) {
-        return '<button class="opt-btn" data-instr="' + o.id + '">' + esc(o.label) + '</button>';
-      }).join('') + '</div>' +
-      '<div class="field-label">メモ（任意・短文）</div>' +
-      '<input class="full" id="memo" placeholder="例：先に向かって待機">' +
-      '<div class="conflict" id="conflict" hidden></div>' +
-      '<button class="save-btn" id="save" disabled>保存</button>';
-    openSheet(html);
-
-    var draft = { target: null, instruction: null };
-    function refreshSave() { $('save').disabled = !(draft.target && draft.instruction); }
-
-    $('x').addEventListener('click', closeSheet);
-    Array.prototype.forEach.call($('target-list').querySelectorAll('[data-target]'), function (el) {
-      el.addEventListener('click', function () {
-        Array.prototype.forEach.call($('target-list').children, function (c) { c.classList.remove('selected'); });
-        el.classList.add('selected');
-        draft.target = el.getAttribute('data-target');
-        refreshSave();
-      });
-    });
-    bindToggleGrid('instr-grid', 'instr', function (val) { draft.instruction = val; refreshSave(); }, true);
-    $('save').addEventListener('click', function () {
-      submitInstruction({ kind: 'phone', target: draft.target, instruction: draft.instruction,
-        memo: $('memo').value, baseUpdatedAt: S.board.updatedAt });
-    });
-  }
-
-  // 変更履歴
-  function openHistorySheet() {
-    openSheet('<div class="sheet-head"><div class="sheet-title">🕒 変更履歴</div>' +
-      '<button class="sheet-close" id="x">閉じる</button></div><div id="hist">読み込み中…</div>');
-    $('x').addEventListener('click', closeSheet);
-    OperatorApi.getHistory(S.board.date).then(function (res) {
-      var items = (res && res.items) || [];
-      $('hist').innerHTML = items.length
-        ? items.map(function (h) {
-            return '<div class="hist-item">' + esc(h.actor) + ' が <b>' + esc(h.target) + '</b> を ' + esc(h.action) +
-              '<div class="hist-meta">' + esc(h.at) +
-              (h.before ? '　' + esc(h.before) + ' → ' + esc(h.after) : '') + '</div></div>';
-          }).join('')
-        : '<div style="color:var(--muted);padding:1rem 0">履歴はまだありません。</div>';
-    });
-  }
-
   // ═══════════════════════════════════════════════════════════════════
-  //  書き込み（楽観ロックの衝突表示つき）
+  //  書き込み（saveTaskLink：総入れ替え＋楽観ロック expectedUpdatedAt）
   // ═══════════════════════════════════════════════════════════════════
-  function handleWriteResult(res) {
-    if (res && res.ok) {
-      S.board = res.board;
-      S.boardFetchedAt = new Date();
-      renderAll();
-      closeSheet();
-      toast('保存しました');
-      return true;
-    }
-    if (res && res.error === 'conflict') {
-      var el = $('conflict');
-      if (el) {
-        el.hidden = false;
-        el.innerHTML = '⚠ ' + esc(res.by || '他の人') + ' さんが ' + esc(res.secondsAgo != null ? res.secondsAgo + '秒前' : 'さきほど') +
-          'に変更しました。<br>上書きせず、最新を読み込みます。';
-      }
-      // 最新を読み込んで再表示（黙って上書きしない）
-      setTimeout(function () { load(true).then(closeSheet); }, 1600);
-      return false;
-    }
-    toast('保存できませんでした');
-    return false;
-  }
-
-  function submitUpdate(payload) {
-    var btn = $('save'); if (btn) btn.disabled = true;
-    OperatorApi.updateSlot(payload).then(handleWriteResult).catch(function () {
-      toast('通信エラー'); if (btn) btn.disabled = false;
-    });
-  }
-  function submitInstruction(payload) {
-    var btn = $('save'); if (btn) btn.disabled = true;
-    OperatorApi.saveInstruction(payload).then(handleWriteResult).catch(function () {
-      toast('通信エラー'); if (btn) btn.disabled = false;
-    });
-  }
-
-  // 順番変更（↑↓）。dir: -1 上 / +1 下
-  function reorderStop(v, st, dir) {
-    var stops = v.stops;
-    var i = stops.indexOf(st);
-    var j = i + dir;
-    if (j < 0 || j >= stops.length) return;
-    OperatorApi.updateSlot({ kind: 'reorder', vehicleId: v.id, slotId: st.id, dir: dir,
-      baseUpdatedAt: S.board.updatedAt }).then(function (res) {
-      if (res && res.ok) { S.board = res.board; S.boardFetchedAt = new Date(); renderAll(); toast('順番を変更'); }
-      else if (res && res.error === 'conflict') { toast('他の人が変更中。最新を読み込みます'); load(true); }
-    }).catch(function () { toast('通信エラー'); });
+  function saveBoard(route, movements, btn) {
+    if (btn) btn.disabled = true;
+    var crew = S.real.crew || [];
+    OperatorApi.saveTaskLink(S.model.date, crew, route, movements, S.real.updatedAt)
+      .then(function (res) {
+        if (res && res.ok) { toast('保存しました'); load(true).then(closeSheet); return; }
+        if (res && res.error === 'conflict') {
+          var el = $('conflict');
+          if (el) {
+            el.hidden = false;
+            el.innerHTML = '⚠ ほかの人がさきほど変更しました。上書きせず、最新を読み込みます。';
+          }
+          setTimeout(function () { load(true).then(closeSheet); }, 1600);
+          return;
+        }
+        if (res && res.error === 'unauthorized') { toast('管理者のみ保存できます'); if (btn) btn.disabled = false; return; }
+        if (res && (res.error === 'invalid_status' || res.error === 'invalid_kind')) { toast('値が不正です（' + res.error + '）'); if (btn) btn.disabled = false; return; }
+        if (res && res.error === 'lead_mismatch') { toast('担当が合いません。最新を読み込みます'); load(true).then(closeSheet); return; }
+        toast('保存できませんでした'); if (btn) btn.disabled = false;
+      })
+      .catch(function () { toast('通信エラー'); if (btn) btn.disabled = false; });
   }
 
   // ═══════════════════════════════════════════════════════════════════
   //  読み込み・自動更新
   // ═══════════════════════════════════════════════════════════════════
   function load(silent) {
-    if (!silent) {
-      // 初回のみローディング表示
-    }
     pulseRefresh();
-    return OperatorApi.getBoard(S.today).then(function (board) {
-      S.board = board;
+    return Promise.all([
+      OperatorApi.getBoard(S.today),
+      OperatorApi.getOnDuty(S.today),
+      (S.candidates === null && CANDIDATES_API) ? OperatorApi.getCandidates(S.today) : Promise.resolve(null)
+    ]).then(function (arr) {
+      var board = arr[0], onduty = arr[1], cand = arr[2];
+      if (board && board.ok === false) {
+        if (board.error === 'unauthorized') { showError('この画面は管理者（IsAdmin）のみ利用できます。'); return; }
+        throw new Error(board.error || 'board_error');
+      }
+      S.real = board;
+      S.onduty = (onduty && onduty.ok !== false) ? onduty : { staffName: '' };
+      var fromApi = candidatesFromApi_(cand);
+      if (fromApi) S.candidates = fromApi;
+      rebuildModel();
       S.boardFetchedAt = new Date();
       renderAll();
       $('loading-view').hidden = true;
       $('app').hidden = false;
       $('bottombar').hidden = false;
     }).catch(function (err) {
-      if (!silent) showError('ボードを読み込めませんでした（' + (err.message || '不明') + '）');
+      if (!silent) showError('ボードを読み込めませんでした（' + (err && err.message || '不明') + '）');
     });
+  }
+
+  function loadGeo() {
+    OperatorApi.getPropertyGeo(S.today).then(function (res) {
+      S.geo = (res && res.props) || [];
+    }).catch(function () { S.geo = []; });
   }
 
   function pulseRefresh() {
     var dot = $('refresh-dot');
     dot.classList.remove('pulsing');
-    void dot.offsetWidth; // reflow
+    void dot.offsetWidth;
     dot.classList.add('pulsing');
   }
 
@@ -913,7 +1104,8 @@
     if (S.timer) clearInterval(S.timer);
     $('refresh-sec').textContent = S.refreshSec;
     S.timer = setInterval(function () {
-      // シートを開いている最中は再描画で邪魔しないよう、読み込みだけ静かに行う
+      // シートを開いている最中は読み込みだけ静かに行い、再描画で邪魔しない
+      if (!$('sheet-backdrop').hidden) return;
       load(true);
     }, S.refreshSec * 1000);
   }
@@ -931,35 +1123,28 @@
   //  イベント
   // ═══════════════════════════════════════════════════════════════════
   function wireEvents() {
-    $('btn-phone').addEventListener('click', openPhoneSheet);
+    $('btn-phone').addEventListener('click', function () { openMovementSheet(null); });
     $('btn-history').addEventListener('click', openHistorySheet);
 
-    // 要対応の「確認」（委譲）
+    // 要対応の「確認」（本番に ack API が無いので画面内で隠す）
     $('att-list').addEventListener('click', function (e) {
       var id = e.target && e.target.getAttribute && e.target.getAttribute('data-ack');
       if (!id) return;
-      OperatorApi.ackAttention(id).then(function (res) {
-        if (res && res.ok) { S.board = res.board; S.boardFetchedAt = new Date(); renderAll(); toast('確認しました'); }
-      });
+      if (id === 'onduty') { var sel = $('onduty-select'); if (sel) sel.focus(); return; }
+      S.ackedAtt[id] = true;
+      renderAttention(S.model);
+      toast('確認しました');
     });
 
     // 当番の変更
     $('onduty-select').addEventListener('change', function () {
       var name = this.value;
       OperatorApi.saveOnDuty(S.today, name).then(function (res) {
-        if (res && res.ok) { S.board = res.board; S.boardFetchedAt = new Date(); renderAll(); toast('当番を変更'); }
-      });
-    });
-
-    // ボード上のドライバー入替（委譲）
-    $('board').addEventListener('change', function (e) {
-      var vid = e.target && e.target.getAttribute && e.target.getAttribute('data-veh-driver');
-      if (!vid) return;
-      OperatorApi.updateSlot({ kind: 'driver', vehicleId: vid, driver: e.target.value,
-        baseUpdatedAt: S.board.updatedAt }).then(function (res) {
-        if (res && res.ok) { S.board = res.board; S.boardFetchedAt = new Date(); renderAll(); toast('ドライバーを変更'); }
-        else if (res && res.error === 'conflict') { toast('他の人が変更中。最新を読み込みます'); load(true); }
-      });
+        if (res && res.ok) { toast('当番を変更'); load(true); return; }
+        if (res && res.error === 'not_operator_candidate') { toast('当番候補ではありません（CanOperate）'); load(true); return; }
+        if (res && res.error === 'unauthorized') { toast('管理者のみ変更できます'); load(true); return; }
+        toast('変更できませんでした'); load(true);
+      }).catch(function () { toast('通信エラー'); load(true); });
     });
 
     // 背景タップで閉じる
@@ -974,7 +1159,9 @@
       Array.prototype.forEach.call($('samplebar').querySelectorAll('button'), function (b) { b.classList.remove('active'); });
       e.target.classList.add('active');
       S.sample = s;
+      S.ackedAtt = {};
       Mock.reset(s);
+      loadGeo();
       load(false);
     });
   }
@@ -985,14 +1172,11 @@
   // ═══════════════════════════════════════════════════════════════════
   function boot() {
     S.today = todayIso();
-    if (!USE_MOCK) $('samplebar').hidden = true;
     wireEvents();
 
     var liffId = CFG.OPERATOR_LIFF_ID || CFG.ADMIN_LIFF_ID;
     if (typeof liff === 'undefined' || !liffId) {
-      // LIFF 不在（ローカルのブラウザ確認）：モックで描画
-      S.idToken = 'MOCK';
-      startAfterAuth();
+      startWithMock();
       return;
     }
     liff.init({ liffId: liffId }).then(function () {
@@ -1002,174 +1186,175 @@
       if (window.history && window.history.replaceState) {
         window.history.replaceState(null, '', window.location.pathname);
       }
+      USE_MOCK = false;                 // 本番 API に接続
+      $('samplebar').hidden = true;
+      $('btn-history').hidden = true;   // getOperatorHistory は本番 API に無い
       startAfterAuth();
     }).catch(function () {
-      // LIFF 失敗時もモックで画面だけは確認できるようにする
-      S.idToken = 'MOCK';
-      startAfterAuth();
+      startWithMock();   // LIFF 失敗時もモックで画面だけは確認できる
     });
   }
 
+  function startWithMock() {
+    USE_MOCK = true;
+    S.idToken = 'MOCK';
+    $('samplebar').hidden = false;
+    $('btn-history').hidden = false;
+    Mock.reset(S.sample);
+    startAfterAuth();
+  }
+
   function startAfterAuth() {
+    loadGeo();
     load(false).then(function () { startAutoRefresh(); });
   }
 
   // ═══════════════════════════════════════════════════════════════════
-  //  モックデータ（公開リポジトリのため架空ラベルのみ）
-  //  本番 API ができたら OperatorApi の USE_MOCK を false にする。
+  //  モック（本番 API と同じ形を返す＝アダプタ/描画を本番と共通で通す）
+  //  公開リポジトリのため架空ラベルのみ。
   // ═══════════════════════════════════════════════════════════════════
   var Mock = (function () {
-    var state = null;
+    var state = null;    // getOperatorBoard の生データ
+    var duty  = '';
+    var linen = {};      // propertyCode -> { status, assignedDriver }
 
     function base(date) {
       return {
+        ok: true,
         date: date,
-        updatedAt: Date.now(),
-        operatorOnDuty: 'オペレーターP',
-        operatorCandidates: ['オペレーターP', 'オペレーターQ', 'オペレーターR'],
-        driverCandidates: ['ドライバーA', 'ドライバーB', 'ドライバーC', 'ドライバーD'],
-        helperCandidates: ['清掃員X', '清掃員Y', '清掃員Z', '清掃員W'],
-        attention: [],
+        updatedAt: String(Date.now()),
         vehicles: [
-          { id: 'V1', name: '車A', driver: 'ドライバーA', stage: '運転+チェック', stops: [
-            { id: 'S1', time: '08:30', propCode: 'A01', cleaner: '清掃員X', status: 'running', checkIn: '08:25', linen: true, manual: true, instruction: 'linen', passengers: [] },
-            { id: 'S2', time: '10:00', propCode: 'A02', cleaner: '清掃員Y', status: 'plan', instruction: 'to_depot', passengers: [] },
-            { id: 'S3', time: '11:30', propCode: 'A03', cleaner: '清掃員X', status: 'plan', passengers: [] }
-          ]},
-          { id: 'V2', name: '車B', driver: 'ドライバーB', stage: '運転+チェック+清掃ヘルプ', stops: [
-            { id: 'S4', time: '09:00', propCode: 'B01', cleaner: '清掃員Z', status: 'running', candidate: '15枚↑・12分', passengers: ['清掃員W'] },
-            { id: 'S5', time: '11:00', propCode: 'B02', unassigned: true, status: 'plan', passengers: [] }
-          ]},
-          { id: 'V3', name: '車C', driver: '', stops: [
-            { id: 'S6', time: '13:00', propCode: 'C01', cleaner: '清掃員Y', status: 'plan', passengers: [] }
-          ]}
+          { vehicleId: '車A', slot: 'AM', driver: 'ドライバーA', passengers: ['清掃員W'] },
+          { vehicleId: '車B', slot: 'AM', driver: 'ドライバーB', passengers: [] },
+          { vehicleId: '車C', slot: 'PM', driver: '', passengers: [] }
         ],
-        cleaners: [
-          { id: 'C1', name: '清掃員W', propCode: 'D01', status: 'running' }
-        ]
+        crew: [
+          { uid: 'U1', propertyName: 'A01', cleaner: '清掃員X', role: 'LEAD', cleanerOrder: 1 },
+          { uid: 'U2', propertyName: 'A02', cleaner: '清掃員Y', role: '', cleanerOrder: 1 }
+        ],
+        route: [
+          { vehicleId: '車A', slot: 'AM', stopSeq: 1, cleaner: '清掃員X', uid: 'U1', propertyName: 'A01', isLinenCutoff: true,  manualOverride: true,  status: '移動中', memo: 'ここに15個' },
+          { vehicleId: '車A', slot: 'AM', stopSeq: 2, cleaner: '清掃員Y', uid: 'U2', propertyName: 'A02', isLinenCutoff: false, manualOverride: false, status: '',       memo: '' },
+          { vehicleId: '車B', slot: 'AM', stopSeq: 1, cleaner: '清掃員Z', uid: 'U3', propertyName: 'B01', isLinenCutoff: false, manualOverride: false, status: '指示済み', memo: '' },
+          { vehicleId: '車B', slot: 'AM', stopSeq: 2, cleaner: '',        uid: 'U4', propertyName: 'B02', isLinenCutoff: false, manualOverride: false, status: '',       memo: '' },
+          { vehicleId: '車C', slot: 'PM', stopSeq: 1, cleaner: '清掃員Y', uid: 'U5', propertyName: 'C01', isLinenCutoff: false, manualOverride: false, status: '',       memo: '' }
+        ],
+        movements: [
+          { vehicleOrDriver: 'ドライバーA', kind: 'リネン積込', propertyCode: 'A01', status: '完了', memo: '', orderedBy: '', orderedAt: '', doneAt: '' },
+          { vehicleOrDriver: 'ドライバーB', kind: '倉庫に戻る', propertyCode: '',    status: '移動中', memo: '荷下ろし', orderedBy: '', orderedAt: '', doneAt: '' }
+        ],
+        linenTasks: [],
+        loadByVehicle: {}
       };
     }
 
-    function attNormal() {
-      return [
-        { id: 'A_cand', icon: '📸', text: '完了候補：物件〔B01〕 清掃員Z', minutes: 12 },
-        { id: 'A_unassigned', icon: '❓', text: '未割当：物件〔B02〕', minutes: null }
-      ];
-    }
-    function attBusy() {
-      return [
-        { id: 'A_cand', icon: '📸', text: '完了候補：物件〔B01〕 清掃員Z', minutes: 32 },
-        { id: 'A_noitem', icon: '🚫', text: '物がない：物件〔A03〕 ドライバーA', minutes: 14 },
-        { id: 'A_un1', icon: '❓', text: '未割当：物件〔B02〕', minutes: null },
-        { id: 'A_un2', icon: '❓', text: '未割当：物件〔C01〕', minutes: null },
-        { id: 'A_late', icon: '⏰', text: '遅れ：車A の 10:00 が未開始', minutes: 8 }
-      ];
+    function rebuildDerived(s) {
+      // linenTasks と loadByVehicle をモック内部の状態から組み直す（GAS の buildLoadByVehicle_ 相当）
+      s.linenTasks = Object.keys(linen).map(function (code) {
+        return { propertyCode: code, status: linen[code].status, assignedDriver: linen[code].assignedDriver || '',
+                 orderedBy: '', orderedAt: '', doneAt: linen[code].status === LINEN_DONE ? 'now' : '' };
+      });
+      var delivered = {};
+      s.linenTasks.forEach(function (t) { if (t.status === LINEN_DONE) delivered[t.propertyCode] = true; });
+      var load = {};
+      (s.movements || []).forEach(function (m) {
+        if (m.kind !== 'リネン積込' || m.status !== '完了') return;
+        var code = String(m.propertyCode || '').trim();
+        if (!code || delivered[code]) return;
+        if (!load[m.vehicleOrDriver]) load[m.vehicleOrDriver] = [];
+        if (!load[m.vehicleOrDriver].some(function (x) { return x.propertyCode === code; })) load[m.vehicleOrDriver].push({ propertyCode: code });
+      });
+      s.loadByVehicle = load;
     }
 
     function reset(sample) {
-      var s = base(todayIso());
+      state = base(todayIso());
+      duty = 'オペレーターP';
+      linen = { 'A01': { status: LINEN_ORDERED, assignedDriver: 'ドライバーA' } };
+      state._conflictNext = false;
       if (sample === 'busy') {
-        s.attention = attBusy();
+        linen['B01'] = { status: LINEN_ORDERED, assignedDriver: 'ドライバーB' };
+        linen['C01'] = { status: LINEN_ORDERED, assignedDriver: '' };
       } else if (sample === 'unset') {
-        s.operatorOnDuty = '';
-        s.attention = [{ id: 'A_onduty', icon: '👤', text: '今日の当番が未設定です', minutes: null }].concat(attNormal());
+        duty = '';
       } else if (sample === 'conflict') {
-        s.attention = attNormal();
-        s._conflictNext = true;   // 次の保存で衝突を1回だけ返す
-      } else {
-        s.attention = attNormal();
+        state._conflictNext = true;
       }
-      state = s;
-      return s;
+      rebuildDerived(state);
+      return state;
     }
 
     function ensure() { if (!state) reset('normal'); return state; }
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
-    function resolve() { return Promise.resolve.apply(Promise, arguments); }
+    function resolve(v) { return Promise.resolve(v); }
 
     return {
       reset: reset,
-      getBoard: function () {
-        var s = ensure();
-        s.updatedAt = Date.now();
-        return resolve(clone(s));
+      getOperatorBoard: function () { var s = ensure(); rebuildDerived(s); s.updatedAt = String(Date.now()); return resolve(clone(s)); },
+      getOperatorOnDuty: function (date) { return resolve({ ok: true, date: date, staffName: duty, updatedAt: '', updatedBy: '' }); },
+      getPropertyGeo: function (date) {
+        return resolve({ ok: true, date: date, props: [
+          { name: 'A01', lat: 35.1, lng: 139.1, area: '東京A', address: '東京都・架空1-1', assignee: '清掃員X', status: '清掃中', linen: true, linenStatus: '指示済み' },
+          { name: 'B01', lat: 35.2, lng: 139.2, area: '東京B', address: '東京都・架空2-2', assignee: '清掃員Z', status: '予定', linen: false, linenStatus: '' }
+        ]});
       },
-      updateSlot: function (payload) {
+      getCandidates: function () { return resolve({ ok: false }); },
+      saveTaskLink: function (date, crew, route, movements, expectedUpdatedAt) {
         var s = ensure();
-        if (s._conflictNext) {
-          s._conflictNext = false;   // 1回だけ衝突
-          return resolve({ ok: false, error: 'conflict', by: 'オペレーターQ', secondsAgo: 9 });
+        if (s._conflictNext) { s._conflictNext = false; return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(Date.now()) }); }
+        if (expectedUpdatedAt != null && String(expectedUpdatedAt) !== String(s.updatedAt)) {
+          return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(s.updatedAt) });
         }
-        applyUpdate(s, payload);
-        s.updatedAt = Date.now();
-        return resolve({ ok: true, board: clone(s) });
+        // Kind / Status の検証（GAS と同じ）
+        for (var m = 0; m < (movements || []).length; m++) {
+          if (STOP_STATUS.map(function (x) { return x.id; }).indexOf(String(movements[m].status || '').trim()) < 0) return resolve({ ok: false, error: 'invalid_status' });
+          if (MOVEMENT_KINDS.indexOf(String(movements[m].kind || '').trim()) < 0) return resolve({ ok: false, error: 'invalid_kind' });
+        }
+        s.route = route; s.movements = movements; if (crew) s.crew = crew;
+        s.updatedAt = String(Date.now());
+        return resolve({ ok: true, saved: { crew: (crew || []).length, route: (route || []).length, movements: (movements || []).length }, updatedAt: s.updatedAt });
       },
-      saveOnDuty: function (date, name) {
-        var s = ensure();
-        s.operatorOnDuty = name;
-        // 未設定警告を消す
-        s.attention = (s.attention || []).filter(function (a) { return a.id !== 'A_onduty'; });
-        s.updatedAt = Date.now();
-        return resolve({ ok: true, board: clone(s) });
+      orderLinenTask: function (date, code, driver) {
+        code = String(code || '').trim(); if (!code) return resolve({ ok: false, error: 'property_required' });
+        linen[code] = { status: LINEN_ORDERED, assignedDriver: driver || '' };
+        return resolve({ ok: true, date: date, propertyCode: code, status: LINEN_ORDERED });
       },
-      ackAttention: function (id) {
-        var s = ensure();
-        (s.attention || []).forEach(function (a) { if (a.id === id) a.acked = true; });
-        return resolve({ ok: true, board: clone(s) });
+      completeLinenTask: function (date, code) {
+        code = String(code || '').trim(); if (!linen[code]) return resolve({ ok: false, error: 'not_found' });
+        linen[code].status = LINEN_DONE;
+        return resolve({ ok: true, date: date, propertyCode: code, status: LINEN_DONE });
       },
+      saveOperatorOnDuty: function (date, name) { duty = String(name || '').trim(); return resolve({ ok: true, date: date, staffName: duty }); },
       getHistory: function () {
         return resolve({ ok: true, items: [
-          { actor: 'オペレーターP', target: '車A / 物件〔A01〕', action: '指示＝リネン に変更', at: '08:12:40' },
-          { actor: 'オペレーターP', target: '車B', action: 'ドライバーを ドライバーB に変更', at: '08:05:11' },
-          { actor: '（自動）',      target: '車A', action: 'たたき台を生成', at: '07:30:02', before: '', after: '' }
+          { actor: 'オペレーターP', target: '車A / 物件〔A01〕', action: '状態＝移動中 に変更', at: '08:12:40' },
+          { actor: '（自動）',      target: '車A', action: 'たたき台を生成', at: '07:30:02' }
         ]});
       }
     };
-
-    // モックの更新をボードへ反映（本番では GAS が担当）
-    function applyUpdate(s, p) {
-      function findStop(id) {
-        for (var i = 0; i < s.vehicles.length; i++) {
-          var v = s.vehicles[i];
-          for (var j = 0; j < (v.stops || []).length; j++) if (v.stops[j].id === id) return { v: v, st: v.stops[j], idx: j };
-        }
-        for (var k = 0; k < (s.cleaners || []).length; k++) if (s.cleaners[k].id === id) return { cleaner: s.cleaners[k] };
-        return null;
-      }
-
-      if (p.kind === 'driver') {
-        var v = s.vehicles.filter(function (x) { return x.id === p.vehicleId; })[0];
-        if (v) v.driver = p.driver;
-        return;
-      }
-      if (p.kind === 'reorder') {
-        var vv = s.vehicles.filter(function (x) { return x.id === p.vehicleId; })[0];
-        if (!vv) return;
-        var a = vv.stops, idx = -1;
-        for (var i = 0; i < a.length; i++) if (a[i].id === p.slotId) idx = i;
-        var jdx = idx + p.dir;
-        if (idx >= 0 && jdx >= 0 && jdx < a.length) { var tmp = a[idx]; a[idx] = a[jdx]; a[jdx] = tmp; a[idx].manual = a[jdx].manual = true; }
-        return;
-      }
-      var hit = findStop(p.slotId);
-      if (!hit) return;
-      if (hit.cleaner) {
-        if (p.status) hit.cleaner.status = p.status;
-        return;
-      }
-      var st = hit.st;
-      if (p.instruction !== undefined) st.instruction = p.instruction;
-      if (p.status) { st.status = p.status; if (p.status !== 'running') st.candidate = null; }
-      if (p.passengers) st.passengers = p.passengers;
-      if (p.driver !== undefined && hit.v) hit.v.driver = p.driver;
-      st.manual = true;   // 人が直した印
-      if (st.unassigned && (p.status || p.instruction)) {/* 未割当のまま */}
-    }
   })();
 
-  // 起動
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  // Node テスト用のエクスポート（ブラウザでは無害）
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      buildRequestBody_: buildRequestBody_,
+      buildDerivedCandidates_: buildDerivedCandidates_,
+      candidatesFromApi_: candidatesFromApi_,
+      deriveAttention_: deriveAttention_,
+      boardFromReal_: boardFromReal_,
+      applyStopEdit_: applyStopEdit_,
+      upsertMovement_: upsertMovement_,
+      findGeoProp_: findGeoProp_,
+      STOP_STATUS: STOP_STATUS,
+      MOVEMENT_KINDS: MOVEMENT_KINDS
+    };
+  }
+
+  // 起動（DOM があるときだけ＝テスト実行時は boot しない）
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+  }
 
 })();
 </script>
