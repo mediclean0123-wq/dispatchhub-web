@@ -91,6 +91,17 @@ test('空・null でも落ちない', function () {
 });
 
 console.log('\ncandidatesFromApi_');
+test('契約の candidates[] → 候補3種（canDrive/canCleanHelp/canOperate）', function () {
+  var c = A.candidatesFromApi_({ ok: true, candidates: [
+    { name: 'D1', canDrive: true,  canCleanHelp: false, canOperate: false },
+    { name: 'H1', canDrive: false, canCleanHelp: true,  canOperate: false },
+    { name: 'O1', canDrive: false, canCleanHelp: false, canOperate: true  },
+    { name: 'M1', canDrive: true,  canCleanHelp: true,  canOperate: true  }
+  ]});
+  assert.deepStrictEqual(c.driverCandidates, ['D1', 'M1']);
+  assert.deepStrictEqual(c.helperCandidates, ['H1', 'M1']);
+  assert.deepStrictEqual(c.operatorCandidates, ['O1', 'M1']);
+});
 test('staff の能力フラグ → 候補3種', function () {
   var c = A.candidatesFromApi_({ ok: true, staff: [
     { name: 'D', canDrive: true },
@@ -201,4 +212,64 @@ test('13種・順序', function () {
     '物を渡す', '買い物', 'ゴミ回収', 'コインランドリー', 'ガソリン', 'チェック', '鍵コード受け渡し', '業務終了']);
 });
 
-console.log('\n' + passed + ' 件 OK');
+// ── フェイク fetch で OperatorApi.getCandidates の本番経路を確かめる ──
+// idToken を毎回付ける／action=getOperatorCandidates／URL は <GAS_API_URL>?api=1／応答を解析
+console.log('\nOperatorApi.getCandidates（フェイク fetch）');
+
+function runFetchTests() {
+  var origFetch = global.fetch;
+  var captured = null;
+  global.fetch = function (url, opts) {
+    captured = { url: url, opts: opts };
+    return Promise.resolve({
+      ok: true,
+      json: function () {
+        return Promise.resolve({ ok: true, candidates: [
+          { name: 'ドライバーA', canDrive: true,  canCleanHelp: true,  canOperate: true  },
+          { name: '清掃員X',     canDrive: false, canCleanHelp: true,  canOperate: false }
+        ]});
+      }
+    });
+  };
+
+  A.__test.setUseMock(false);
+  A.__test.setCandidatesApi(true);
+  A.__test.setApiUrl('https://example.test/exec');
+  A.__test.setIdToken('TOKEN-ABC');
+
+  return A.__test.OperatorApi.getCandidates().then(function (res) {
+    test('POST 先は <GAS_API_URL>?api=1', function () {
+      assert.strictEqual(captured.url, 'https://example.test/exec?api=1');
+      assert.strictEqual(captured.opts.method, 'POST');
+    });
+    test('body に idToken と action=getOperatorCandidates が乗る（date は送らない）', function () {
+      var body = JSON.parse(captured.opts.body);
+      assert.strictEqual(body.idToken, 'TOKEN-ABC');
+      assert.strictEqual(body.action, 'getOperatorCandidates');
+      assert.ok(!('date' in body), '契約どおり date は送らない');
+    });
+    test('応答を candidatesFromApi_ で候補3種に正規化できる', function () {
+      var c = A.candidatesFromApi_(res);
+      assert.deepStrictEqual(c.driverCandidates, ['ドライバーA']);
+      assert.deepStrictEqual(c.helperCandidates, ['ドライバーA', '清掃員X']);
+      assert.deepStrictEqual(c.operatorCandidates, ['ドライバーA']);
+    });
+  }).then(function () {
+    // fetch が失敗（例外）しても getCandidates は {ok:false} に落として予備（導出）へ回す
+    global.fetch = function () { return Promise.reject(new Error('network')); };
+    return A.__test.OperatorApi.getCandidates().then(function (res2) {
+      test('fetch 失敗時は {ok:false}（→ ボード導出にフォールバック）', function () {
+        assert.strictEqual(res2.ok, false);
+      });
+    });
+  }).then(function () {
+    global.fetch = origFetch;
+  });
+}
+
+runFetchTests().then(function () {
+  console.log('\n' + passed + ' 件 OK');
+}).catch(function (e) {
+  console.error('  ✗ フェイク fetch テストで例外'); console.error('    ' + (e && e.stack ? e.stack : e));
+  process.exitCode = 1;
+});

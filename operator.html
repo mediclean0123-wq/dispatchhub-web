@@ -373,7 +373,10 @@
   //    ※ ドライバー入替・同乗者の書き込みは候補 API（getOperatorCandidates）の後に開放する。
   // ═══════════════════════════════════════════════════════════════════
   var USE_MOCK = true;             // 本番接続時は boot() 内で false にする（LIFF で idToken が取れたとき）
-  var CANDIDATES_API = false;      // タブ5の getOperatorCandidates が main に入ったら true にする
+  var CANDIDATES_API = true;       // getOperatorCandidates（dispatchhub main 4d6830a）に接続。
+                                   // 契約：docs/reports/2026-12-08-driver-api-contract.md §3
+                                   //   応答 { ok:true, candidates:[{name,canDrive,canCleanHelp,canOperate}] }（IsAdmin）
+                                   // 使えないとき（unauthorized 等）はボードからの導出を予備に使う。
 
   var OperatorApi = {
     _call: function (body) {
@@ -403,9 +406,10 @@
       return this._call({ action: 'getPropertyGeo', date: date, today: 1 })
         .catch(function () { return { ok: false, props: [] }; });
     },
-    getCandidates: function (date) {
-      if (!CANDIDATES_API) return Promise.resolve({ ok: false });   // 当面はボードから導出
-      return this._call({ action: 'getOperatorCandidates', date: date })
+    getCandidates: function () {
+      if (USE_MOCK) return Mock.getCandidates();
+      if (!CANDIDATES_API) return Promise.resolve({ ok: false });   // 予備（ボードから導出）に落とす
+      return this._call({ action: 'getOperatorCandidates' })        // 契約どおり引数なし
         .catch(function () { return { ok: false }; });
     },
 
@@ -518,6 +522,19 @@
   // getOperatorCandidates（タブ5）の応答を候補3種に正規化する。使えなければ null。
   function candidatesFromApi_(res) {
     if (!res || res.ok !== true) return null;
+    // 契約（docs/reports/2026-12-08-driver-api-contract.md §3）：
+    //   { ok:true, candidates:[{name, canDrive, canCleanHelp, canOperate}] }（Active=FALSE はサーバで除外済み）
+    if (Array.isArray(res.candidates)) {
+      var cd = [], ch = [], co = [];
+      res.candidates.forEach(function (s) {
+        var n = String(s && s.name || '').trim();
+        if (!n) return;
+        if (s.canDrive)     cd.push(n);
+        if (s.canCleanHelp) ch.push(n);
+        if (s.canOperate)   co.push(n);
+      });
+      return { driverCandidates: cd, helperCandidates: ch, operatorCandidates: co };
+    }
     if (Array.isArray(res.staff)) {
       var d = [], h = [], o = [];
       res.staff.forEach(function (s) {
@@ -1160,6 +1177,7 @@
       e.target.classList.add('active');
       S.sample = s;
       S.ackedAtt = {};
+      S.candidates = null;   // サンプル切り替えで候補も取り直す
       Mock.reset(s);
       loadGeo();
       load(false);
@@ -1298,7 +1316,16 @@
           { name: 'B01', lat: 35.2, lng: 139.2, area: '東京B', address: '東京都・架空2-2', assignee: '清掃員Z', status: '予定', linen: false, linenStatus: '' }
         ]});
       },
-      getCandidates: function () { return resolve({ ok: false }); },
+      getCandidates: function () {
+        // 契約どおりの形（{name,canDrive,canCleanHelp,canOperate}）を返して本番の経路を通す
+        return resolve({ ok: true, candidates: [
+          { name: 'ドライバーA', canDrive: true,  canCleanHelp: true,  canOperate: true  },
+          { name: 'ドライバーB', canDrive: true,  canCleanHelp: false, canOperate: true  },
+          { name: '清掃員X',     canDrive: false, canCleanHelp: true,  canOperate: false },
+          { name: '清掃員Y',     canDrive: false, canCleanHelp: true,  canOperate: false },
+          { name: 'オペレーターP', canDrive: false, canCleanHelp: false, canOperate: true  }
+        ]});
+      },
       saveTaskLink: function (date, crew, route, movements, expectedUpdatedAt) {
         var s = ensure();
         if (s._conflictNext) { s._conflictNext = false; return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(Date.now()) }); }
@@ -1346,7 +1373,15 @@
       upsertMovement_: upsertMovement_,
       findGeoProp_: findGeoProp_,
       STOP_STATUS: STOP_STATUS,
-      MOVEMENT_KINDS: MOVEMENT_KINDS
+      MOVEMENT_KINDS: MOVEMENT_KINDS,
+      // フェイク fetch で OperatorApi の本番経路（idToken 付与・action・解析）を確かめるためのフック
+      __test: {
+        OperatorApi:       OperatorApi,
+        setIdToken:        function (t) { S.idToken = t; },
+        setUseMock:        function (v) { USE_MOCK = v; },
+        setCandidatesApi:  function (v) { CANDIDATES_API = v; },
+        setApiUrl:         function (u) { CFG.GAS_API_URL = u; }
+      }
     };
   }
 
