@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>オペレーター</title>
+  <script src="config.js"></script>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    [hidden] { display: none !important; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --green:  #00a84f;
+      --amber:  #f59e0b;
+      --red:    #ef4444;
+      --blue:   #1976d2;
+      --purple: #7c3aed;
+      --fg:     #1b1b1b;
+      --bg:     #eef1f4;
+      --card:   #fff;
+      --border: #e2e5e9;
+      --muted:  #7a7f87;
+      --manual: #fff3cd;
+    }
+    html, body { -webkit-text-size-adjust: 100%; }
+    body {
+      font-family: -apple-system, "Hiragino Sans", "Meiryo", sans-serif;
+      background: var(--bg); color: var(--fg); font-size: 15px; min-height: 100vh;
+      padding-bottom: 5.5rem; overflow-x: hidden;
+    }
+    button, select { font-family: inherit; }
+
+    /* ── ローディング / エラー ── */
+    .fill {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; min-height: 100vh;
+      padding: 2rem; text-align: center; gap: 1rem;
+    }
+    #error-view { color: #c00; }
+    .spin { display: inline-block; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── ヘッダー（上部固定・当番・日付・自動更新） ── */
+    .header {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--green); color: #fff;
+      padding: 0.55rem 0.8rem;
+      display: flex; flex-direction: column; gap: 0.4rem;
+    }
+    .header-row1 { display: flex; align-items: center; gap: 0.5rem; }
+    .header h1 { font-size: 0.95rem; font-weight: bold; flex: 1 1 auto; }
+    .refresh-ind {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      font-size: 0.72rem; background: rgba(255,255,255,0.18);
+      padding: 0.2rem 0.5rem; border-radius: 999px; white-space: nowrap;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #d1ffe0; }
+    .dot.pulsing { animation: pulse 0.9s ease-out; }
+    @keyframes pulse { 0% { transform: scale(0.6); opacity: 0.4; } 100% { transform: scale(1); opacity: 1; } }
+
+    .header-row2 { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .onduty {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      background: rgba(255,255,255,0.16); border-radius: 8px; padding: 0.25rem 0.5rem;
+      font-size: 0.82rem;
+    }
+    .onduty select {
+      background: #fff; color: var(--fg); border: none; border-radius: 6px;
+      padding: 0.25rem 0.4rem; font-size: 0.82rem; font-weight: bold; max-width: 9rem;
+    }
+    .onduty.unset { background: var(--red); font-weight: bold; }
+    .date-label { font-size: 0.85rem; font-weight: bold; margin-left: auto; }
+
+    /* ── 要対応帯（§6） ── */
+    .attention {
+      position: sticky; top: 0; z-index: 25;
+      background: #fff7ed; border-bottom: 1px solid #fed7aa;
+      padding: 0.5rem 0.8rem; display: flex; flex-direction: column; gap: 0.4rem;
+    }
+    .attention[hidden] { display: none; }
+    .attention-title { font-size: 0.8rem; font-weight: bold; color: #9a3412; }
+    .att-list { display: flex; flex-direction: column; gap: 0.35rem; }
+    .att-item {
+      display: flex; align-items: center; gap: 0.5rem;
+      background: #fff; border: 1px solid #fed7aa; border-radius: 8px;
+      padding: 0.4rem 0.55rem; font-size: 0.82rem;
+    }
+    .att-item.sev-warn  { border-color: var(--amber); }
+    .att-item.sev-alert { border-color: var(--red); background: #fef2f2; }
+    .att-icon { font-size: 1rem; }
+    .att-text { flex: 1 1 auto; line-height: 1.3; }
+    .att-min { font-weight: bold; color: #9a3412; }
+    .att-item.sev-alert .att-min { color: var(--red); }
+    .att-ok {
+      border: none; background: var(--green); color: #fff; border-radius: 6px;
+      padding: 0.3rem 0.6rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; white-space: nowrap;
+    }
+
+    /* ── ボード ── */
+    .board { padding: 0.7rem 0.6rem; display: flex; flex-direction: column; gap: 0.8rem; }
+    .vehicle {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden;
+    }
+    .veh-head {
+      display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+      padding: 0.55rem 0.65rem; background: #f1f6ff; border-bottom: 1px solid var(--border);
+    }
+    .veh-name { font-weight: bold; font-size: 0.92rem; }
+    .veh-driver { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; min-width: 0; }
+    .veh-driver .driver-val { font-weight: bold; }
+    .veh-slot { font-size: 0.72rem; color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.15rem 0.45rem; }
+    .veh-load {
+      padding: 0.4rem 0.65rem; background: #fffbeb; border-bottom: 1px dashed #fde68a;
+      font-size: 0.78rem; color: #92400e; line-height: 1.4;
+    }
+
+    .stops { display: flex; flex-direction: column; }
+    .stop {
+      display: flex; align-items: flex-start; gap: 0.55rem;
+      padding: 0.6rem 0.65rem; border-top: 1px solid #f0f0f0; cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .stop:first-child { border-top: none; }
+    .stop:active { background: #f7fbff; }
+    .stop.manual { background: var(--manual); }
+    .stop-seq {
+      flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+      background: #eef1f4; color: var(--muted); font-size: 0.8rem; font-weight: bold;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .stop-body { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
+    .stop-line1 { display: flex; align-items: baseline; gap: 0.4rem; flex-wrap: wrap; }
+    .stop-prop { font-size: 0.9rem; font-weight: bold; }
+    .stop-line2 { font-size: 0.8rem; color: #444; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+    .cleaner-tag { color: #333; }
+    .memo-line { font-size: 0.78rem; color: #555; margin-top: 0.15rem; }
+    .manual-mark { font-size: 0.72rem; color: #8a6d00; font-weight: bold; }
+
+    .pill { font-size: 0.72rem; border-radius: 999px; padding: 0.12rem 0.45rem; font-weight: bold; white-space: nowrap; }
+    .pill.plan    { background: #eef1f4; color: #666; }
+    .pill.running { background: #e3f2fd; color: var(--blue); }
+    .pill.done    { background: #e8f8ee; color: var(--green); }
+    .pill.late    { background: #fff4e5; color: #b26a00; }
+    .pill.cand    { background: #fff4e5; color: #b26a00; }
+    .pill.unassigned { background: #fde8e8; color: var(--red); }
+
+    /* ── 物件なし動き（MovementTask） ── */
+    .movements { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .movements .veh-head { background: #f3f0ff; }
+    .move-row {
+      display: flex; align-items: center; gap: 0.55rem;
+      padding: 0.55rem 0.65rem; border-top: 1px solid #f0f0f0; cursor: pointer;
+    }
+    .move-row:first-child { border-top: none; }
+    .move-row:active { background: #f8f6ff; }
+
+    /* ── 物件情報カード（§トーク分析の穴・getPropertyGeo 由来） ── */
+    .prop-card {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
+      padding: 0.6rem 0.7rem; font-size: 0.82rem; line-height: 1.55; margin: 0.2rem 0 0.4rem;
+    }
+    .prop-card .k { color: var(--muted); margin-right: 0.3rem; }
+    .prop-card .linen-pill { font-weight: bold; }
+
+    /* ── 下部のバー ── */
+    .bottombar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+      background: #fff; border-top: 1px solid var(--border);
+      display: flex; gap: 0.5rem; padding: 0.55rem 0.7rem;
+      padding-bottom: calc(0.55rem + env(safe-area-inset-bottom, 0px));
+    }
+    .bottombar button {
+      flex: 1 1 0; border: none; border-radius: 10px; padding: 0.7rem 0.4rem;
+      font-size: 0.86rem; font-weight: bold; cursor: pointer; color: #fff;
+    }
+    .btn-phone { background: var(--purple); }
+    .btn-history { background: #455a64; }
+
+    /* ── モーダル（下から出るシート） ── */
+    .sheet-backdrop {
+      position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,0.4);
+      display: flex; align-items: flex-end;
+    }
+    .sheet-backdrop[hidden] { display: none; }
+    .sheet {
+      background: #fff; width: 100%; max-height: 85vh; overflow-y: auto;
+      border-radius: 16px 16px 0 0; padding: 0.9rem 0.9rem 1.4rem;
+      animation: slideup 0.18s ease-out;
+    }
+    @keyframes slideup { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .sheet-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.7rem; }
+    .sheet-title { font-size: 1rem; font-weight: bold; flex: 1 1 auto; }
+    .sheet-sub { font-size: 0.8rem; color: var(--muted); margin-top: -0.5rem; margin-bottom: 0.8rem; }
+    .sheet-close { border: none; background: #eef1f4; border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.9rem; cursor: pointer; }
+
+    .sheet-sec-title { font-size: 0.78rem; font-weight: bold; color: var(--muted); margin: 0.9rem 0 0.4rem; }
+    .opt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+    .opt-btn {
+      border: 1px solid var(--border); background: #fafbfc; border-radius: 10px;
+      padding: 0.7rem 0.5rem; font-size: 0.86rem; cursor: pointer; text-align: center; line-height: 1.25;
+    }
+    .opt-btn:active { background: #eef4ff; border-color: var(--blue); }
+    .opt-btn.selected { background: #e7f0ff; border-color: var(--blue); color: var(--blue); font-weight: bold; }
+    .opt-btn.wide { grid-column: 1 / -1; }
+
+    .field-label { font-size: 0.8rem; font-weight: bold; margin: 0.8rem 0 0.3rem; }
+    select.full, input.full, textarea.full {
+      width: 100%; border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.6rem 0.5rem; font-size: 0.9rem; background: #fff;
+    }
+    textarea.full { min-height: 3.5rem; resize: vertical; }
+    .deferred-note {
+      font-size: 0.76rem; color: var(--muted); background: #f4f5f7;
+      border: 1px dashed var(--border); border-radius: 8px; padding: 0.5rem 0.6rem; margin-top: 0.6rem; line-height: 1.4;
+    }
+    .linen-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+    .linen-actions button {
+      flex: 1 1 0; border: 1px solid var(--border); background: #fff; border-radius: 8px;
+      padding: 0.55rem; font-size: 0.82rem; font-weight: bold; cursor: pointer;
+    }
+    .linen-actions .order  { color: var(--blue);  border-color: #bcd9f7; }
+    .linen-actions .done   { color: var(--green); border-color: #bfe8cf; }
+    .save-btn {
+      width: 100%; margin-top: 1rem; border: none; border-radius: 10px;
+      background: var(--green); color: #fff; font-size: 0.95rem; font-weight: bold;
+      padding: 0.85rem; cursor: pointer;
+    }
+    .save-btn:active { background: #008f44; }
+    .save-btn:disabled { opacity: 0.5; }
+
+    /* ── 衝突の警告 ── */
+    .conflict {
+      background: #fef2f2; border: 1px solid var(--red); color: #991b1b;
+      border-radius: 10px; padding: 0.7rem; font-size: 0.85rem; margin-top: 0.8rem; line-height: 1.4;
+    }
+    .conflict[hidden] { display: none; }
+
+    /* ── 履歴 ── */
+    .hist-item {
+      border-top: 1px solid #f0f0f0; padding: 0.55rem 0.1rem; font-size: 0.83rem; line-height: 1.4;
+    }
+    .hist-item:first-child { border-top: none; }
+    .hist-meta { color: var(--muted); font-size: 0.74rem; }
+
+    /* ── 対象選択リスト ── */
+    .target-list { display: flex; flex-direction: column; gap: 0.4rem; }
+    .target-item {
+      border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem;
+      font-size: 0.86rem; cursor: pointer; display: flex; align-items: center; gap: 0.5rem;
+    }
+    .target-item.selected { border-color: var(--blue); background: #e7f0ff; }
+
+    /* ── サンプル切り替え（モックのみ・開発用） ── */
+    .samplebar {
+      background: #263238; color: #cfd8dc; font-size: 0.74rem;
+      display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; flex-wrap: wrap;
+    }
+    .samplebar b { color: #fff; }
+    .samplebar button {
+      border: 1px solid #546e7a; background: #37474f; color: #eceff1;
+      border-radius: 6px; padding: 0.2rem 0.5rem; font-size: 0.74rem; cursor: pointer;
+    }
+    .samplebar button.active { background: var(--amber); color: #222; border-color: var(--amber); font-weight: bold; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%);
+      background: #323232; color: #fff; padding: 0.6rem 1rem; border-radius: 999px;
+      font-size: 0.85rem; z-index: 50; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+      max-width: 90%; text-align: center;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <!-- ローディング / エラー -->
+  <div id="loading-view" class="fill">
+    <div class="spin" style="font-size:2rem">⟳</div>
+    <div>読み込み中…</div>
+  </div>
+  <div id="error-view" class="fill" hidden></div>
+
+  <!-- 本体 -->
+  <div id="app" hidden>
+    <!-- モック用：サンプル切り替え（本番 API 接続時は自動で消える） -->
+    <div class="samplebar" id="samplebar">
+      <b>サンプル（モック）:</b>
+      <button data-sample="normal" class="active">通常</button>
+      <button data-sample="busy">要対応おおめ</button>
+      <button data-sample="unset">当番未設定</button>
+      <button data-sample="conflict">衝突デモ</button>
+    </div>
+
+    <div class="header">
+      <div class="header-row1">
+        <h1>オペレーター</h1>
+        <span class="refresh-ind">
+          <span class="dot" id="refresh-dot"></span>
+          自動更新 <span id="refresh-sec">20</span>s
+        </span>
+      </div>
+      <div class="header-row2">
+        <span class="onduty" id="onduty-wrap">
+          今日の当番：
+          <select id="onduty-select"></select>
+        </span>
+        <span class="date-label" id="date-label"></span>
+      </div>
+    </div>
+
+    <!-- 要対応帯（§6） -->
+    <div class="attention" id="attention" hidden>
+      <div class="attention-title">⚠ 要対応</div>
+      <div class="att-list" id="att-list"></div>
+    </div>
+
+    <div class="board" id="board"></div>
+    <div style="text-align:center;color:var(--muted);font-size:0.75rem;padding:0 0.6rem 1rem">
+      最終取得：<span id="last-fetched">—</span>
+    </div>
+  </div>
+
+  <!-- 下部バー -->
+  <div class="bottombar" id="bottombar" hidden>
+    <button class="btn-phone" id="btn-phone">📞 電話指示（動きを追加）</button>
+    <button class="btn-history" id="btn-history" hidden>🕒 変更履歴</button>
+  </div>
+
+  <!-- シート（汎用コンテナ） -->
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden>
+    <div class="sheet" id="sheet"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+(function () {
+
+  var CFG = (typeof window !== 'undefined' && window.DISPATCH_CONFIG) || {};
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  動きの状態・種類（DispatchHub の src/TaskLink.js と文字列まで一致させる）
+  //    MOVEMENT_STATUS_OPTIONS = ['', '指示済み', '移動中', '到着', '完了']
+  //    MOVEMENT_KIND_OPTIONS   = 13種（物件なし動き＝MovementTask の Kind）
+  //  これ以外の値を送ると GAS 側が invalid_status / invalid_kind で弾く。
+  // ═══════════════════════════════════════════════════════════════════
+  var STOP_STATUS = [
+    { id: '',       label: '未指示',   cls: 'plan'    },
+    { id: '指示済み', label: '指示済み', cls: 'cand'    },
+    { id: '移動中',   label: '移動中',   cls: 'running' },
+    { id: '到着',     label: '到着',     cls: 'late'    },
+    { id: '完了',     label: '完了',     cls: 'done'    }
+  ];
+  var MOVEMENT_KINDS = ['移動', '倉庫に戻る', '近くで待機', 'リネン積込', 'リネン搬入',
+                        '物を渡す', '買い物', 'ゴミ回収', 'コインランドリー', 'ガソリン',
+                        'チェック', '鍵コード受け渡し', '業務終了'];
+  var LINEN_DONE = '搬入済み';
+  var LINEN_ORDERED = '指示済み';
+
+  function statusMeta(id) {
+    id = String(id == null ? '' : id).trim();
+    for (var i = 0; i < STOP_STATUS.length; i++) if (STOP_STATUS[i].id === id) return STOP_STATUS[i];
+    return STOP_STATUS[0];
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  API 層（差し替え口はここ1か所。idToken を毎リクエスト付けて POST）
+  //    本番 API：getOperatorBoard / getOperatorOnDuty / getPropertyGeo（読み取り）
+  //              saveTaskLink（停車状態・メモ・動きの総入れ替え＋expectedUpdatedAt）
+  //              orderLinenTask / completeLinenTask / saveOperatorOnDuty（書き込み）
+  //    ※ ドライバー入替・同乗者の書き込みは候補 API（getOperatorCandidates）の後に開放する。
+  // ═══════════════════════════════════════════════════════════════════
+  var USE_MOCK = true;             // 本番接続時は boot() 内で false にする（LIFF で idToken が取れたとき）
+  var CANDIDATES_API = true;       // getOperatorCandidates（dispatchhub main 4d6830a）に接続。
+                                   // 契約：docs/reports/2026-12-08-driver-api-contract.md §3
+                                   //   応答 { ok:true, candidates:[{name,canDrive,canCleanHelp,canOperate}] }（IsAdmin）
+                                   // 使えないとき（unauthorized 等）はボードからの導出を予備に使う。
+
+  var OperatorApi = {
+    _call: function (body) {
+      // idToken は毎回必ず付ける（既存ページ driver.js / cleaner.html と同じ方式）
+      var payload = buildRequestBody_(body, S.idToken);
+      return fetch(CFG.GAS_API_URL + '?api=1', {
+        method:  'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body:    JSON.stringify(payload)
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+    },
+
+    getBoard: function (date) {
+      if (USE_MOCK) return Mock.getOperatorBoard(date);
+      return this._call({ action: 'getOperatorBoard', date: date });
+    },
+    getOnDuty: function (date) {
+      if (USE_MOCK) return Mock.getOperatorOnDuty(date);
+      return this._call({ action: 'getOperatorOnDuty', date: date });
+    },
+    getPropertyGeo: function (date) {
+      if (USE_MOCK) return Mock.getPropertyGeo(date);
+      // getPropertyGeo は失敗しても画面は動かす（物件カードの追加情報が出ないだけ）
+      return this._call({ action: 'getPropertyGeo', date: date, today: 1 })
+        .catch(function () { return { ok: false, props: [] }; });
+    },
+    getCandidates: function () {
+      if (USE_MOCK) return Mock.getCandidates();
+      if (!CANDIDATES_API) return Promise.resolve({ ok: false });   // 予備（ボードから導出）に落とす
+      return this._call({ action: 'getOperatorCandidates' })        // 契約どおり引数なし
+        .catch(function () { return { ok: false }; });
+    },
+
+    // 停車の状態/メモ・物件なし動きの保存（その日ぶん総入れ替え＋楽観ロック）
+    saveTaskLink: function (date, crew, route, movements, expectedUpdatedAt) {
+      if (USE_MOCK) return Mock.saveTaskLink(date, crew, route, movements, expectedUpdatedAt);
+      return this._call({ action: 'saveTaskLink', date: date, crew: crew, route: route,
+        movements: movements, expectedUpdatedAt: expectedUpdatedAt });
+    },
+    orderLinenTask: function (date, propertyCode, assignedDriver) {
+      if (USE_MOCK) return Mock.orderLinenTask(date, propertyCode, assignedDriver);
+      return this._call({ action: 'orderLinenTask', date: date, propertyCode: propertyCode, assignedDriver: assignedDriver });
+    },
+    completeLinenTask: function (date, propertyCode) {
+      if (USE_MOCK) return Mock.completeLinenTask(date, propertyCode);
+      return this._call({ action: 'completeLinenTask', date: date, propertyCode: propertyCode });
+    },
+    saveOnDuty: function (date, staffName) {
+      if (USE_MOCK) return Mock.saveOperatorOnDuty(date, staffName);
+      return this._call({ action: 'saveOperatorOnDuty', date: date, staffName: staffName });
+    }
+  };
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  状態
+  // ═══════════════════════════════════════════════════════════════════
+  var S = {
+    idToken:    null,
+    today:      null,
+    real:       null,     // getOperatorBoard の生データ（保存の総入れ替えに使う）
+    onduty:     null,     // getOperatorOnDuty の結果
+    candidates: null,     // getOperatorCandidates（あれば）
+    geo:        null,     // getPropertyGeo の props を物件名で引けるマップ
+    model:      null,     // 画面描画用に組み直したもの（boardFromReal_）
+    boardFetchedAt: null,
+    ackedAtt:   {},       // 要対応の「確認」（本番に ack API が無いので画面内で隠す）
+    refreshSec: 20,
+    timer:      null,
+    sample:     'normal'
+  };
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  小物
+  // ═══════════════════════════════════════════════════════════════════
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmtClock(d) {
+    d = d || new Date();
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+  }
+  function fmtDateLabel(iso) {
+    var parts = String(iso).split('-');
+    if (parts.length !== 3) return iso;
+    var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
+    var w = ['日', '月', '火', '水', '木', '金', '土'][d.getDay()];
+    return iso + '(' + w + ')';
+  }
+  function todayIso() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 1800);
+  }
+
+  // ╔══════════════════════════════════════════════════════════════════╗
+  // ║ TEST-EXPORT START : DOM にも S/CFG にも触らない純関数（Node テスト用）║
+  // ╚══════════════════════════════════════════════════════════════════╝
+
+  // idToken を毎回必ず body に乗せる。location.href 等の URL は一切含めない。
+  function buildRequestBody_(body, idToken) {
+    var out = {};
+    for (var k in body) if (Object.prototype.hasOwnProperty.call(body, k)) out[k] = body[k];
+    out.idToken = idToken;
+    return out;
+  }
+
+  // 停車・動きの clean な行配列（route/movements）の中から、ボードに出す候補名をかき集める。
+  // 能力フラグ API（getOperatorCandidates）が無い間の暫定（§plan §2-7 の候補＝CanDrive/CanCleanHelp）。
+  function buildDerivedCandidates_(real) {
+    real = real || {};
+    function uniq(arr) {
+      var seen = {}, out = [];
+      (arr || []).forEach(function (n) {
+        n = String(n == null ? '' : n).trim();
+        if (n && !seen[n]) { seen[n] = true; out.push(n); }
+      });
+      return out;
+    }
+    var drivers = uniq((real.vehicles || []).map(function (v) { return v.driver; }));
+    var cleaners = uniq(
+      (real.crew || []).map(function (c) { return c.cleaner; })
+        .concat((real.route || []).map(function (s) { return s.cleaner; }))
+    );
+    return {
+      driverCandidates:   drivers,
+      helperCandidates:   cleaners,                       // CanCleanHelp が分からないので清掃員で代用
+      operatorCandidates: uniq(drivers.concat(cleaners))  // CanOperate が分からないので暫定
+    };
+  }
+
+  // getOperatorCandidates（タブ5）の応答を候補3種に正規化する。使えなければ null。
+  function candidatesFromApi_(res) {
+    if (!res || res.ok !== true) return null;
+    // 契約（docs/reports/2026-12-08-driver-api-contract.md §3）：
+    //   { ok:true, candidates:[{name, canDrive, canCleanHelp, canOperate}] }（Active=FALSE はサーバで除外済み）
+    if (Array.isArray(res.candidates)) {
+      var cd = [], ch = [], co = [];
+      res.candidates.forEach(function (s) {
+        var n = String(s && s.name || '').trim();
+        if (!n) return;
+        if (s.canDrive)     cd.push(n);
+        if (s.canCleanHelp) ch.push(n);
+        if (s.canOperate)   co.push(n);
+      });
+      return { driverCandidates: cd, helperCandidates: ch, operatorCandidates: co };
+    }
+    if (Array.isArray(res.staff)) {
+      var d = [], h = [], o = [];
+      res.staff.forEach(function (s) {
+        var n = String(s && s.name || '').trim();
+        if (!n) return;
+        if (s.canDrive)     d.push(n);
+        if (s.canCleanHelp) h.push(n);
+        if (s.canOperate)   o.push(n);
+      });
+      return { driverCandidates: d, helperCandidates: h, operatorCandidates: o };
+    }
+    if (Array.isArray(res.drivers) || Array.isArray(res.operators)) {
+      return {
+        driverCandidates:   res.drivers   || [],
+        helperCandidates:   res.helpers   || [],
+        operatorCandidates: res.operators || []
+      };
+    }
+    return null;
+  }
+
+  // 要対応（§6）を手元のデータから組む。本番に ack API が無いので画面内で隠すだけ。
+  function deriveAttention_(real, onduty) {
+    real = real || {};
+    var items = [];
+    var dutyName = onduty && onduty.staffName ? String(onduty.staffName).trim() : '';
+    if (!dutyName) items.push({ id: 'onduty', icon: '👤', text: '今日の当番が未設定です', minutes: null });
+
+    // 未割当の停車（担当なし）
+    (real.route || []).forEach(function (s) {
+      if (!String(s.cleaner || '').trim()) {
+        var pn = String(s.propertyName || '').trim();
+        items.push({ id: 'unassigned:' + (s.vehicleId || '') + ':' + s.stopSeq + ':' + pn,
+          icon: '❓', text: '未割当：物件〔' + (pn || '—') + '〕', minutes: null });
+      }
+    });
+
+    // リネン搬入が指示済みのまま（未完了）
+    (real.linenTasks || []).forEach(function (t) {
+      if (String(t.status || '').trim() === LINEN_ORDERED) {
+        items.push({ id: 'linen:' + t.propertyCode, icon: '🧺',
+          text: 'リネン搬入 指示済み：物件〔' + t.propertyCode + '〕', minutes: null });
+      }
+    });
+    return items;
+  }
+
+  // getOperatorBoard の生データ + 当番 + 候補 → 画面描画用モデル
+  function boardFromReal_(real, onduty, candidates) {
+    real = real || {};
+    candidates = candidates || buildDerivedCandidates_(real);
+
+    var loadBy = real.loadByVehicle || {};
+    var vehicles = (real.vehicles || []).map(function (v) {
+      var vid = String(v.vehicleId || '').trim();
+      var slot = String(v.slot || '').trim();
+      var stops = (real.route || [])
+        .filter(function (s) { return String(s.vehicleId || '').trim() === vid && String(s.slot || '').trim() === slot; })
+        .sort(function (a, b) { return (a.stopSeq || 0) - (b.stopSeq || 0); })
+        .map(function (s) {
+          return {
+            propName:   String(s.propertyName || '').trim(),
+            cleaner:    String(s.cleaner || '').trim(),
+            status:     String(s.status || '').trim(),
+            memo:       String(s.memo || '').trim(),
+            linen:      s.isLinenCutoff === true,
+            manual:     s.manualOverride === true,
+            unassigned: !String(s.cleaner || '').trim(),
+            _ref:       { vehicleId: vid, slot: slot, stopSeq: s.stopSeq }
+          };
+        });
+      var load = (loadBy[vid] || loadBy[v.driver] || []).map(function (x) { return String(x.propertyCode || '').trim(); })
+        .filter(function (x) { return !!x; });
+      return { id: vid + '' + slot, name: vid, slot: slot, driver: String(v.driver || '').trim(),
+        stops: stops, load: load };
+    });
+
+    var movements = (real.movements || []).map(function (m, i) {
+      return {
+        index:           i,
+        vehicleOrDriver: String(m.vehicleOrDriver || '').trim(),
+        kind:            String(m.kind || '').trim(),
+        propCode:        String(m.propertyCode || '').trim(),
+        status:          String(m.status || '').trim(),
+        memo:            String(m.memo || '').trim()
+      };
+    });
+
+    var dutyName = onduty && onduty.staffName ? String(onduty.staffName).trim() : '';
+    var ops = (candidates.operatorCandidates || []).slice();
+    if (dutyName && ops.indexOf(dutyName) < 0) ops.unshift(dutyName);
+
+    return {
+      date:               real.date || '',
+      updatedAt:          real.updatedAt || '',
+      operatorOnDuty:     dutyName,
+      operatorCandidates: ops,
+      driverCandidates:   candidates.driverCandidates || [],
+      helperCandidates:   candidates.helperCandidates || [],
+      attention:          deriveAttention_(real, onduty),
+      vehicles:           vehicles,
+      movements:          movements,
+      linenTasks:         (real.linenTasks || []).slice()
+    };
+  }
+
+  // 停車の状態/メモを route（生データ）に当て込んだ新しい route 配列を返す（総入れ替え保存用）。
+  function applyStopEdit_(route, ref, status, memo) {
+    return (route || []).map(function (s) {
+      if (String(s.vehicleId || '').trim() === String(ref.vehicleId).trim() &&
+          String(s.slot || '').trim() === String(ref.slot).trim() &&
+          Number(s.stopSeq) === Number(ref.stopSeq)) {
+        var copy = {};
+        for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) copy[k] = s[k];
+        copy.status = String(status == null ? '' : status).trim();
+        copy.memo = String(memo == null ? '' : memo);
+        copy.manualOverride = true;   // 人が直した印
+        return copy;
+      }
+      return s;
+    });
+  }
+
+  // 物件なし動きの追加/編集を movements（生データ）に当て込んだ新しい配列を返す。
+  // mv.index が数値なら上書き、無ければ末尾に追加。
+  function upsertMovement_(movements, mv) {
+    var out = (movements || []).map(function (m) {
+      var copy = {};
+      for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) copy[k] = m[k];
+      return copy;
+    });
+    var row = {
+      vehicleOrDriver: String(mv.vehicleOrDriver == null ? '' : mv.vehicleOrDriver).trim(),
+      kind:            String(mv.kind == null ? '' : mv.kind).trim(),
+      propertyCode:    String(mv.propCode == null ? '' : mv.propCode).trim(),
+      status:          String(mv.status == null ? '' : mv.status).trim(),
+      memo:            String(mv.memo == null ? '' : mv.memo)
+    };
+    if (typeof mv.index === 'number' && mv.index >= 0 && mv.index < out.length) {
+      var ex = out[mv.index];
+      row.orderedBy = ex.orderedBy; row.orderedAt = ex.orderedAt; row.doneAt = ex.doneAt;
+      out[mv.index] = row;
+    } else {
+      out.push(row);
+    }
+    return out;
+  }
+
+  // getPropertyGeo の props を物件名で引く（完全一致 → 前方/部分一致の順）。無ければ null。
+  function findGeoProp_(geoList, propName, propCode) {
+    if (!geoList || !geoList.length) return null;
+    var name = String(propName || '').trim();
+    var code = String(propCode || '').trim();
+    var key = name || code;
+    if (!key) return null;
+    var i;
+    for (i = 0; i < geoList.length; i++) if (String(geoList[i].name || '').trim() === key) return geoList[i];
+    for (i = 0; i < geoList.length; i++) {
+      var gn = String(geoList[i].name || '').trim();
+      if (gn && (gn.indexOf(key) >= 0 || key.indexOf(gn) >= 0)) return geoList[i];
+    }
+    return null;
+  }
+
+  // ╔══════════════════════════════════════════════════════════════════╗
+  // ║ TEST-EXPORT END                                                    ║
+  // ╚══════════════════════════════════════════════════════════════════╝
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  描画
+  // ═══════════════════════════════════════════════════════════════════
+  function rebuildModel() {
+    var cands = (S.candidates) ? S.candidates : buildDerivedCandidates_(S.real);
+    S.model = boardFromReal_(S.real, S.onduty, cands);
+  }
+
+  function renderAll() {
+    var b = S.model;
+    if (!b) return;
+
+    $('date-label').textContent = fmtDateLabel(b.date);
+
+    // 当番
+    var wrap = $('onduty-wrap');
+    var sel = $('onduty-select');
+    sel.innerHTML = '';
+    var optNone = document.createElement('option');
+    optNone.value = ''; optNone.textContent = '（未設定）';
+    sel.appendChild(optNone);
+    (b.operatorCandidates || []).forEach(function (name) {
+      var o = document.createElement('option');
+      o.value = name; o.textContent = name;
+      if (name === b.operatorOnDuty) o.selected = true;
+      sel.appendChild(o);
+    });
+    if (!b.operatorOnDuty) { wrap.classList.add('unset'); optNone.selected = true; }
+    else { wrap.classList.remove('unset'); }
+
+    renderAttention(b);
+    renderBoard(b);
+
+    $('last-fetched').textContent = fmtClock(S.boardFetchedAt);
+  }
+
+  function renderAttention(b) {
+    var box = $('attention');
+    var list = $('att-list');
+    var items = (b.attention || []).filter(function (a) { return !S.ackedAtt[a.id]; });
+    if (!items.length) { box.hidden = true; list.innerHTML = ''; return; }
+    box.hidden = false;
+    list.innerHTML = '';
+    items.forEach(function (a) {
+      var sev = a.minutes >= 30 ? 'sev-alert' : (a.minutes >= 10 ? 'sev-warn' : '');
+      var row = document.createElement('div');
+      row.className = 'att-item ' + sev;
+      var min = (a.minutes != null) ? '<span class="att-min">' + a.minutes + '分</span>' : '';
+      row.innerHTML =
+        '<span class="att-icon">' + esc(a.icon || '•') + '</span>' +
+        '<span class="att-text">' + esc(a.text) + ' ' + min + '</span>' +
+        '<button class="att-ok" data-ack="' + esc(a.id) + '">確認</button>';
+      list.appendChild(row);
+    });
+  }
+
+  function renderBoard(b) {
+    var board = $('board');
+    board.innerHTML = '';
+
+    (b.vehicles || []).forEach(function (v) {
+      var card = document.createElement('div');
+      card.className = 'vehicle';
+
+      var head = document.createElement('div');
+      head.className = 'veh-head';
+      head.innerHTML =
+        '<span class="veh-name">🚗 ' + esc(v.name) + '</span>' +
+        '<span class="veh-driver">ドライバー：<span class="driver-val">' + esc(v.driver || '未定') + '</span></span>' +
+        (v.slot ? '<span class="veh-slot">' + esc(v.slot) + '</span>' : '');
+      card.appendChild(head);
+
+      // 積込済みで搬入前（loadByVehicle・§2-10(3)）
+      if ((v.load || []).length) {
+        var ld = document.createElement('div');
+        ld.className = 'veh-load';
+        ld.innerHTML = '🧺 積載（搬入前）：' + v.load.map(function (c) { return '〔' + esc(c) + '〕'; }).join(' ');
+        card.appendChild(ld);
+      }
+
+      var stops = document.createElement('div');
+      stops.className = 'stops';
+      if (!(v.stops || []).length) {
+        var empty = document.createElement('div');
+        empty.className = 'stop';
+        empty.style.cursor = 'default';
+        empty.innerHTML = '<div class="stop-body" style="color:var(--muted)">送り順はまだありません</div>';
+        stops.appendChild(empty);
+      }
+      (v.stops || []).forEach(function (st, idx) {
+        stops.appendChild(renderStop(v, st, idx));
+      });
+      card.appendChild(stops);
+      board.appendChild(card);
+    });
+
+    // 物件なし動き（MovementTask）
+    if ((b.movements || []).length) {
+      var mv = document.createElement('div');
+      mv.className = 'movements';
+      var mh = document.createElement('div');
+      mh.className = 'veh-head';
+      mh.innerHTML = '<span class="veh-name">🔁 物件なし動き</span>';
+      mv.appendChild(mh);
+      b.movements.forEach(function (m) {
+        var row = document.createElement('div');
+        row.className = 'move-row';
+        var sm = statusMeta(m.status);
+        row.innerHTML =
+          '<span class="stop-body"><span class="stop-prop">' + esc(m.vehicleOrDriver || '—') + '</span>' +
+          '<div class="stop-line2">' + esc(m.kind || '') +
+          (m.propCode ? ' 〔' + esc(m.propCode) + '〕' : '') + '</div>' +
+          (m.memo ? '<div class="memo-line">📝 ' + esc(m.memo) + '</div>' : '') + '</span>' +
+          '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>';
+        row.addEventListener('click', function () { openMovementSheet(m); });
+        mv.appendChild(row);
+      });
+      board.appendChild(mv);
+    }
+  }
+
+  function renderStop(v, st, idx) {
+    var row = document.createElement('div');
+    row.className = 'stop' + (st.manual ? ' manual' : '');
+    var sm = statusMeta(st.status);
+
+    var cleaner = st.unassigned
+      ? '<span class="pill unassigned">未割当</span>'
+      : '<span class="cleaner-tag">清掃：' + esc(st.cleaner || '—') + '</span>';
+    var linen = st.linen ? '🧺' : '';
+
+    var body = document.createElement('div');
+    body.className = 'stop-body';
+    body.innerHTML =
+      '<div class="stop-line1">' +
+        '<span class="stop-prop">物件〔' + esc(st.propName || '—') + '〕</span>' +
+        '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span> ' + linen +
+      '</div>' +
+      '<div class="stop-line2">' + cleaner + '</div>' +
+      (st.memo ? '<div class="memo-line">📝 ' + esc(st.memo) + '</div>' : '');
+
+    var seq = document.createElement('div');
+    seq.className = 'stop-seq';
+    seq.textContent = idx + 1;
+
+    row.appendChild(seq);
+    row.appendChild(body);
+    row.addEventListener('click', function () { openStopSheet(v, st); });
+    return row;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  シート（モーダル）
+  // ═══════════════════════════════════════════════════════════════════
+  function openSheet(html) {
+    $('sheet').innerHTML = html;
+    $('sheet-backdrop').hidden = false;
+  }
+  function closeSheet() { $('sheet-backdrop').hidden = true; $('sheet').innerHTML = ''; }
+
+  // 物件情報カード（getPropertyGeo 由来）。見つからなければコードだけ出す。
+  function propCardHtml(propName, propCode) {
+    var g = findGeoProp_(S.geo || [], propName, propCode);
+    var lines = [];
+    lines.push('<span class="k">物件</span>' + esc(propName || propCode || '—'));
+    if (g) {
+      if (g.area)     lines.push('<span class="k">エリア</span>' + esc(g.area));
+      if (g.address)  lines.push('<span class="k">住所</span>' + esc(g.address));
+      if (g.assignee) lines.push('<span class="k">担当</span>' + esc(g.assignee));
+      if (g.status)   lines.push('<span class="k">進捗</span>' + esc(g.status));
+      if (g.linen)    lines.push('<span class="k">リネン</span><span class="linen-pill">' + esc(g.linenStatus || g.linen) + '</span>');
+    } else {
+      lines.push('<span class="k" style="color:var(--muted)">物件情報の追加データは取得できませんでした</span>');
+    }
+    return '<div class="prop-card">' + lines.join('<br>') + '</div>';
+  }
+
+  // リネン搬入「指示→完了」（その物件の現在の状態＋ボタン）
+  function linenBlockHtml(propCode) {
+    var t = (S.model.linenTasks || []).filter(function (x) { return String(x.propCode || '').trim() === String(propCode).trim(); })[0];
+    var state = t ? t.status : '';
+    var label = state === LINEN_DONE ? '搬入済み' : (state === LINEN_ORDERED ? '指示済み' : '未指示');
+    return '<div class="sheet-sec-title">リネン搬入（指示→完了）</div>' +
+      '<div style="font-size:0.84rem">現在：<b>' + esc(label) + '</b></div>' +
+      '<div class="linen-actions">' +
+      '<button class="order" data-linen="order">搬入を指示</button>' +
+      '<button class="done" data-linen="done">搬入完了</button>' +
+      '</div>';
+  }
+
+  // 停車をタップ → 物件カード・状態・メモ（＋リネン）。保存は saveTaskLink（総入れ替え）。
+  function openStopSheet(v, st) {
+    var html =
+      '<div class="sheet-head"><div class="sheet-title">' + esc(v.name) + ' / 物件〔' + esc(st.propName || '—') + '〕</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div>' +
+      '<div class="sheet-sub">清掃：' + esc(st.cleaner || '未割当') + '</div>' +
+
+      propCardHtml(st.propName, st.propName) +
+
+      '<div class="sheet-sec-title">状態</div><div class="opt-grid" id="status-grid">' +
+      STOP_STATUS.map(function (s) {
+        return '<button class="opt-btn' + (st.status === s.id ? ' selected' : '') +
+          '" data-status="' + esc(s.id) + '">' + esc(s.label) + '</button>';
+      }).join('') + '</div>' +
+
+      '<div class="field-label">停車メモ（この停車だけの自由記入）</div>' +
+      '<textarea class="full" id="memo" placeholder="例：自販機あたりに止めて／ここに15個">' + esc(st.memo || '') + '</textarea>' +
+
+      (st.linen ? linenBlockHtml(st.propName) : '') +
+
+      '<div class="deferred-note">ドライバー入替・同乗者の変更は、当番/候補の API（getOperatorCandidates）が入ったあとに開放します。</div>' +
+      '<div class="conflict" id="conflict" hidden></div>' +
+      '<button class="save-btn" id="save">保存</button>';
+    openSheet(html);
+
+    var draft = { status: st.status, memo: st.memo || '' };
+    $('x').addEventListener('click', closeSheet);
+    bindToggleGrid('status-grid', 'status', function (val) { draft.status = val; }, true);
+    $('memo').addEventListener('input', function () { draft.memo = this.value; });
+
+    if (st.linen) {
+      Array.prototype.forEach.call($('sheet').querySelectorAll('[data-linen]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var kind = btn.getAttribute('data-linen');
+          var driver = v.driver || '';
+          var p = (kind === 'order')
+            ? OperatorApi.orderLinenTask(S.model.date, st.propName, driver)
+            : OperatorApi.completeLinenTask(S.model.date, st.propName);
+          btn.disabled = true;
+          p.then(function (res) {
+            if (res && res.ok) { toast(kind === 'order' ? 'リネン搬入を指示' : 'リネン搬入を完了'); load(true).then(closeSheet); }
+            else { toast(linenErr(res)); btn.disabled = false; }
+          }).catch(function () { toast('通信エラー'); btn.disabled = false; });
+        });
+      });
+    }
+
+    $('save').addEventListener('click', function () {
+      var route = applyStopEdit_(S.real.route || [], st._ref, draft.status, draft.memo);
+      saveBoard(route, S.real.movements || [], $('save'));
+    });
+  }
+
+  function linenErr(res) {
+    if (!res) return '保存できませんでした';
+    if (res.error === 'not_found') return '先に搬入を指示してください';
+    if (res.error === 'unauthorized') return '管理者のみ操作できます';
+    if (res.error === 'property_required') return '物件が指定されていません';
+    return '保存できませんでした';
+  }
+
+  // 物件なし動きの追加/編集（13種の Kind・状態・メモ）。保存は saveTaskLink。
+  function openMovementSheet(existing) {
+    var isEdit = !!existing;
+    var targets = (S.model.vehicles || []).map(function (v) { return v.driver || v.name; })
+      .filter(function (n) { return !!n; });
+    (S.model.driverCandidates || []).forEach(function (d) { if (targets.indexOf(d) < 0) targets.push(d); });
+
+    var draft = {
+      index:           isEdit ? existing.index : undefined,
+      vehicleOrDriver: isEdit ? existing.vehicleOrDriver : (targets[0] || ''),
+      kind:            isEdit ? existing.kind : '',
+      propCode:        isEdit ? existing.propCode : '',
+      status:          isEdit ? existing.status : '',
+      memo:            isEdit ? existing.memo : ''
+    };
+
+    var html =
+      '<div class="sheet-head"><div class="sheet-title">' + (isEdit ? '動きを編集' : '📞 電話指示（動きを追加）') + '</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div>' +
+      '<div class="sheet-sub">対象と動きを選ぶだけ。LINE は送らず画面で共有します。</div>' +
+
+      '<div class="field-label">対象（車 / ドライバー）</div>' +
+      '<select class="full" id="target">' +
+      targets.map(function (t) {
+        return '<option value="' + esc(t) + '"' + (t === draft.vehicleOrDriver ? ' selected' : '') + '>' + esc(t) + '</option>';
+      }).join('') + '</select>' +
+
+      '<div class="sheet-sec-title">動きの種類</div><div class="opt-grid" id="kind-grid">' +
+      MOVEMENT_KINDS.map(function (k) {
+        return '<button class="opt-btn' + (draft.kind === k ? ' selected' : '') + '" data-kind="' + esc(k) + '">' + esc(k) + '</button>';
+      }).join('') + '</div>' +
+
+      '<div class="field-label">物件コード（任意：リネン積込/搬入など）</div>' +
+      '<input class="full" id="prop" value="' + esc(draft.propCode) + '" placeholder="任意">' +
+
+      '<div class="sheet-sec-title">状態</div><div class="opt-grid" id="status-grid">' +
+      STOP_STATUS.map(function (s) {
+        return '<button class="opt-btn' + (draft.status === s.id ? ' selected' : '') + '" data-status="' + esc(s.id) + '">' + esc(s.label) + '</button>';
+      }).join('') + '</div>' +
+
+      '<div class="field-label">メモ（「物を渡す」の相手・物の説明など）</div>' +
+      '<textarea class="full" id="memo" placeholder="例：先に向かって待機">' + esc(draft.memo) + '</textarea>' +
+
+      '<div class="conflict" id="conflict" hidden></div>' +
+      '<button class="save-btn" id="save" ' + (draft.kind ? '' : 'disabled') + '>保存</button>';
+    openSheet(html);
+
+    $('x').addEventListener('click', closeSheet);
+    $('target').addEventListener('change', function () { draft.vehicleOrDriver = this.value; });
+    $('prop').addEventListener('input', function () { draft.propCode = this.value; });
+    $('memo').addEventListener('input', function () { draft.memo = this.value; });
+    bindToggleGrid('kind-grid', 'kind', function (val) { draft.kind = val; $('save').disabled = !draft.kind; }, true);
+    bindToggleGrid('status-grid', 'status', function (val) { draft.status = val; }, true);
+
+    $('save').addEventListener('click', function () {
+      if (!draft.kind) { toast('動きの種類を選んでください'); return; }
+      var movements = upsertMovement_(S.real.movements || [], draft);
+      saveBoard(S.real.route || [], movements, $('save'));
+    });
+  }
+
+  function openHistorySheet() {
+    openSheet('<div class="sheet-head"><div class="sheet-title">🕒 変更履歴</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div><div id="hist">読み込み中…</div>');
+    $('x').addEventListener('click', closeSheet);
+    Mock.getHistory().then(function (res) {
+      var items = (res && res.items) || [];
+      $('hist').innerHTML = items.length
+        ? items.map(function (h) {
+            return '<div class="hist-item">' + esc(h.actor) + ' が <b>' + esc(h.target) + '</b> を ' + esc(h.action) +
+              '<div class="hist-meta">' + esc(h.at) + '</div></div>';
+          }).join('')
+        : '<div style="color:var(--muted);padding:1rem 0">履歴はまだありません。</div>';
+    });
+  }
+
+  // グリッド内のボタンをトグル選択。single=true は1つだけ選択。
+  function bindToggleGrid(gridId, attr, onPick, single) {
+    var grid = $(gridId);
+    if (!grid) return;
+    Array.prototype.forEach.call(grid.querySelectorAll('[data-' + attr + ']'), function (btn) {
+      btn.addEventListener('click', function () {
+        var val = btn.getAttribute('data-' + attr);
+        if (single) {
+          Array.prototype.forEach.call(grid.querySelectorAll('.opt-btn'), function (b2) { b2.classList.remove('selected'); });
+          btn.classList.add('selected');
+        } else {
+          btn.classList.toggle('selected');
+        }
+        onPick(val);
+      });
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  書き込み（saveTaskLink：総入れ替え＋楽観ロック expectedUpdatedAt）
+  // ═══════════════════════════════════════════════════════════════════
+  function saveBoard(route, movements, btn) {
+    if (btn) btn.disabled = true;
+    var crew = S.real.crew || [];
+    OperatorApi.saveTaskLink(S.model.date, crew, route, movements, S.real.updatedAt)
+      .then(function (res) {
+        if (res && res.ok) { toast('保存しました'); load(true).then(closeSheet); return; }
+        if (res && res.error === 'conflict') {
+          var el = $('conflict');
+          if (el) {
+            el.hidden = false;
+            el.innerHTML = '⚠ ほかの人がさきほど変更しました。上書きせず、最新を読み込みます。';
+          }
+          setTimeout(function () { load(true).then(closeSheet); }, 1600);
+          return;
+        }
+        if (res && res.error === 'unauthorized') { toast('管理者のみ保存できます'); if (btn) btn.disabled = false; return; }
+        if (res && (res.error === 'invalid_status' || res.error === 'invalid_kind')) { toast('値が不正です（' + res.error + '）'); if (btn) btn.disabled = false; return; }
+        if (res && res.error === 'lead_mismatch') { toast('担当が合いません。最新を読み込みます'); load(true).then(closeSheet); return; }
+        toast('保存できませんでした'); if (btn) btn.disabled = false;
+      })
+      .catch(function () { toast('通信エラー'); if (btn) btn.disabled = false; });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  読み込み・自動更新
+  // ═══════════════════════════════════════════════════════════════════
+  function load(silent) {
+    pulseRefresh();
+    return Promise.all([
+      OperatorApi.getBoard(S.today),
+      OperatorApi.getOnDuty(S.today),
+      (S.candidates === null && CANDIDATES_API) ? OperatorApi.getCandidates(S.today) : Promise.resolve(null)
+    ]).then(function (arr) {
+      var board = arr[0], onduty = arr[1], cand = arr[2];
+      if (board && board.ok === false) {
+        if (board.error === 'unauthorized') { showError('この画面は管理者（IsAdmin）のみ利用できます。'); return; }
+        throw new Error(board.error || 'board_error');
+      }
+      S.real = board;
+      S.onduty = (onduty && onduty.ok !== false) ? onduty : { staffName: '' };
+      var fromApi = candidatesFromApi_(cand);
+      if (fromApi) S.candidates = fromApi;
+      rebuildModel();
+      S.boardFetchedAt = new Date();
+      renderAll();
+      $('loading-view').hidden = true;
+      $('app').hidden = false;
+      $('bottombar').hidden = false;
+    }).catch(function (err) {
+      if (!silent) showError('ボードを読み込めませんでした（' + (err && err.message || '不明') + '）');
+    });
+  }
+
+  function loadGeo() {
+    OperatorApi.getPropertyGeo(S.today).then(function (res) {
+      S.geo = (res && res.props) || [];
+    }).catch(function () { S.geo = []; });
+  }
+
+  function pulseRefresh() {
+    var dot = $('refresh-dot');
+    dot.classList.remove('pulsing');
+    void dot.offsetWidth;
+    dot.classList.add('pulsing');
+  }
+
+  function startAutoRefresh() {
+    if (S.timer) clearInterval(S.timer);
+    $('refresh-sec').textContent = S.refreshSec;
+    S.timer = setInterval(function () {
+      // シートを開いている最中は読み込みだけ静かに行い、再描画で邪魔しない
+      if (!$('sheet-backdrop').hidden) return;
+      load(true);
+    }, S.refreshSec * 1000);
+  }
+
+  function showError(msg) {
+    $('loading-view').hidden = true;
+    $('app').hidden = true;
+    $('bottombar').hidden = true;
+    var el = $('error-view');
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  イベント
+  // ═══════════════════════════════════════════════════════════════════
+  function wireEvents() {
+    $('btn-phone').addEventListener('click', function () { openMovementSheet(null); });
+    $('btn-history').addEventListener('click', openHistorySheet);
+
+    // 要対応の「確認」（本番に ack API が無いので画面内で隠す）
+    $('att-list').addEventListener('click', function (e) {
+      var id = e.target && e.target.getAttribute && e.target.getAttribute('data-ack');
+      if (!id) return;
+      if (id === 'onduty') { var sel = $('onduty-select'); if (sel) sel.focus(); return; }
+      S.ackedAtt[id] = true;
+      renderAttention(S.model);
+      toast('確認しました');
+    });
+
+    // 当番の変更
+    $('onduty-select').addEventListener('change', function () {
+      var name = this.value;
+      OperatorApi.saveOnDuty(S.today, name).then(function (res) {
+        if (res && res.ok) { toast('当番を変更'); load(true); return; }
+        if (res && res.error === 'not_operator_candidate') { toast('当番候補ではありません（CanOperate）'); load(true); return; }
+        if (res && res.error === 'unauthorized') { toast('管理者のみ変更できます'); load(true); return; }
+        toast('変更できませんでした'); load(true);
+      }).catch(function () { toast('通信エラー'); load(true); });
+    });
+
+    // 背景タップで閉じる
+    $('sheet-backdrop').addEventListener('click', function (e) {
+      if (e.target === $('sheet-backdrop')) closeSheet();
+    });
+
+    // サンプル切り替え（モックのみ）
+    $('samplebar').addEventListener('click', function (e) {
+      var s = e.target && e.target.getAttribute && e.target.getAttribute('data-sample');
+      if (!s) return;
+      Array.prototype.forEach.call($('samplebar').querySelectorAll('button'), function (b) { b.classList.remove('active'); });
+      e.target.classList.add('active');
+      S.sample = s;
+      S.ackedAtt = {};
+      S.candidates = null;   // サンプル切り替えで候補も取り直す
+      Mock.reset(s);
+      loadGeo();
+      load(false);
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  起動（LIFF：既存ページと同じ idToken 方式。ブラウザ確認用に失敗時は
+  //  モックへフォールバックし、位置情報 URL は画面に出さない）
+  // ═══════════════════════════════════════════════════════════════════
+  function boot() {
+    S.today = todayIso();
+    wireEvents();
+
+    var liffId = CFG.OPERATOR_LIFF_ID || CFG.ADMIN_LIFF_ID;
+    if (typeof liff === 'undefined' || !liffId) {
+      startWithMock();
+      return;
+    }
+    liff.init({ liffId: liffId }).then(function () {
+      if (!liff.isLoggedIn()) { liff.login(); return; }
+      S.idToken = liff.getIDToken();
+      // location.href を画面に出さない（URL のクエリ・ハッシュを履歴から消す）
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      USE_MOCK = false;                 // 本番 API に接続
+      $('samplebar').hidden = true;
+      $('btn-history').hidden = true;   // getOperatorHistory は本番 API に無い
+      startAfterAuth();
+    }).catch(function () {
+      startWithMock();   // LIFF 失敗時もモックで画面だけは確認できる
+    });
+  }
+
+  function startWithMock() {
+    USE_MOCK = true;
+    S.idToken = 'MOCK';
+    $('samplebar').hidden = false;
+    $('btn-history').hidden = false;
+    Mock.reset(S.sample);
+    startAfterAuth();
+  }
+
+  function startAfterAuth() {
+    loadGeo();
+    load(false).then(function () { startAutoRefresh(); });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  モック（本番 API と同じ形を返す＝アダプタ/描画を本番と共通で通す）
+  //  公開リポジトリのため架空ラベルのみ。
+  // ═══════════════════════════════════════════════════════════════════
+  var Mock = (function () {
+    var state = null;    // getOperatorBoard の生データ
+    var duty  = '';
+    var linen = {};      // propertyCode -> { status, assignedDriver }
+
+    function base(date) {
+      return {
+        ok: true,
+        date: date,
+        updatedAt: String(Date.now()),
+        vehicles: [
+          { vehicleId: '車A', slot: 'AM', driver: 'ドライバーA', passengers: ['清掃員W'] },
+          { vehicleId: '車B', slot: 'AM', driver: 'ドライバーB', passengers: [] },
+          { vehicleId: '車C', slot: 'PM', driver: '', passengers: [] }
+        ],
+        crew: [
+          { uid: 'U1', propertyName: 'A01', cleaner: '清掃員X', role: 'LEAD', cleanerOrder: 1 },
+          { uid: 'U2', propertyName: 'A02', cleaner: '清掃員Y', role: '', cleanerOrder: 1 }
+        ],
+        route: [
+          { vehicleId: '車A', slot: 'AM', stopSeq: 1, cleaner: '清掃員X', uid: 'U1', propertyName: 'A01', isLinenCutoff: true,  manualOverride: true,  status: '移動中', memo: 'ここに15個' },
+          { vehicleId: '車A', slot: 'AM', stopSeq: 2, cleaner: '清掃員Y', uid: 'U2', propertyName: 'A02', isLinenCutoff: false, manualOverride: false, status: '',       memo: '' },
+          { vehicleId: '車B', slot: 'AM', stopSeq: 1, cleaner: '清掃員Z', uid: 'U3', propertyName: 'B01', isLinenCutoff: false, manualOverride: false, status: '指示済み', memo: '' },
+          { vehicleId: '車B', slot: 'AM', stopSeq: 2, cleaner: '',        uid: 'U4', propertyName: 'B02', isLinenCutoff: false, manualOverride: false, status: '',       memo: '' },
+          { vehicleId: '車C', slot: 'PM', stopSeq: 1, cleaner: '清掃員Y', uid: 'U5', propertyName: 'C01', isLinenCutoff: false, manualOverride: false, status: '',       memo: '' }
+        ],
+        movements: [
+          { vehicleOrDriver: 'ドライバーA', kind: 'リネン積込', propertyCode: 'A01', status: '完了', memo: '', orderedBy: '', orderedAt: '', doneAt: '' },
+          { vehicleOrDriver: 'ドライバーB', kind: '倉庫に戻る', propertyCode: '',    status: '移動中', memo: '荷下ろし', orderedBy: '', orderedAt: '', doneAt: '' }
+        ],
+        linenTasks: [],
+        loadByVehicle: {}
+      };
+    }
+
+    function rebuildDerived(s) {
+      // linenTasks と loadByVehicle をモック内部の状態から組み直す（GAS の buildLoadByVehicle_ 相当）
+      s.linenTasks = Object.keys(linen).map(function (code) {
+        return { propertyCode: code, status: linen[code].status, assignedDriver: linen[code].assignedDriver || '',
+                 orderedBy: '', orderedAt: '', doneAt: linen[code].status === LINEN_DONE ? 'now' : '' };
+      });
+      var delivered = {};
+      s.linenTasks.forEach(function (t) { if (t.status === LINEN_DONE) delivered[t.propertyCode] = true; });
+      var load = {};
+      (s.movements || []).forEach(function (m) {
+        if (m.kind !== 'リネン積込' || m.status !== '完了') return;
+        var code = String(m.propertyCode || '').trim();
+        if (!code || delivered[code]) return;
+        if (!load[m.vehicleOrDriver]) load[m.vehicleOrDriver] = [];
+        if (!load[m.vehicleOrDriver].some(function (x) { return x.propertyCode === code; })) load[m.vehicleOrDriver].push({ propertyCode: code });
+      });
+      s.loadByVehicle = load;
+    }
+
+    function reset(sample) {
+      state = base(todayIso());
+      duty = 'オペレーターP';
+      linen = { 'A01': { status: LINEN_ORDERED, assignedDriver: 'ドライバーA' } };
+      state._conflictNext = false;
+      if (sample === 'busy') {
+        linen['B01'] = { status: LINEN_ORDERED, assignedDriver: 'ドライバーB' };
+        linen['C01'] = { status: LINEN_ORDERED, assignedDriver: '' };
+      } else if (sample === 'unset') {
+        duty = '';
+      } else if (sample === 'conflict') {
+        state._conflictNext = true;
+      }
+      rebuildDerived(state);
+      return state;
+    }
+
+    function ensure() { if (!state) reset('normal'); return state; }
+    function clone(o) { return JSON.parse(JSON.stringify(o)); }
+    function resolve(v) { return Promise.resolve(v); }
+
+    return {
+      reset: reset,
+      getOperatorBoard: function () { var s = ensure(); rebuildDerived(s); s.updatedAt = String(Date.now()); return resolve(clone(s)); },
+      getOperatorOnDuty: function (date) { return resolve({ ok: true, date: date, staffName: duty, updatedAt: '', updatedBy: '' }); },
+      getPropertyGeo: function (date) {
+        return resolve({ ok: true, date: date, props: [
+          { name: 'A01', lat: 35.1, lng: 139.1, area: '東京A', address: '東京都・架空1-1', assignee: '清掃員X', status: '清掃中', linen: true, linenStatus: '指示済み' },
+          { name: 'B01', lat: 35.2, lng: 139.2, area: '東京B', address: '東京都・架空2-2', assignee: '清掃員Z', status: '予定', linen: false, linenStatus: '' }
+        ]});
+      },
+      getCandidates: function () {
+        // 契約どおりの形（{name,canDrive,canCleanHelp,canOperate}）を返して本番の経路を通す
+        return resolve({ ok: true, candidates: [
+          { name: 'ドライバーA', canDrive: true,  canCleanHelp: true,  canOperate: true  },
+          { name: 'ドライバーB', canDrive: true,  canCleanHelp: false, canOperate: true  },
+          { name: '清掃員X',     canDrive: false, canCleanHelp: true,  canOperate: false },
+          { name: '清掃員Y',     canDrive: false, canCleanHelp: true,  canOperate: false },
+          { name: 'オペレーターP', canDrive: false, canCleanHelp: false, canOperate: true  }
+        ]});
+      },
+      saveTaskLink: function (date, crew, route, movements, expectedUpdatedAt) {
+        var s = ensure();
+        if (s._conflictNext) { s._conflictNext = false; return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(Date.now()) }); }
+        if (expectedUpdatedAt != null && String(expectedUpdatedAt) !== String(s.updatedAt)) {
+          return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(s.updatedAt) });
+        }
+        // Kind / Status の検証（GAS と同じ）
+        for (var m = 0; m < (movements || []).length; m++) {
+          if (STOP_STATUS.map(function (x) { return x.id; }).indexOf(String(movements[m].status || '').trim()) < 0) return resolve({ ok: false, error: 'invalid_status' });
+          if (MOVEMENT_KINDS.indexOf(String(movements[m].kind || '').trim()) < 0) return resolve({ ok: false, error: 'invalid_kind' });
+        }
+        s.route = route; s.movements = movements; if (crew) s.crew = crew;
+        s.updatedAt = String(Date.now());
+        return resolve({ ok: true, saved: { crew: (crew || []).length, route: (route || []).length, movements: (movements || []).length }, updatedAt: s.updatedAt });
+      },
+      orderLinenTask: function (date, code, driver) {
+        code = String(code || '').trim(); if (!code) return resolve({ ok: false, error: 'property_required' });
+        linen[code] = { status: LINEN_ORDERED, assignedDriver: driver || '' };
+        return resolve({ ok: true, date: date, propertyCode: code, status: LINEN_ORDERED });
+      },
+      completeLinenTask: function (date, code) {
+        code = String(code || '').trim(); if (!linen[code]) return resolve({ ok: false, error: 'not_found' });
+        linen[code].status = LINEN_DONE;
+        return resolve({ ok: true, date: date, propertyCode: code, status: LINEN_DONE });
+      },
+      saveOperatorOnDuty: function (date, name) { duty = String(name || '').trim(); return resolve({ ok: true, date: date, staffName: duty }); },
+      getHistory: function () {
+        return resolve({ ok: true, items: [
+          { actor: 'オペレーターP', target: '車A / 物件〔A01〕', action: '状態＝移動中 に変更', at: '08:12:40' },
+          { actor: '（自動）',      target: '車A', action: 'たたき台を生成', at: '07:30:02' }
+        ]});
+      }
+    };
+  })();
+
+  // Node テスト用のエクスポート（ブラウザでは無害）
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      buildRequestBody_: buildRequestBody_,
+      buildDerivedCandidates_: buildDerivedCandidates_,
+      candidatesFromApi_: candidatesFromApi_,
+      deriveAttention_: deriveAttention_,
+      boardFromReal_: boardFromReal_,
+      applyStopEdit_: applyStopEdit_,
+      upsertMovement_: upsertMovement_,
+      findGeoProp_: findGeoProp_,
+      STOP_STATUS: STOP_STATUS,
+      MOVEMENT_KINDS: MOVEMENT_KINDS,
+      // フェイク fetch で OperatorApi の本番経路（idToken 付与・action・解析）を確かめるためのフック
+      __test: {
+        OperatorApi:       OperatorApi,
+        setIdToken:        function (t) { S.idToken = t; },
+        setUseMock:        function (v) { USE_MOCK = v; },
+        setCandidatesApi:  function (v) { CANDIDATES_API = v; },
+        setApiUrl:         function (u) { CFG.GAS_API_URL = u; }
+      }
+    };
+  }
+
+  // 起動（DOM があるときだけ＝テスト実行時は boot しない）
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+  }
+
+})();
+</script>
+</body>
+</html>
