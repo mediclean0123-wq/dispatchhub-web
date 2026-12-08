@@ -180,6 +180,61 @@ test('一致する停車だけ状態/メモを変え manualOverride を立てる
   assert.strictEqual(other.status, '');
 });
 
+test('メモに貼り付けた URL は trim されずそのまま保存される（item2）', function () {
+  var url = 'https://example.com/a?b=1&c=2#x';
+  var out = A.applyStopEdit_(sampleReal().route, { vehicleId: '車B', slot: 'AM', stopSeq: 1 }, '', '  ' + url + '  ');
+  var hit = out.filter(function (s) { return s.vehicleId === '車B'; })[0];
+  assert.strictEqual(hit.memo, '  ' + url + '  ');   // 前後の空白も含めてそのまま
+});
+
+console.log('\nreorderStops_（停車の並び替え：StopSeq を隣と入れ替え）');
+test('down で車A/AM の A01↔A02 が入れ替わる（stopSeq を交換・順序が逆に）', function () {
+  var route = sampleReal().route;   // 車A/AM: A01(seq1) → A02(seq2)
+  var out = A.reorderStops_(route, { vehicleId: '車A', slot: 'AM', stopSeq: 1 }, 'down');
+  var b = A.boardFromReal_({ vehicles: sampleReal().vehicles, route: out }, { staffName: 'P' });
+  var vA = b.vehicles.filter(function (v) { return v.name === '車A' && v.slot === 'AM'; })[0];
+  assert.deepStrictEqual(vA.stops.map(function (s) { return s.propName; }), ['A02', 'A01']);
+});
+test('up は down の逆（A02 を上へ）で同じ結果', function () {
+  var route = sampleReal().route;
+  var out = A.reorderStops_(route, { vehicleId: '車A', slot: 'AM', stopSeq: 2 }, 'up');
+  var b = A.boardFromReal_({ vehicles: sampleReal().vehicles, route: out }, { staffName: 'P' });
+  var vA = b.vehicles.filter(function (v) { return v.name === '車A' && v.slot === 'AM'; })[0];
+  assert.deepStrictEqual(vA.stops.map(function (s) { return s.propName; }), ['A02', 'A01']);
+});
+test('動かした2件は manualOverride=true が立つ', function () {
+  var out = A.reorderStops_(sampleReal().route, { vehicleId: '車A', slot: 'AM', stopSeq: 1 }, 'down');
+  out.filter(function (s) { return s.vehicleId === '車A' && s.slot === 'AM'; })
+     .forEach(function (s) { assert.strictEqual(s.manualOverride, true); });
+});
+test('端（先頭で up・末尾で down）は元の route をそのまま返す（参照が同じ＝変化なし）', function () {
+  var route = sampleReal().route;
+  assert.strictEqual(A.reorderStops_(route, { vehicleId: '車A', slot: 'AM', stopSeq: 1 }, 'up'), route);
+  assert.strictEqual(A.reorderStops_(route, { vehicleId: '車A', slot: 'AM', stopSeq: 2 }, 'down'), route);
+});
+test('別の車/slot の停車は巻き込まない', function () {
+  var out = A.reorderStops_(sampleReal().route, { vehicleId: '車A', slot: 'AM', stopSeq: 1 }, 'down');
+  var vb = out.filter(function (s) { return s.vehicleId === '車B'; })[0];
+  assert.strictEqual(vb.stopSeq, 1);
+  assert.strictEqual(vb.manualOverride, false);
+});
+
+console.log('\nlinkifyMemo_（メモの URL をリンクに・それ以外はエスケープ）');
+test('URL は <a> に、前後のテキストはエスケープ', function () {
+  var h = A.linkifyMemo_('見て <b> https://example.com/x?a=1 まで');
+  assert.ok(h.indexOf('&lt;b&gt;') >= 0, 'テキストはエスケープされる');
+  assert.ok(h.indexOf('<a href="https://example.com/x?a=1"') >= 0, 'URL はリンクになる');
+  assert.ok(h.indexOf('rel="noopener noreferrer"') >= 0);
+});
+test('URL が無ければただのエスケープ文字列', function () {
+  assert.strictEqual(A.linkifyMemo_('a<b>c'), 'a&lt;b&gt;c');
+  assert.strictEqual(A.linkifyMemo_(null), '');
+});
+test('URL の中に \" があってもエスケープされ属性を壊さない', function () {
+  var h = A.linkifyMemo_('http://x/a"onerror=1');
+  assert.ok(h.indexOf('"onerror') < 0, '生の \" は出さない');
+});
+
 console.log('\nupsertMovement_');
 test('index 無しは末尾に追加', function () {
   var mv = sampleReal().movements;
