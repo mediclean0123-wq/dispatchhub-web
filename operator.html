@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
   <title>オペレーター</title>
-  <script src="config.js"></script>
+  <script src="config.js?v=20261208a"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <style>
     [hidden] { display: none !important; }
@@ -366,7 +366,7 @@
   // ═══════════════════════════════════════════════════════════════════
   //  動きの状態・種類（DispatchHub の src/TaskLink.js と文字列まで一致させる）
   //    MOVEMENT_STATUS_OPTIONS = ['', '指示済み', '移動中', '到着', '完了']
-  //    MOVEMENT_KIND_OPTIONS   = 13種（物件なし動き＝MovementTask の Kind）
+  //    MOVEMENT_KIND_OPTIONS   = 15種（物件なし動き＝MovementTask の Kind）
   //  これ以外の値を送ると GAS 側が invalid_status / invalid_kind で弾く。
   // ═══════════════════════════════════════════════════════════════════
   var STOP_STATUS = [
@@ -378,7 +378,10 @@
   ];
   var MOVEMENT_KINDS = ['移動', '倉庫に戻る', '近くで待機', 'リネン積込', 'リネン搬入',
                         '物を渡す', '買い物', 'ゴミ回収', 'コインランドリー', 'ガソリン',
-                        'チェック', '鍵コード受け渡し', '業務終了'];
+                        'チェック', '鍵コード受け渡し', 'リネン回収', '駐車対応', '業務終了'];
+  // 物件を持たない動き（物件なし＝メモだけで指示する）。駐車対応はここに入れる。
+  var NO_PROP_KINDS = ['駐車対応'];
+  function kindUsesProp_(kind) { return NO_PROP_KINDS.indexOf(String(kind == null ? '' : kind).trim()) < 0; }
   var LINEN_DONE = '搬入済み';
   var LINEN_ORDERED = '指示済み';
 
@@ -733,6 +736,8 @@
       status:          String(mv.status == null ? '' : mv.status).trim(),
       memo:            String(mv.memo == null ? '' : mv.memo)
     };
+    // 物件を持たない動き（駐車対応）は、誤って物件コードが入っていても必ず空にする。
+    if (!kindUsesProp_(row.kind)) row.propertyCode = '';
     if (typeof mv.index === 'number' && mv.index >= 0 && mv.index < out.length) {
       var ex = out[mv.index];
       row.orderedBy = ex.orderedBy; row.orderedAt = ex.orderedAt; row.doneAt = ex.doneAt;
@@ -1078,7 +1083,8 @@
     return '保存できませんでした';
   }
 
-  // 物件なし動きの追加/編集（13種の Kind・状態・メモ）。保存は saveTaskLink。
+  // 物件なし動きの追加/編集（15種の Kind・状態・メモ）。保存は saveTaskLink。
+  //   リネン回収＝物件は任意。駐車対応＝物件なし（メモだけで指示）。
   function openMovementSheet(existing) {
     var isEdit = !!existing;
     var targets = (S.model.vehicles || []).map(function (v) { return v.driver || v.name; })
@@ -1129,8 +1135,23 @@
     $('target').addEventListener('change', function () { draft.vehicleOrDriver = this.value; });
     $('prop').addEventListener('input', function () { draft.propCode = this.value; });
     $('memo').addEventListener('input', function () { draft.memo = this.value; });
-    bindToggleGrid('kind-grid', 'kind', function (val) { draft.kind = val; $('save').disabled = !draft.kind; }, true);
+    bindToggleGrid('kind-grid', 'kind', function (val) { draft.kind = val; $('save').disabled = !draft.kind; syncPropField(); }, true);
     bindToggleGrid('status-grid', 'status', function (val) { draft.status = val; }, true);
+
+    // 物件を持たない動き（駐車対応）を選んだら、物件コード欄を無効化して空にする。
+    function syncPropField() {
+      var prop = $('prop');
+      if (!prop) return;
+      if (kindUsesProp_(draft.kind)) {
+        prop.disabled = false;
+        prop.placeholder = '任意';
+      } else {
+        prop.value = ''; draft.propCode = '';
+        prop.disabled = true;
+        prop.placeholder = '駐車対応は物件なし（メモで指示）';
+      }
+    }
+    syncPropField();   // 編集で開いたときの初期状態も反映する
 
     $('save').addEventListener('click', function () {
       if (!draft.kind) { toast('動きの種類を選んでください'); return; }
