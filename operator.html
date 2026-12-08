@@ -134,8 +134,31 @@
     .stop-prop { font-size: 0.9rem; font-weight: bold; }
     .stop-line2 { font-size: 0.8rem; color: #444; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
     .cleaner-tag { color: #333; }
-    .memo-line { font-size: 0.78rem; color: #555; margin-top: 0.15rem; }
+    .memo-line { font-size: 0.78rem; color: #555; margin-top: 0.15rem; word-break: break-all; }
+    .memo-line a { color: var(--blue); }
     .manual-mark { font-size: 0.72rem; color: #8a6d00; font-weight: bold; }
+
+    /* ── 停車の操作（1タップ指示・上/下の並び替え。スマホで押しやすい大きさ） ── */
+    .stop-actions {
+      flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem;
+      align-items: stretch; margin-left: 0.2rem;
+    }
+    .quick-order {
+      border: 1px solid #bcd9f7; background: #eef4ff; color: var(--blue);
+      border-radius: 8px; padding: 0.3rem 0.55rem; font-size: 0.78rem; font-weight: bold;
+      min-height: 2.1rem; cursor: pointer; white-space: nowrap;
+    }
+    .quick-order:active { background: #dce9ff; }
+    .quick-order.is-ordered { background: #e8f8ee; border-color: #bfe8cf; color: var(--green); cursor: default; }
+    .quick-order:disabled { opacity: 1; }
+    .reorder-pair { display: flex; gap: 0.25rem; }
+    .reorder-btn {
+      flex: 1 1 0; border: 1px solid var(--border); background: #fff; color: #444;
+      border-radius: 8px; min-width: 2.4rem; min-height: 2.2rem; font-size: 1rem;
+      cursor: pointer; line-height: 1;
+    }
+    .reorder-btn:active { background: #eef4ff; border-color: var(--blue); }
+    .reorder-btn:disabled { opacity: 0.3; cursor: default; }
 
     .pill { font-size: 0.72rem; border-radius: 999px; padding: 0.12rem 0.45rem; font-weight: bold; white-space: nowrap; }
     .pill.plan    { background: #eef1f4; color: #666; }
@@ -658,6 +681,43 @@
     });
   }
 
+  // 停車を vehicle+slot 内で上/下へ1つ動かす。隣の停車と stopSeq を入れ替えた新しい route を返す。
+  // 順序は GAS が StopSeq 列で持つ（array の並びではない。src/TaskLink.js: StopSeq 昇順で保存・読み出し）ので、
+  // 入れ替えは array の並びではなく stopSeq の値を交換する。端（先頭で up・末尾で down）は元の route をそのまま返す。
+  // 動かした2件は manualOverride=true（人が決めた順を、次のたたき台生成でも崩さないため）。
+  function reorderStops_(route, ref, dir) {
+    route = route || [];
+    var vid = String(ref.vehicleId == null ? '' : ref.vehicleId).trim();
+    var slot = String(ref.slot == null ? '' : ref.slot).trim();
+    var seq = Number(ref.stopSeq);
+    // 同じ vehicle+slot の停車を stopSeq 昇順で（route 内の位置を覚えながら）集める
+    var group = [];
+    route.forEach(function (s, i) {
+      if (String(s.vehicleId || '').trim() === vid && String(s.slot || '').trim() === slot) {
+        group.push({ i: i, seq: Number(s.stopSeq) || 0 });
+      }
+    });
+    group.sort(function (a, b) { return a.seq - b.seq; });
+    var pos = -1;
+    for (var k = 0; k < group.length; k++) {
+      if (Number(route[group[k].i].stopSeq) === seq) { pos = k; break; }
+    }
+    if (pos < 0) return route;
+    var other = (dir === 'up') ? pos - 1 : pos + 1;
+    if (other < 0 || other >= group.length) return route;   // 端：動かせない
+    var iA = group[pos].i, iB = group[other].i;
+    var seqA = Number(route[iA].stopSeq) || 0;
+    var seqB = Number(route[iB].stopSeq) || 0;
+    return route.map(function (s, i) {
+      if (i !== iA && i !== iB) return s;
+      var copy = {};
+      for (var key in s) if (Object.prototype.hasOwnProperty.call(s, key)) copy[key] = s[key];
+      copy.stopSeq = (i === iA) ? seqB : seqA;
+      copy.manualOverride = true;
+      return copy;
+    });
+  }
+
   // 物件なし動きの追加/編集を movements（生データ）に当て込んだ新しい配列を返す。
   // mv.index が数値なら上書き、無ければ末尾に追加。
   function upsertMovement_(movements, mv) {
@@ -697,6 +757,22 @@
       if (gn && (gn.indexOf(key) >= 0 || key.indexOf(gn) >= 0)) return geoList[i];
     }
     return null;
+  }
+
+  // メモ内の http(s):// URL をタップできるリンクにする。URL 以外は必ず esc する（XSS 防止）。
+  // 保存はテキストそのまま（applyStopEdit_ は trim しない）＝URL を貼り付けてもそのまま保存される。
+  function linkifyMemo_(memo) {
+    var s = String(memo == null ? '' : memo);
+    var re = /https?:\/\/[^\s<>"']+/g;
+    var out = '', last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      out += esc(s.slice(last, m.index));
+      var url = m[0];
+      out += '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>';
+      last = m.index + url.length;
+    }
+    out += esc(s.slice(last));
+    return out;
   }
 
   // ╔══════════════════════════════════════════════════════════════════╗
@@ -793,7 +869,7 @@
         stops.appendChild(empty);
       }
       (v.stops || []).forEach(function (st, idx) {
-        stops.appendChild(renderStop(v, st, idx));
+        stops.appendChild(renderStop(v, st, idx, (v.stops || []).length));
       });
       card.appendChild(stops);
       board.appendChild(card);
@@ -824,7 +900,7 @@
     }
   }
 
-  function renderStop(v, st, idx) {
+  function renderStop(v, st, idx, total) {
     var row = document.createElement('div');
     row.className = 'stop' + (st.manual ? ' manual' : '');
     var sm = statusMeta(st.status);
@@ -842,16 +918,64 @@
         '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span> ' + linen +
       '</div>' +
       '<div class="stop-line2">' + cleaner + '</div>' +
-      (st.memo ? '<div class="memo-line">📝 ' + esc(st.memo) + '</div>' : '');
+      (st.memo ? '<div class="memo-line">📝 ' + linkifyMemo_(st.memo) + '</div>' : '');
 
     var seq = document.createElement('div');
     seq.className = 'stop-seq';
     seq.textContent = idx + 1;
 
+    // 操作列：1タップで「指示済み」＋上/下の並び替え
+    var actions = document.createElement('div');
+    actions.className = 'stop-actions';
+
+    var ordered = st.status === LINEN_ORDERED;   // '指示済み'
+    var quick = document.createElement('button');
+    quick.type = 'button';
+    quick.className = 'quick-order' + (ordered ? ' is-ordered' : '');
+    quick.textContent = ordered ? '指示済み✓' : '指示';
+    quick.disabled = ordered;
+    quick.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (ordered) return;
+      quickOrderStop(st, quick);
+    });
+
+    var pair = document.createElement('div');
+    pair.className = 'reorder-pair';
+    var up = document.createElement('button');
+    up.type = 'button'; up.className = 'reorder-btn'; up.textContent = '▲';
+    up.setAttribute('aria-label', '上へ');
+    up.disabled = idx === 0;
+    up.addEventListener('click', function (e) { e.stopPropagation(); moveStop(st, 'up', up); });
+    var down = document.createElement('button');
+    down.type = 'button'; down.className = 'reorder-btn'; down.textContent = '▼';
+    down.setAttribute('aria-label', '下へ');
+    down.disabled = idx === total - 1;
+    down.addEventListener('click', function (e) { e.stopPropagation(); moveStop(st, 'down', down); });
+    pair.appendChild(up); pair.appendChild(down);
+
+    actions.appendChild(quick);
+    actions.appendChild(pair);
+
     row.appendChild(seq);
     row.appendChild(body);
+    row.appendChild(actions);
     row.addEventListener('click', function () { openStopSheet(v, st); });
     return row;
+  }
+
+  // 1タップで停車を「指示済み」に（メモは既存のまま）。保存は saveTaskLink（楽観ロック・競合は既存どおり）。
+  function quickOrderStop(st, btn) {
+    var route = applyStopEdit_(S.real.route || [], st._ref, LINEN_ORDERED, st.memo || '');
+    saveBoard(route, S.real.movements || [], btn);
+  }
+
+  // 停車を上/下へ1つ動かす。stopSeq を隣と入れ替えて saveTaskLink で総入れ替え保存（楽観ロック・競合は既存どおり）。
+  function moveStop(st, dir, btn) {
+    var cur = S.real.route || [];
+    var route = reorderStops_(cur, st._ref, dir);
+    if (route === cur) return;   // 端：変化なし
+    saveBoard(route, S.real.movements || [], btn);
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -1370,8 +1494,10 @@
       deriveAttention_: deriveAttention_,
       boardFromReal_: boardFromReal_,
       applyStopEdit_: applyStopEdit_,
+      reorderStops_: reorderStops_,
       upsertMovement_: upsertMovement_,
       findGeoProp_: findGeoProp_,
+      linkifyMemo_: linkifyMemo_,
       STOP_STATUS: STOP_STATUS,
       MOVEMENT_KINDS: MOVEMENT_KINDS,
       // フェイク fetch で OperatorApi の本番経路（idToken 付与・action・解析）を確かめるためのフック
