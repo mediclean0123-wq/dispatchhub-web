@@ -1192,7 +1192,7 @@
     S.today = todayIso();
     wireEvents();
 
-    var liffId = CFG.OPERATOR_LIFF_ID || CFG.ADMIN_LIFF_ID;
+    var liffId = CFG.OPERATOR_LIFF_ID;   // オペレーター専用 LIFF（PC管理用 ADMIN_LIFF_ID は使わない）
     if (typeof liff === 'undefined' || !liffId) {
       startWithMock();
       return;
