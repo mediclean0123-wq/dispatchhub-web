@@ -102,6 +102,24 @@
       idToken: idToken
     };
   }
+  // 「移動開始・到着・対応完了」3ボタンの定義（data-to＝状態キー）。
+  // render_ の生成・wire_ の結線・結線テストがこの1か所を参照する（DOM糊付けを純関数化）。
+  var ADVANCE_BUTTONS = [
+    { id: 'ops-move',     kind: 'move',     label: '移動開始', toStateKey: 'moving'  },
+    { id: 'ops-arrive',   kind: 'arrive',   label: '到着',     toStateKey: 'arrived' },
+    { id: 'ops-complete', kind: 'complete', label: '対応完了', toStateKey: 'done'    }
+  ];
+  // ボタンの data-to（状態キー：moving/arrived/done）→ advance の依頼オプション。
+  // data-to は「既に状態キー」なので、線上値→キー変換（stateKeyFromWire_）は通さない。
+  // ここで二重変換すると toStateKey が 'plan' に化け、toStatus が '' になって GAS が bad_request を返す。
+  function advanceOptsFromButton_(dataTo, instr, date) {
+    return {
+      date: String(date || ''),
+      taskKey: instr ? instr.taskKey : '',
+      toStateKey: String(dataTo == null ? '' : dataTo),
+      expectedUpdatedAt: instr ? instr.updatedAt : null
+    };
+  }
   function isConflict_(resp) { return !!(resp && resp.ok === false && resp.error === 'conflict'); }
   function conflictMessage_() { return 'ほかの人が先に更新しました。最新を読み込みます。'; }
   // conflict 以外のエラー → 短い日本語メッセージ（無ければ空）。
@@ -301,6 +319,8 @@
       mapUrl_: mapUrl_,
       buildGetMineRequest_: buildGetMineRequest_,
       buildAdvanceRequest_: buildAdvanceRequest_,
+      ADVANCE_BUTTONS: ADVANCE_BUTTONS,
+      advanceOptsFromButton_: advanceOptsFromButton_,
       isConflict_: isConflict_,
       conflictMessage_: conflictMessage_,
       errorMessage_: errorMessage_,
@@ -441,9 +461,9 @@
 
       var bs = buttonStates_(state);
       btns = '<div class="ops-btns">' +
-        btn_('ops-move', 'move', bs.move, '移動開始', 'moving') +
-        btn_('ops-arrive', 'arrive', bs.arrive, '到着', 'arrived') +
-        btn_('ops-complete', 'complete', bs.complete, '対応完了', 'done') +
+        ADVANCE_BUTTONS.map(function (b) {
+          return btn_(b.id, b.kind, bs[b.kind], b.label, b.toStateKey);
+        }).join('') +
         '</div>';
 
       if (instr.isLinen) note = '<div class="ops-note">「対応完了」を押すと、進捗ボードに「リネン搬入済み」が反映されます。</div>';
@@ -476,8 +496,8 @@
   }
 
   function wire_() {
-    ['ops-move', 'ops-arrive', 'ops-complete'].forEach(function (id) {
-      var el = document.getElementById(id);
+    ADVANCE_BUTTONS.forEach(function (b) {
+      var el = document.getElementById(b.id);
       if (el) el.addEventListener('click', function () { advance_(el.getAttribute('data-to')); });
     });
     var map = document.getElementById('ops-map');
@@ -497,11 +517,12 @@
   }
 
   // 状態を1つ進める（楽観ロック：対象行の updatedAt を expectedUpdatedAt に送る）。
-  function advance_(toStateWire) {
+  // dataTo はボタンの data-to（状態キー：moving/arrived/done）。そのまま toStateKey に渡す
+  // （stateKeyFromWire_ を噛ませる二重変換をしない＝toStatus が '' に化けるのを防ぐ）。
+  function advance_(dataTo) {
     var instr = S.view && S.view.instruction;
     if (!instr) return;
-    api.advance({ date: S.today, taskKey: instr.taskKey, toStateKey: stateKeyFromWire_(toStateWire),
-                  expectedUpdatedAt: instr.updatedAt }).then(function (res) {
+    api.advance(advanceOptsFromButton_(dataTo, instr, S.today)).then(function (res) {
       if (isConflict_(res)) { showMsgThenReload_(conflictMessage_()); return; }
       if (res && res.ok) { load_(true); return; }                 // 契約は薄い応答→最新を読み直す
       showMsgThenReload_(errorMessage_(res));                      // invalid_transition 等

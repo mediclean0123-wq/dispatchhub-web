@@ -11,7 +11,8 @@
 const assert = require('assert');
 const {
   makeApi_, makeMock_, buildGetMineRequest_, buildAdvanceRequest_,
-  isConflict_, conflictMessage_, errorMessage_, normalizeBoard_, buildMockResponse_
+  isConflict_, conflictMessage_, errorMessage_, normalizeBoard_, buildMockResponse_,
+  ADVANCE_BUTTONS, advanceOptsFromButton_, stateKeyFromWire_
 } = require('../driver-ops.js');
 
 let passed = 0;
@@ -183,6 +184,45 @@ test('衝突デモ：最初の advance は conflict、次は成功', async funct
   assert.strictEqual(isConflict_(r1), true);
   var r2 = await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'moving', expectedUpdatedAt: r1.currentUpdatedAt });
   assert.strictEqual(r2.ok, true);
+});
+
+// ── ボタンの data-to → 実際に送る依頼本文（DOM糊付けの結線。以前のテストが見落としていた経路）──
+//   回帰：advance_ が data-to（状態キー）を stateKeyFromWire_ に二重変換し toStatus='' になるバグ。
+console.log('\nボタン結線（data-to → toStatus が空にならない）');
+const EXPECTED_WIRE = { moving: '移動中', arrived: '到着', done: '完了' };
+const INSTR = { taskKey: 'move:MV-1', updatedAt: 'm1' };
+
+test('3ボタンの data-to が、依頼本文で日本語の線上値になり空でない', function () {
+  assert.ok(ADVANCE_BUTTONS.length === 3, '3ボタン');
+  ADVANCE_BUTTONS.forEach(function (b) {
+    // data-to（=b.toStateKey）を UI と同じ経路で依頼本文まで通す
+    var opts = advanceOptsFromButton_(b.toStateKey, INSTR, '2026-12-08');
+    var body = buildAdvanceRequest_(opts, 'TOK');
+    assert.strictEqual(body.taskKey, 'move:MV-1');
+    assert.strictEqual(body.expectedUpdatedAt, 'm1');
+    assert.notStrictEqual(body.toStatus, '', b.id + ' の toStatus が空');
+    assert.strictEqual(body.toStatus, EXPECTED_WIRE[b.toStateKey], b.id + ' の toStatus');
+  });
+});
+
+test('実 API 経路：data-to=moving を押すと body.toStatus=移動中（空でない）', async function () {
+  var f = fetchStub([{ ok: true, taskKey: 'move:MV-1', status: '移動中', updatedAt: 'v101' }]);
+  var moveBtn = ADVANCE_BUTTONS[0];
+  assert.strictEqual(moveBtn.toStateKey, 'moving');
+  var opts = advanceOptsFromButton_(moveBtn.toStateKey, INSTR, '2026-12-08');
+  await realApi(f).advance(opts);
+  assert.strictEqual(f.calls[0].body.toStatus, '移動中');
+  assert.notStrictEqual(f.calls[0].body.toStatus, '');
+});
+
+test('回帰：昔の二重変換（data-to を stateKeyFromWire_ に通す）だと toStatus が空になる', function () {
+  // 修正前の advance_ 相当：data-to を線上値として誤変換 → 'plan' → '' になることを固定して記録。
+  ADVANCE_BUTTONS.forEach(function (b) {
+    var buggyKey = stateKeyFromWire_(b.toStateKey);   // 'moving' 等はキーなので WIRE_TO_KEY に無く 'plan'
+    assert.strictEqual(buggyKey, 'plan');
+    var body = buildAdvanceRequest_({ taskKey: 'x', toStateKey: buggyKey }, 'T');
+    assert.strictEqual(body.toStatus, '');             // これが GAS の bad_request を招いていた
+  });
 });
 
 (async function () {
