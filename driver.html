@@ -8,6 +8,7 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="role-nav.js"></script>
   <script src="driver.js" defer></script>
+  <script src="driver-ops.js" defer></script>
   <style>
     :root { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", sans-serif; }
     * { box-sizing: border-box; }
@@ -43,6 +44,9 @@
       <button id="nav-next" type="button">→</button>
     </div>
   </header>
+  <!-- 新セクション（CFG.DRIVER_OPS_UI===true のときだけ driver-ops.js が描画。
+       off のときは空・hidden のまま＝いまの閲覧専用画面と同じ見た目） -->
+  <section id="driver-ops-root" hidden></section>
   <main id="app"><div class="empty">読み込み中…</div></main>
 </body>
 </html>

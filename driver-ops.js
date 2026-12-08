@@ -1,0 +1,550 @@
+// driver-ops.js — ドライバー画面の「指示・進捗ボタン・タイムライン」セクション
+//
+// 既存の driver.js（閲覧専用）は触らず、新しいセクションだけをこのファイルで足す。
+// 設定フラグ CFG.DRIVER_OPS_UI === true のときだけ描画する（既定 off なら
+// いまの閲覧専用画面と完全に同じ見た目のまま＝このファイルは何もしない）。
+//
+// ボタンは「移動開始」「到着」「対応完了」の3つだけ。どの種類の指示でも同じ3つを出し、
+// 状態は 指示済み → 移動中 → 到着 → 完了 の順に進む。リネン搬入の指示でも専用ボタンは
+// 作らず「対応完了」を使う（完了すると進捗ボードに『リネン搬入済み』が反映される旨を表示）。
+// 指示カードに物件情報（略称・住所・リネン状態）・地図ボタン・同日インを出す。
+//
+// ── 実 API 契約（DispatchHub `docs/reports/2026-12-08-driver-api-contract.md`。idToken 毎回）──
+//   getMyDriverOps(date)
+//     → { ok, date, driver, cars:[ { vehicleId, slot, vehicleName, areaCode, location, nextMoveAt,
+//           stops:[ { taskKey:'route:V:AM:2', stopSeq, uid, propertyName, status, memo,
+//                     property:{address}, lat, lng, sameDayIn, linen:{status,assignedDriver}|null, updatedAt } ],
+//           movements:[ { taskKey:'move:MV-1', kind, instruction, propertyCode, status, lat, lng, updatedAt } ] } ],
+//           linenTasks:[ { propertyCode, status, orderedBy, orderedAt, doneAt } ] }
+//     ※ 権限＝認証済みスタッフ（IsAdmin 不要）。自分が運転者の車だけ。暗証番号等の機微列は返さない。
+//   driverAdvanceTask(taskKey, toStatus, expectedUpdatedAt)   ※ date も送る
+//     → { ok, taskKey, status, updatedAt, linenCompleted } / {ok:false,error:'conflict',currentUpdatedAt}
+//        / invalid_transition（現在値つき）/ forbidden / not_found / bad_request / lock_timeout
+//     ※ 1段階ずつ前進のみ。楽観ロック＝expectedUpdatedAt は必須（対象1行の UpdatedAt）。
+//   ドライバー向けエンドポイントは段階5で backend 実装（ブランチ feat/driver-ops-api）。
+//
+// 表示整形・リクエスト組み立て・レスポンス正規化は純関数に切り出して Node でテストする。
+// API 層も makeApi_（fetch を注入）で Node からテストできる。
+
+(function () {
+  'use strict';
+
+  // ── 定数（指示・状態）────────────────────────────────────────────
+
+  var INSTRUCTION_LABELS = {
+    move_prop: '物件へ移動', pick_up: '清掃員を乗せる', drop_off: '清掃員を下ろす',
+    wait_near: '近くで待機', to_depot: '倉庫に戻る', linen_load: 'リネン積込',
+    linen_in: 'リネン搬入', linen_collect: 'リネン回収', trash: 'ゴミ回収',
+    laundry: 'コインランドリー', shopping: '買い物', gas: 'ガソリン',
+    check: 'チェック', key_code: '鍵・コード受け渡し', finish: '業務終了'
+  };
+  function instructionLabel_(id) { return INSTRUCTION_LABELS[id] || String(id || ''); }
+
+  // 状態：内部キー ⇔ 線上の値（backend の Status・日本語）。'' は未指示＝plan（予定）。
+  var ACTIONABLE = { assigned: true, moving: true, arrived: true };   // ドライバーが進められる状態
+  var STEP_ORDER = ['assigned', 'moving', 'arrived', 'done'];          // 3ボタンの段階
+  var KEY_TO_WIRE = { plan: '', assigned: '指示済み', moving: '移動中', arrived: '到着', done: '完了' };
+  var WIRE_TO_KEY = { '': 'plan', '指示済み': 'assigned', '移動中': 'moving', '到着': 'arrived', '完了': 'done' };
+  var STATE_LABELS = { plan: '予定', assigned: '指示済み', moving: '移動中', arrived: '到着', done: '完了' };
+  function stateKeyFromWire_(wire) {
+    var w = String(wire == null ? '' : wire).trim();
+    return WIRE_TO_KEY.hasOwnProperty(w) ? WIRE_TO_KEY[w] : 'plan';
+  }
+  function stateWireFromKey_(key) { return KEY_TO_WIRE.hasOwnProperty(key) ? KEY_TO_WIRE[key] : ''; }
+  function stateLabel_(key) { return STATE_LABELS.hasOwnProperty(key) ? STATE_LABELS[key] : '予定'; }
+  function stepIndex_(key) { var i = STEP_ORDER.indexOf(key); return i < 0 ? 0 : i; }
+
+  function isLinenDelivery_(instruction) {
+    if (!instruction) return false;
+    return instruction.kind === 'リネン搬入' || instruction.id === 'linen_in';
+  }
+
+  // 現在状態 → 3ボタン（移動開始・到着・対応完了）の状態：done／current／future。
+  function buttonStates_(key) {
+    var idx = stepIndex_(key);
+    function st(step) { return step < idx ? 'done' : (step === idx ? 'current' : 'future'); }
+    return { move: st(0), arrive: st(1), complete: st(2) };
+  }
+
+  // 停車配列（状態キー付き）→ 画面用タイムライン。
+  function buildTimeline_(stops) {
+    stops = stops || [];
+    return stops.map(function (s) {
+      var state = KEY_TO_WIRE.hasOwnProperty(s.state) ? s.state : 'plan';
+      return { seq: s.seq, propCode: s.propCode || '', state: state, cls: state, stateLabel: stateLabel_(state) };
+    });
+  }
+
+  // 物件の座標/略称/住所 → 地図 URL（外部の地図を開く。画面に URL 文字列は出さない）。
+  function mapUrl_(property) {
+    if (!property) return '';
+    if (property.lat != null && property.lng != null && property.lat !== '' && property.lng !== '') {
+      return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(property.lat + ',' + property.lng);
+    }
+    var q = property.address || property.nickname || property.code || '';
+    return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
+  }
+
+  // ── 実 API 契約：リクエスト組み立て・レスポンス解析（純関数）──────────
+
+  function buildGetMineRequest_(date, idToken) {
+    return { action: 'getMyDriverOps', date: String(date || ''), idToken: idToken };
+  }
+  // opts: { date, taskKey, toStateKey, expectedUpdatedAt }
+  function buildAdvanceRequest_(opts, idToken) {
+    opts = opts || {};
+    return {
+      action: 'driverAdvanceTask',
+      date: String(opts.date || ''),
+      taskKey: String(opts.taskKey || ''),
+      toStatus: stateWireFromKey_(opts.toStateKey),
+      expectedUpdatedAt: (opts.expectedUpdatedAt == null ? null : opts.expectedUpdatedAt),
+      idToken: idToken
+    };
+  }
+  function isConflict_(resp) { return !!(resp && resp.ok === false && resp.error === 'conflict'); }
+  function conflictMessage_() { return 'ほかの人が先に更新しました。最新を読み込みます。'; }
+  // conflict 以外のエラー → 短い日本語メッセージ（無ければ空）。
+  function errorMessage_(resp) {
+    if (!resp || resp.ok !== false) return '';
+    switch (resp.error) {
+      case 'invalid_transition': return 'いまの状態では操作できません。最新を読み込みます。';
+      case 'forbidden':          return 'この作業はあなたの担当ではありません。';
+      case 'not_found':          return '対象が見つかりません。最新を読み込みます。';
+      case 'lock_timeout':       return '混み合っています。少し待って再操作してください。';
+      default:                   return '操作できませんでした。最新を読み込みます。';
+    }
+  }
+
+  // getMyDriverOps の応答（cars/stops/movements）→ 画面のビューモデル。
+  // 「いまの指示」＝進められる動き（movement）を優先、無ければ進められる停車。
+  // タイムライン＝停車（StopSeq 順・状態つき）。モックも実 API もこの関数を通す。
+  function normalizeBoard_(board) {
+    board = board || {};
+    var cars = board.cars || [];
+    var stops = [], movements = [], stopByProp = {};
+    cars.forEach(function (car) {
+      (car.stops || []).forEach(function (s) { stops.push(s); if (s.propertyName) stopByProp[s.propertyName] = s; });
+      (car.movements || []).forEach(function (m) { movements.push(m); });
+    });
+
+    function actionable(st) { return ACTIONABLE[stateKeyFromWire_(st.status)]; }
+    var curMove = movements.filter(actionable)[0] || null;
+    var curStop = stops.filter(actionable)[0] || null;
+
+    var instruction = null;
+    if (curMove) instruction = instructionFromMovement_(curMove, stopByProp);
+    else if (curStop) instruction = instructionFromStop_(curStop);
+
+    var timeline = stops.map(function (s) {
+      return { seq: s.stopSeq, propCode: s.propertyName || '', state: stateKeyFromWire_(s.status) };
+    });
+
+    return { date: board.date || '', driver: board.driver || '', instruction: instruction, timeline: timeline };
+  }
+
+  function instructionFromMovement_(m, stopByProp) {
+    var match = (m.propertyCode && stopByProp[m.propertyCode]) || null;
+    var prop = {
+      nickname: m.propertyCode || '',
+      address: match ? ((match.property && match.property.address) || '') : '',
+      lat: (m.lat != null ? m.lat : (match ? match.lat : null)),
+      lng: (m.lng != null ? m.lng : (match ? match.lng : null)),
+      sameDayIn: !!(match && match.sameDayIn),
+      linen: match ? (match.linen || null) : null
+    };
+    var hasProp = prop.nickname || prop.address || prop.lat != null;
+    return {
+      taskKey: m.taskKey, updatedAt: m.updatedAt,
+      kind: m.kind || '', label: m.kind || instructionLabel_(m.instruction) || '指示',
+      detail: m.instruction || '', isLinen: m.kind === 'リネン搬入',
+      property: hasProp ? prop : null, sameDayIn: prop.sameDayIn,
+      mapUrl: mapUrl_(hasProp ? prop : null), linen: prop.linen,
+      state: stateKeyFromWire_(m.status)
+    };
+  }
+  function instructionFromStop_(s) {
+    var prop = {
+      nickname: s.propertyName || '', address: (s.property && s.property.address) || '',
+      lat: (s.lat != null ? s.lat : null), lng: (s.lng != null ? s.lng : null),
+      sameDayIn: !!s.sameDayIn, linen: s.linen || null
+    };
+    return {
+      taskKey: s.taskKey, updatedAt: s.updatedAt,
+      kind: '', label: '物件〔' + (s.propertyName || '') + '〕',
+      detail: s.memo || '', isLinen: false,
+      property: prop, sameDayIn: prop.sameDayIn, mapUrl: mapUrl_(prop),
+      linen: prop.linen, state: stateKeyFromWire_(s.status)
+    };
+  }
+
+  // ── モック（公開リポジトリのため架空ラベルのみ・自分の分だけ）──────────
+  //   契約（getMyDriverOps）とまったく同じ形を返す（normalizeBoard_ を同じく通す）。
+
+  function mockToday_() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  function buildMockResponse_(sample) {
+    var noneDone = (sample === 'none');
+    var stops = [
+      stop_('route:V01:AM:1', 1, 'A01', '完了', {}, null, null, false, null, 's1'),
+      stop_('route:V01:AM:2', 2, 'A02', noneDone ? '完了' : '', { address: '東京都〇〇区1-2-3' }, 35.681, 139.767, true, { status: '指示済み', assignedDriver: 'あなた' }, 's2'),
+      stop_('route:V01:AM:3', 3, 'A03', noneDone ? '完了' : '', {}, null, null, false, null, 's3'),
+      stop_('route:V01:AM:4', 4, 'A04', noneDone ? '完了' : '', {}, null, null, false, null, 's4')
+    ];
+    var movements = [];
+    if (sample === 'move') {
+      movements = [mv_('move:MV-1', '物件へ移動', '物件〔A02〕へ移動', 'A02', '指示済み', 35.681, 139.767, 'm1')];
+    } else if (sample === 'none') {
+      movements = [];
+    } else { // 'linen'（既定）/ 'conflict'
+      movements = [mv_('move:MV-1', 'リネン搬入', '物件〔A02〕へリネンを搬入', 'A02', '指示済み', 35.681, 139.767, 'm1')];
+    }
+    return {
+      ok: true, date: mockToday_(), driver: 'あなた',
+      cars: [{ vehicleId: 'V01', slot: 'AM', vehicleName: '車A', areaCode: '', location: '', nextMoveAt: '',
+               stops: stops, movements: movements }],
+      linenTasks: [{ propertyCode: 'A02', status: '指示済み', orderedBy: 'オペレーターP', orderedAt: '09:12', doneAt: '' }]
+    };
+  }
+  function stop_(taskKey, seq, prop, status, property, lat, lng, sameDayIn, linen, uv) {
+    return { taskKey: taskKey, stopSeq: seq, uid: 'U' + seq, propertyName: prop, status: status, memo: '',
+             property: property || {}, lat: lat, lng: lng, sameDayIn: sameDayIn, linen: linen, updatedAt: uv };
+  }
+  function mv_(taskKey, kind, instruction, propertyCode, status, lat, lng, uv) {
+    return { taskKey: taskKey, kind: kind, instruction: instruction, propertyCode: propertyCode,
+             status: status, lat: lat, lng: lng, updatedAt: uv };
+  }
+
+  // モックのAPI（契約と同じ入出力）。advance は1行の状態を進め updatedAt を更新する。
+  function makeMock_(initialSample) {
+    var sample = initialSample || 'linen';
+    var board = buildMockResponse_(sample);
+    var conflictArmed = (sample === 'conflict');
+    var ver = 100;
+    function resolve(v) { return Promise.resolve(JSON.parse(JSON.stringify(v))); }
+    function findTask(taskKey) {
+      var hit = null;
+      (board.cars || []).forEach(function (car) {
+        (car.stops || []).forEach(function (s) { if (s.taskKey === taskKey) hit = s; });
+        (car.movements || []).forEach(function (m) { if (m.taskKey === taskKey) hit = m; });
+      });
+      return hit;
+    }
+    return {
+      setSample: function (s) { sample = s; board = buildMockResponse_(s); conflictArmed = (s === 'conflict'); },
+      getMine: function () { return resolve(board); },
+      advance: function (opts) {
+        var wire = stateWireFromKey_(opts && opts.toStateKey);
+        if (conflictArmed) {   // 楽観ロックの確認用に1回だけ衝突
+          conflictArmed = false;
+          return resolve({ ok: false, error: 'conflict', currentUpdatedAt: 's2-x' });
+        }
+        var t = findTask(opts && opts.taskKey);
+        if (!t) return resolve({ ok: false, error: 'not_found' });
+        t.status = wire;
+        t.updatedAt = 'v' + (++ver);
+        var linenCompleted = false;
+        if (t.kind === 'リネン搬入' && t.propertyCode && wire === '完了') {
+          (board.linenTasks || []).forEach(function (lt) {
+            if (lt.propertyCode === t.propertyCode) { lt.status = '搬入済み'; lt.doneAt = 'now'; linenCompleted = true; }
+          });
+        }
+        return resolve({ ok: true, taskKey: t.taskKey, status: wire, updatedAt: t.updatedAt, linenCompleted: linenCompleted });
+      }
+    };
+  }
+
+  // API 層（fetch を注入してテストできる）。差し替え口はここ1か所。
+  //   opts: { useMock, fetchFn, apiUrl, getIdToken, mock }
+  function makeApi_(opts) {
+    opts = opts || {};
+    function call_(body) {
+      return opts.fetchFn(opts.apiUrl + '?api=1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+    }
+    return {
+      getMine: function (date) {
+        if (opts.useMock) return opts.mock.getMine(date);
+        return call_(buildGetMineRequest_(date, opts.getIdToken()));
+      },
+      advance: function (advOpts) {
+        if (opts.useMock) return opts.mock.advance(advOpts);
+        return call_(buildAdvanceRequest_(advOpts, opts.getIdToken()));
+      }
+    };
+  }
+
+  // ── Node テスト用エクスポート（ブラウザでは無視される）──────────
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      instructionLabel_: instructionLabel_,
+      stateLabel_: stateLabel_,
+      stateKeyFromWire_: stateKeyFromWire_,
+      stateWireFromKey_: stateWireFromKey_,
+      isLinenDelivery_: isLinenDelivery_,
+      buttonStates_: buttonStates_,
+      buildTimeline_: buildTimeline_,
+      mapUrl_: mapUrl_,
+      buildGetMineRequest_: buildGetMineRequest_,
+      buildAdvanceRequest_: buildAdvanceRequest_,
+      isConflict_: isConflict_,
+      conflictMessage_: conflictMessage_,
+      errorMessage_: errorMessage_,
+      normalizeBoard_: normalizeBoard_,
+      buildMockResponse_: buildMockResponse_,
+      makeMock_: makeMock_,
+      makeApi_: makeApi_
+    };
+    return; // Node ではここまで（DOM 糊付けは読み込まない）
+  }
+
+  // ── 以下はブラウザ専用の糊付け ──────────────────────────────────
+
+  var CFG = window.DISPATCH_CONFIG || {};
+  if (CFG.DRIVER_OPS_UI !== true) return;   // フラグ off なら何もしない（見た目不変）
+
+  // 実 API が既定。ローカル確認は CFG.DRIVER_OPS_MOCK===true でモックに切り替え。
+  var USE_MOCK = (CFG.DRIVER_OPS_MOCK === true);
+
+  var S = {
+    idToken: null, today: null, view: null, dataFetchedAt: null,
+    refreshSec: 15, timer: null, busy: false, msg: '', sample: 'linen'
+  };
+
+  var mockInstance = makeMock_(S.sample);
+  var api = makeApi_({
+    useMock: USE_MOCK,
+    fetchFn: function (u, o) { return window.fetch(u, o); },
+    apiUrl: CFG.GAS_API_URL,
+    getIdToken: function () { return S.idToken; },
+    mock: mockInstance
+  });
+
+  function esc_(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function clock_(d) {
+    d = d || new Date();
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+  }
+
+  function injectStyle_() {
+    if (document.getElementById('driver-ops-style')) return;
+    var css =
+      '#driver-ops-root { padding: 0 14px; }' +
+      '#driver-ops-root .ops-refresh { color:#6b7280; font-size:12px; text-align:right; margin:2px 0 8px; }' +
+      '#driver-ops-root .ops-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#16a34a; margin-left:4px; vertical-align:middle; }' +
+      '#driver-ops-root .ops-dot.on { animation: opsPulse .9s ease-out; }' +
+      '@keyframes opsPulse { 0%{transform:scale(.5);opacity:.4} 100%{transform:scale(1);opacity:1} }' +
+      '#driver-ops-root .ops-msg { background:#fef2f2; border:1px solid #ef4444; color:#991b1b; border-radius:10px; padding:8px 10px; font-size:13px; margin:8px 0; }' +
+      '#driver-ops-root .ops-card { background:#1d4ed8; color:#fff; border-radius:14px; padding:16px; margin:10px 0; box-shadow:0 1px 3px rgba(0,0,0,.12); }' +
+      '#driver-ops-root .ops-card.none { background:#6b7280; }' +
+      '#driver-ops-root .ops-card .lbl { font-size:13px; opacity:.85; display:flex; justify-content:space-between; align-items:center; gap:6px; }' +
+      '#driver-ops-root .ops-card .state-badge { background:rgba(255,255,255,.22); border-radius:999px; padding:2px 10px; font-weight:700; font-size:13px; white-space:nowrap; }' +
+      '#driver-ops-root .ops-card .sameday { background:#f59e0b; color:#1f2937; border-radius:999px; padding:2px 10px; font-weight:800; font-size:12px; white-space:nowrap; }' +
+      '#driver-ops-root .ops-card .instr { font-size:28px; font-weight:800; line-height:1.25; margin:4px 0 6px; }' +
+      '#driver-ops-root .ops-card .detail { font-size:16px; margin-bottom:8px; }' +
+      '#driver-ops-root .ops-prop { background:rgba(255,255,255,.12); border-radius:10px; padding:8px 10px; margin:8px 0 2px; font-size:14px; }' +
+      '#driver-ops-root .ops-prop .row { display:flex; gap:8px; margin:2px 0; }' +
+      '#driver-ops-root .ops-prop .k { opacity:.8; flex:0 0 4.5em; }' +
+      '#driver-ops-root .ops-prop .v { font-weight:700; flex:1 1 auto; word-break:break-all; }' +
+      '#driver-ops-root .ops-map { display:inline-block; margin-top:8px; background:#fff; color:#1d4ed8; border:none; border-radius:10px; padding:10px 14px; font-size:15px; font-weight:800; }' +
+      '#driver-ops-root .ops-btns { display:flex; gap:8px; margin:10px 0 4px; }' +
+      '#driver-ops-root .ops-btn { flex:1 1 0; min-height:64px; border:none; border-radius:12px; font-size:17px; font-weight:800; color:#fff; padding:6px 4px; }' +
+      '#driver-ops-root .ops-btn.move { background:#2563eb; }' +
+      '#driver-ops-root .ops-btn.arrive { background:#059669; }' +
+      '#driver-ops-root .ops-btn.complete { background:#b45309; }' +
+      '#driver-ops-root .ops-btn.is-done { background:#9ca3af; }' +
+      '#driver-ops-root .ops-btn.is-future { opacity:.45; }' +
+      '#driver-ops-root .ops-btn.is-current { outline:3px solid rgba(29,78,216,.25); }' +
+      '#driver-ops-root .ops-btn:active { filter:brightness(.92); }' +
+      '#driver-ops-root .ops-note { font-size:13px; color:#6b7280; margin:4px 2px 2px; }' +
+      '#driver-ops-root .ops-tl-title { font-size:13px; color:#6b7280; margin:14px 0 6px; }' +
+      '#driver-ops-root ol.ops-tl { list-style:none; margin:0; padding:0; }' +
+      '#driver-ops-root ol.ops-tl li { display:flex; align-items:center; gap:10px; padding:10px 12px; background:#fff; border-radius:10px; margin:6px 0; box-shadow:0 1px 2px rgba(0,0,0,.05); }' +
+      '#driver-ops-root ol.ops-tl li .tx { flex:1 1 auto; }' +
+      '#driver-ops-root ol.ops-tl li .st { font-size:12px; font-weight:700; border-radius:999px; padding:2px 10px; flex:0 0 auto; }' +
+      '#driver-ops-root ol.ops-tl li.plan .st { background:#eef2ff; color:#6366f1; }' +
+      '#driver-ops-root ol.ops-tl li.assigned .st { background:#f3f4f6; color:#6b7280; }' +
+      '#driver-ops-root ol.ops-tl li.moving { outline:2px solid #2563eb; }' +
+      '#driver-ops-root ol.ops-tl li.moving .st { background:#dbeafe; color:#1d4ed8; }' +
+      '#driver-ops-root ol.ops-tl li.arrived { outline:2px solid #059669; }' +
+      '#driver-ops-root ol.ops-tl li.arrived .st { background:#d1fae5; color:#047857; }' +
+      '#driver-ops-root ol.ops-tl li.done .tx { color:#9ca3af; }' +
+      '#driver-ops-root ol.ops-tl li.done .st { background:#dcfce7; color:#16a34a; }' +
+      '#driver-ops-root .ops-sample { background:#263238; color:#cfd8dc; font-size:12px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 8px; border-radius:8px; margin:8px 0; }' +
+      '#driver-ops-root .ops-sample b { color:#fff; }' +
+      '#driver-ops-root .ops-sample button { border:1px solid #546e7a; background:#37474f; color:#eceff1; border-radius:6px; padding:3px 8px; font-size:12px; }' +
+      '#driver-ops-root .ops-sample button.active { background:#f59e0b; color:#222; border-color:#f59e0b; font-weight:700; }' +
+      '#driver-ops-root .ops-divider { border:0; border-top:1px dashed #d1d5db; margin:14px 0 4px; }';
+    var st = document.createElement('style');
+    st.id = 'driver-ops-style'; st.textContent = css;
+    document.head.appendChild(st);
+  }
+
+  function render_() {
+    var root = document.getElementById('driver-ops-root');
+    if (!root) return;
+    var v = S.view || {};
+    var instr = v.instruction || null;
+    var state = instr ? instr.state : 'plan';
+    var tl = buildTimeline_(v.timeline);
+
+    var sampleBar = USE_MOCK ? (
+      '<div class="ops-sample"><b>サンプル（モック）:</b>' +
+      '<button data-sample="linen"' + (S.sample === 'linen' ? ' class="active"' : '') + '>リネン搬入</button>' +
+      '<button data-sample="move"' + (S.sample === 'move' ? ' class="active"' : '') + '>物件へ移動</button>' +
+      '<button data-sample="none"' + (S.sample === 'none' ? ' class="active"' : '') + '>指示なし</button>' +
+      '<button data-sample="conflict"' + (S.sample === 'conflict' ? ' class="active"' : '') + '>衝突デモ</button>' +
+      '</div>') : '';
+
+    var msg = S.msg ? '<div class="ops-msg">⚠ ' + esc_(S.msg) + '</div>' : '';
+
+    var card, btns = '', note = '';
+    if (instr) {
+      var p = instr.property || null;
+      var propBlock = p ? (
+        '<div class="ops-prop">' +
+        (p.nickname ? '<div class="row"><span class="k">物件</span><span class="v">物件〔' + esc_(p.nickname) + '〕</span></div>' : '') +
+        (p.address ? '<div class="row"><span class="k">住所</span><span class="v">' + esc_(p.address) + '</span></div>' : '') +
+        (instr.linen && instr.linen.status ? '<div class="row"><span class="k">リネン</span><span class="v">' + esc_(instr.linen.status) + '</span></div>' : '') +
+        '</div>') : '';
+      var mapBtn = instr.mapUrl ? '<button class="ops-map" id="ops-map">🗺 地図を開く</button>' : '';
+
+      card =
+        '<div class="ops-card">' +
+          '<div class="lbl"><span>いまの指示</span>' +
+            (instr.sameDayIn ? '<span class="sameday">同日イン</span>' : '') +
+            '<span class="state-badge">' + esc_(stateLabel_(state)) + '</span></div>' +
+          '<div class="instr">' + esc_(instr.label) + '</div>' +
+          (instr.detail ? '<div class="detail">' + esc_(instr.detail) + '</div>' : '') +
+          propBlock + mapBtn +
+        '</div>';
+
+      var bs = buttonStates_(state);
+      btns = '<div class="ops-btns">' +
+        btn_('ops-move', 'move', bs.move, '移動開始', 'moving') +
+        btn_('ops-arrive', 'arrive', bs.arrive, '到着', 'arrived') +
+        btn_('ops-complete', 'complete', bs.complete, '対応完了', 'done') +
+        '</div>';
+
+      if (instr.isLinen) note = '<div class="ops-note">「対応完了」を押すと、進捗ボードに「リネン搬入済み」が反映されます。</div>';
+    } else {
+      card = '<div class="ops-card none"><div class="lbl"><span>いまの指示</span></div>' +
+             '<div class="instr">指示なし（待機）</div></div>';
+    }
+
+    var timeline = '<div class="ops-tl-title">今日の予定</div>' +
+      (tl.length
+        ? '<ol class="ops-tl">' + tl.map(function (t) {
+            return '<li class="' + t.cls + '"><span class="tx">物件〔' + esc_(t.propCode) + '〕</span>' +
+              '<span class="st">' + esc_(t.stateLabel) + '</span></li>';
+          }).join('') + '</ol>'
+        : '<div class="note">予定はまだありません</div>');
+
+    var refresh = '<div class="ops-refresh">自動更新 ' + S.refreshSec + 's' +
+      '<span class="ops-dot" id="ops-dot"></span>　最終取得 ' + clock_(S.dataFetchedAt) + '</div>';
+
+    root.innerHTML = sampleBar + msg + refresh + card + btns + note + timeline + '<hr class="ops-divider">';
+    root.hidden = false;
+    wire_();
+  }
+
+  function btn_(id, kind, status, label, toState) {
+    var cls = 'ops-btn ' + kind + ' is-' + status;
+    var disabled = (status === 'current') ? '' : ' disabled';
+    var text = (status === 'done') ? (label + ' ✓') : label;
+    return '<button class="' + cls + '" id="' + id + '" data-to="' + toState + '"' + disabled + '>' + text + '</button>';
+  }
+
+  function wire_() {
+    ['ops-move', 'ops-arrive', 'ops-complete'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('click', function () { advance_(el.getAttribute('data-to')); });
+    });
+    var map = document.getElementById('ops-map');
+    if (map) map.addEventListener('click', function () {
+      var url = S.view && S.view.instruction && S.view.instruction.mapUrl;
+      if (!url) return;
+      if (typeof liff !== 'undefined' && liff.openWindow) liff.openWindow({ url: url, external: true });
+      else window.open(url, '_blank', 'noopener');
+    });
+    var root = document.getElementById('driver-ops-root');
+    var sb = root.querySelector('.ops-sample');
+    if (sb) sb.addEventListener('click', function (e) {
+      var s = e.target && e.target.getAttribute && e.target.getAttribute('data-sample');
+      if (!s) return;
+      S.sample = s; S.msg = ''; mockInstance.setSample(s); load_();
+    });
+  }
+
+  // 状態を1つ進める（楽観ロック：対象行の updatedAt を expectedUpdatedAt に送る）。
+  function advance_(toStateWire) {
+    var instr = S.view && S.view.instruction;
+    if (!instr) return;
+    api.advance({ date: S.today, taskKey: instr.taskKey, toStateKey: stateKeyFromWire_(toStateWire),
+                  expectedUpdatedAt: instr.updatedAt }).then(function (res) {
+      if (isConflict_(res)) { showMsgThenReload_(conflictMessage_()); return; }
+      if (res && res.ok) { load_(true); return; }                 // 契約は薄い応答→最新を読み直す
+      showMsgThenReload_(errorMessage_(res));                      // invalid_transition 等
+    }).catch(function () { /* 失敗時は次の自動更新で整合 */ });
+  }
+  function showMsgThenReload_(msg) {
+    S.msg = msg; render_();
+    setTimeout(function () { S.msg = ''; load_(true); }, 1600);    // 上書きせず最新を再表示
+  }
+
+  function load_(silent) {
+    if (S.busy) return Promise.resolve();
+    S.busy = true;
+    pulse_();
+    return api.getMine(S.today).then(function (board) {
+      S.view = normalizeBoard_(board);
+      S.dataFetchedAt = new Date();
+      if (!silent) S.msg = '';
+      render_();
+    }).catch(function () {
+      // 失敗しても既存の閲覧画面には影響を与えない（このセクションだけ空に）
+    }).then(function () { S.busy = false; });
+  }
+  function pulse_() {
+    var dot = document.getElementById('ops-dot');
+    if (!dot) return;
+    dot.classList.remove('on'); void dot.offsetWidth; dot.classList.add('on');
+  }
+  function startAutoRefresh_() {
+    if (S.timer) clearInterval(S.timer);
+    S.timer = setInterval(function () { load_(true); }, S.refreshSec * 1000);
+  }
+
+  // LIFF：driver.js と同じ DRIVER_LIFF_ID。ブラウザ確認用に LIFF 不在/失敗時はモックの idToken。
+  // location.href は画面に出さない。
+  function boot_() {
+    injectStyle_();
+    S.today = mockToday_();
+    var liffId = CFG.DRIVER_LIFF_ID;
+    if (typeof liff === 'undefined' || !liffId) { S.idToken = 'MOCK'; return startAfterAuth_(); }
+    liff.init({ liffId: liffId }).then(function () {
+      if (!liff.isLoggedIn()) { liff.login(); return; }
+      S.idToken = liff.getIDToken();
+      if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname);
+      startAfterAuth_();
+    }).catch(function () { S.idToken = 'MOCK'; startAfterAuth_(); });
+  }
+  function startAfterAuth_() { load_().then(startAutoRefresh_); }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot_);
+  else boot_();
+})();

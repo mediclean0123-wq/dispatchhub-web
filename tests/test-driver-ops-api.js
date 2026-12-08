@@ -1,0 +1,175 @@
+'use strict';
+
+/**
+ * driver-ops.js の API 層・実 API 契約テスト（fetch をスタブ）。
+ * 契約：DispatchHub docs/reports/2026-12-08-driver-api-contract.md
+ *   getMyDriverOps(date) → { cars:[{stops,movements}], linenTasks }
+ *   driverAdvanceTask(taskKey, toStatus, expectedUpdatedAt) → 薄い応答 / conflict / invalid_transition …
+ * 「モックと実 API の両方」を Node で検証（web に実バックエンドは無いので fetch をスタブ）。
+ */
+
+const assert = require('assert');
+const {
+  makeApi_, makeMock_, buildGetMineRequest_, buildAdvanceRequest_,
+  isConflict_, conflictMessage_, errorMessage_, normalizeBoard_, buildMockResponse_
+} = require('../driver-ops.js');
+
+let passed = 0;
+const pending = [];
+function test(name, fn) { pending.push({ name, fn }); }
+
+function fetchStub(responses, opts) {
+  opts = opts || {};
+  let i = 0;
+  const fn = function (url, options) {
+    fn.calls.push({ url: url, options: options, body: JSON.parse(options.body) });
+    if (opts.httpError) return Promise.resolve({ ok: false, status: 500, json: function () { return Promise.resolve({}); } });
+    const r = responses[Math.min(i, responses.length - 1)]; i++;
+    return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve(r); } });
+  };
+  fn.calls = [];
+  return fn;
+}
+function realApi(fetchFn) {
+  return makeApi_({ useMock: false, fetchFn: fetchFn, apiUrl: 'https://example.test/exec', getIdToken: function () { return 'TOK123'; } });
+}
+
+console.log('\nリクエスト組み立て（契約の純関数）');
+test('buildGetMineRequest_：action/date/idToken', function () {
+  assert.deepStrictEqual(buildGetMineRequest_('2026-12-08', 'TOK'),
+    { action: 'getMyDriverOps', date: '2026-12-08', idToken: 'TOK' });
+});
+test('buildAdvanceRequest_：taskKey・toStatus(日本語)・expectedUpdatedAt・idToken・date', function () {
+  var b = buildAdvanceRequest_({ date: '2026-12-08', taskKey: 'move:MV-1', toStateKey: 'moving', expectedUpdatedAt: 'm1' }, 'TOK');
+  assert.strictEqual(b.action, 'driverAdvanceTask');
+  assert.strictEqual(b.date, '2026-12-08');
+  assert.strictEqual(b.taskKey, 'move:MV-1');
+  assert.strictEqual(b.toStatus, '移動中');
+  assert.strictEqual(b.expectedUpdatedAt, 'm1');
+  assert.strictEqual(b.idToken, 'TOK');
+});
+test('完了への遷移は toStatus=完了', function () {
+  assert.strictEqual(buildAdvanceRequest_({ taskKey: 'x', toStateKey: 'done' }, 'T').toStatus, '完了');
+});
+
+console.log('\n楽観ロック・エラー');
+test('isConflict_ / conflictMessage_ / errorMessage_', function () {
+  assert.strictEqual(isConflict_({ ok: false, error: 'conflict', currentUpdatedAt: 'v5' }), true);
+  assert.strictEqual(isConflict_({ ok: true }), false);
+  assert.ok(conflictMessage_().length > 0);
+  assert.ok(/操作できません/.test(errorMessage_({ ok: false, error: 'invalid_transition' })));
+  assert.ok(/担当/.test(errorMessage_({ ok: false, error: 'forbidden' })));
+  assert.strictEqual(errorMessage_({ ok: true }), '');
+});
+
+console.log('\nnormalizeBoard_（契約の cars/stops/movements → ビューモデル）');
+test('actionable な movement を「いまの指示」に、停車はタイムラインに', function () {
+  var v = normalizeBoard_(buildMockResponse_('linen'));
+  assert.strictEqual(v.instruction.label, 'リネン搬入');
+  assert.strictEqual(v.instruction.isLinen, true);
+  assert.strictEqual(v.instruction.taskKey, 'move:MV-1');
+  assert.strictEqual(v.instruction.state, 'assigned');
+  assert.strictEqual(v.instruction.sameDayIn, true);          // 同じ物件の停車(A02)から補完
+  assert.ok(v.instruction.mapUrl.indexOf('35.681') >= 0);     // 地図 URL
+  assert.strictEqual(v.instruction.linen.status, '指示済み');
+  assert.strictEqual(v.timeline.length, 4);
+  assert.strictEqual(v.timeline[0].state, 'done');            // A01=完了
+  assert.strictEqual(v.timeline[1].state, 'plan');            // A02=未指示（予定）
+});
+test('actionable が無ければ instruction=null（待機）', function () {
+  var v = normalizeBoard_(buildMockResponse_('none'));
+  assert.strictEqual(v.instruction, null);
+  assert.ok(v.timeline.every(function (t) { return t.state === 'done'; }));
+});
+test('movement が無く停車が actionable ならその停車が「いまの指示」', function () {
+  var board = buildMockResponse_('none');
+  board.cars[0].movements = [];
+  board.cars[0].stops[1].status = '移動中';
+  var v = normalizeBoard_(board);
+  assert.strictEqual(v.instruction.label, '物件〔A02〕');
+  assert.strictEqual(v.instruction.state, 'moving');
+});
+test('空・cars無しでも落ちない', function () {
+  var v = normalizeBoard_({ ok: true, date: '2026-12-08' });
+  assert.strictEqual(v.instruction, null);
+  assert.deepStrictEqual(v.timeline, []);
+});
+
+console.log('\n実 API 経路（fetch スタブ）');
+test('getMine：?api=1 に POST、ボディに action/date/idToken', async function () {
+  var f = fetchStub([buildMockResponse_('linen')]);
+  var board = await realApi(f).getMine('2026-12-08');
+  assert.ok(f.calls[0].url.indexOf('?api=1') > 0);
+  assert.strictEqual(f.calls[0].options.method, 'POST');
+  assert.deepStrictEqual(f.calls[0].body, { action: 'getMyDriverOps', date: '2026-12-08', idToken: 'TOK123' });
+  assert.strictEqual(normalizeBoard_(board).instruction.label, 'リネン搬入');
+});
+test('advance：driverAdvanceTask・taskKey・toStatus・expectedUpdatedAt・idToken', async function () {
+  var f = fetchStub([{ ok: true, taskKey: 'move:MV-1', status: '移動中', updatedAt: 'v101', linenCompleted: false }]);
+  var res = await realApi(f).advance({ date: '2026-12-08', taskKey: 'move:MV-1', toStateKey: 'moving', expectedUpdatedAt: 'm1' });
+  assert.deepStrictEqual(f.calls[0].body, {
+    action: 'driverAdvanceTask', date: '2026-12-08', taskKey: 'move:MV-1',
+    toStatus: '移動中', expectedUpdatedAt: 'm1', idToken: 'TOK123'
+  });
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.status, '移動中');
+});
+test('advance：conflict を返したら isConflict_ が真・currentUpdatedAt が取れる', async function () {
+  var f = fetchStub([{ ok: false, error: 'conflict', currentUpdatedAt: 'v9' }]);
+  var res = await realApi(f).advance({ date: '2026-12-08', taskKey: 'move:MV-1', toStateKey: 'done', expectedUpdatedAt: 'm1' });
+  assert.strictEqual(isConflict_(res), true);
+  assert.strictEqual(res.currentUpdatedAt, 'v9');
+});
+test('HTTP エラーは例外', async function () {
+  var f = fetchStub([{}], { httpError: true });
+  let threw = false;
+  try { await realApi(f).getMine('2026-12-08'); } catch (e) { threw = true; assert.ok(/HTTP 500/.test(e.message)); }
+  assert.strictEqual(threw, true);
+});
+
+console.log('\nモック経路（makeMock_）');
+test('getMine：契約の形（cars/linenTasks）を返す', async function () {
+  var api = makeApi_({ useMock: true, mock: makeMock_('linen') });
+  var board = await api.getMine('2026-12-08');
+  assert.strictEqual(board.ok, true);
+  assert.ok(Array.isArray(board.cars) && board.cars.length === 1);
+  assert.strictEqual(board.cars[0].movements[0].kind, 'リネン搬入');
+});
+test('advance：薄い応答・状態が進む・リネン搬入の完了で linenCompleted', async function () {
+  var mock = makeMock_('linen');
+  var api = makeApi_({ useMock: true, mock: mock });
+  var r1 = await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'moving', expectedUpdatedAt: 'm1' });
+  assert.strictEqual(r1.ok, true);
+  assert.strictEqual(r1.status, '移動中');
+  assert.strictEqual(r1.linenCompleted, false);
+  // 進めて完了→リネン連動
+  await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'arrived', expectedUpdatedAt: r1.updatedAt });
+  var r3 = await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'done', expectedUpdatedAt: 'x' });
+  assert.strictEqual(r3.ok, true);
+  assert.strictEqual(r3.status, '完了');
+  assert.strictEqual(r3.linenCompleted, true);
+  // getMine に反映されている
+  var board = await api.getMine('D');
+  assert.strictEqual(board.linenTasks[0].status, '搬入済み');
+});
+test('advance：未知 taskKey は not_found', async function () {
+  var api = makeApi_({ useMock: true, mock: makeMock_('linen') });
+  var r = await api.advance({ date: 'D', taskKey: 'move:NOPE', toStateKey: 'moving', expectedUpdatedAt: 'x' });
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.error, 'not_found');
+});
+test('衝突デモ：最初の advance は conflict、次は成功', async function () {
+  var api = makeApi_({ useMock: true, mock: makeMock_('conflict') });
+  var r1 = await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'moving', expectedUpdatedAt: 'm1' });
+  assert.strictEqual(isConflict_(r1), true);
+  var r2 = await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'moving', expectedUpdatedAt: r1.currentUpdatedAt });
+  assert.strictEqual(r2.ok, true);
+});
+
+(async function () {
+  for (const t of pending) {
+    try { await t.fn(); passed++; console.log('  ✓ ' + t.name); }
+    catch (e) { console.error('  ✗ ' + t.name); console.error('    ' + (e && e.stack ? e.stack : e.message)); process.exitCode = 1; }
+  }
+  console.log('\n' + passed + ' passed');
+})();
