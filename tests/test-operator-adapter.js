@@ -219,21 +219,7 @@ test('別の車/slot の停車は巻き込まない', function () {
   assert.strictEqual(vb.manualOverride, false);
 });
 
-console.log('\nlinkifyMemo_（メモの URL をリンクに・それ以外はエスケープ）');
-test('URL は <a> に、前後のテキストはエスケープ', function () {
-  var h = A.linkifyMemo_('見て <b> https://example.com/x?a=1 まで');
-  assert.ok(h.indexOf('&lt;b&gt;') >= 0, 'テキストはエスケープされる');
-  assert.ok(h.indexOf('<a href="https://example.com/x?a=1"') >= 0, 'URL はリンクになる');
-  assert.ok(h.indexOf('rel="noopener noreferrer"') >= 0);
-});
-test('URL が無ければただのエスケープ文字列', function () {
-  assert.strictEqual(A.linkifyMemo_('a<b>c'), 'a&lt;b&gt;c');
-  assert.strictEqual(A.linkifyMemo_(null), '');
-});
-test('URL の中に \" があってもエスケープされ属性を壊さない', function () {
-  var h = A.linkifyMemo_('http://x/a"onerror=1');
-  assert.ok(h.indexOf('"onerror') < 0, '生の \" は出さない');
-});
+// URL リンク化は共通モジュール linkify.js に移動（tests/test-linkify.js で検証）。
 
 console.log('\nupsertMovement_');
 test('index 無しは末尾に追加', function () {

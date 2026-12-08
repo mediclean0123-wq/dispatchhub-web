@@ -29,6 +29,14 @@
 (function () {
   'use strict';
 
+  // URL リンク化は operator 画面と共通の linkify.js を使う（Node ではテスト用に require、
+  // ブラウザでは linkify.js が先に読み込まれて window.Linkify を公開している）。
+  var Linkify = (typeof require === 'function') ? require('./linkify.js')
+              : (typeof window !== 'undefined' ? window.Linkify : null);
+  function linkify_(text) {
+    return Linkify ? Linkify.linkifyUrls(text) : esc_(text);
+  }
+
   // ── 定数（指示・状態）────────────────────────────────────────────
 
   var INSTRUCTION_LABELS = {
@@ -66,12 +74,15 @@
     return { move: st(0), arrive: st(1), complete: st(2) };
   }
 
-  // 停車配列（状態キー付き）→ 画面用タイムライン。
-  function buildTimeline_(stops) {
-    stops = stops || [];
-    return stops.map(function (s) {
+  // タイムライン項目（停車・動き）配列（状態キー付き）→ 画面用タイムライン。
+  // label が無ければ従来どおり物件コードから作る（停車の後方互換）。
+  function buildTimeline_(items) {
+    items = items || [];
+    return items.map(function (s) {
       var state = KEY_TO_WIRE.hasOwnProperty(s.state) ? s.state : 'plan';
-      return { seq: s.seq, propCode: s.propCode || '', state: state, cls: state, stateLabel: stateLabel_(state) };
+      var label = s.label || ('物件〔' + (s.propCode || '') + '〕');
+      return { seq: s.seq, propCode: s.propCode || '', kind: s.kind || '', type: s.type || 'stop',
+               label: label, state: state, cls: state, stateLabel: stateLabel_(state) };
     });
   }
 
@@ -133,6 +144,17 @@
       default:                   return '操作できませんでした。最新を読み込みます。';
     }
   }
+  // getMyDriverOps が失敗したとき、原因（エラーの種類）を画面に出す文言。
+  // ID トークンなどの秘密は含めない（エラー種別だけ）。
+  function loadErrorMessage_(resp) {
+    var err = (resp && resp.error) ? String(resp.error) : 'error';
+    switch (err) {
+      case 'unauthorized': return '予定を取得できませんでした：あなたの LINE がスタッフ未登録かもしれません（unauthorized）';
+      case 'bad_request':  return '予定を取得できませんでした（bad_request）';
+      case 'not_found':    return '予定を取得できませんでした：対象が見つかりません（not_found）';
+      default:             return '予定を取得できませんでした（' + err + '）';
+    }
+  }
 
   // getMyDriverOps の応答（cars/stops/movements）→ 画面のビューモデル。
   // 「いまの指示」＝進められる動き（movement）を優先、無ければ進められる停車。
@@ -154,8 +176,20 @@
     if (curMove) instruction = instructionFromMovement_(curMove, stopByProp);
     else if (curStop) instruction = instructionFromStop_(curStop);
 
+    // 今日の予定＝停車（StopSeq 順）＋物件なし動き（movements）。
+    // 動きはオペレーター画面には出るがドライバー画面に出ていなかったので、ここで一緒に並べる。
+    // movements には StopSeq が無いため、停車のあとに元の順で続ける。
     var timeline = stops.map(function (s) {
-      return { seq: s.stopSeq, propCode: s.propertyName || '', state: stateKeyFromWire_(s.status) };
+      var pc = s.propertyName || '';
+      return { seq: s.stopSeq, propCode: pc, kind: '', type: 'stop',
+               label: '物件〔' + pc + '〕', state: stateKeyFromWire_(s.status) };
+    });
+    movements.forEach(function (m) {
+      var kind = m.kind || '動き';
+      var pc = m.propertyCode || '';
+      var label = pc ? (kind + '：物件〔' + pc + '〕') : kind;
+      timeline.push({ seq: null, propCode: pc, kind: m.kind || '', type: 'move',
+                      label: label, state: stateKeyFromWire_(m.status) });
     });
 
     return { date: board.date || '', driver: board.driver || '', instruction: instruction, timeline: timeline };
@@ -324,6 +358,8 @@
       isConflict_: isConflict_,
       conflictMessage_: conflictMessage_,
       errorMessage_: errorMessage_,
+      loadErrorMessage_: loadErrorMessage_,
+      linkify_: linkify_,
       normalizeBoard_: normalizeBoard_,
       buildMockResponse_: buildMockResponse_,
       makeMock_: makeMock_,
@@ -455,7 +491,7 @@
             (instr.sameDayIn ? '<span class="sameday">同日イン</span>' : '') +
             '<span class="state-badge">' + esc_(stateLabel_(state)) + '</span></div>' +
           '<div class="instr">' + esc_(instr.label) + '</div>' +
-          (instr.detail ? '<div class="detail">' + esc_(instr.detail) + '</div>' : '') +
+          (instr.detail ? '<div class="detail">' + linkify_(instr.detail) + '</div>' : '') +
           propBlock + mapBtn +
         '</div>';
 
@@ -475,7 +511,7 @@
     var timeline = '<div class="ops-tl-title">今日の予定</div>' +
       (tl.length
         ? '<ol class="ops-tl">' + tl.map(function (t) {
-            return '<li class="' + t.cls + '"><span class="tx">物件〔' + esc_(t.propCode) + '〕</span>' +
+            return '<li class="' + t.cls + '"><span class="tx">' + esc_(t.label) + '</span>' +
               '<span class="st">' + esc_(t.stateLabel) + '</span></li>';
           }).join('') + '</ol>'
         : '<div class="note">予定はまだありません</div>');
@@ -538,12 +574,20 @@
     S.busy = true;
     pulse_();
     return api.getMine(S.today).then(function (board) {
-      S.view = normalizeBoard_(board);
       S.dataFetchedAt = new Date();
-      if (!silent) S.msg = '';
+      if (board && board.ok === false) {
+        // 失敗の理由（エラーの種類）を画面に出す。枠は出し、予定は空にする。
+        S.view = normalizeBoard_({});
+        S.msg = loadErrorMessage_(board);
+      } else {
+        S.view = normalizeBoard_(board);
+        S.msg = '';   // 取得できたらエラー表示を消す
+      }
       render_();
     }).catch(function () {
-      // 失敗しても既存の閲覧画面には影響を与えない（このセクションだけ空に）
+      // 通信エラー/HTML 応答など。枠とエラーだけ出して次の自動更新で整合。
+      S.msg = '予定を取得できませんでした（通信エラー）。自動で再取得します。';
+      render_();
     }).then(function () { S.busy = false; });
   }
   function pulse_() {
