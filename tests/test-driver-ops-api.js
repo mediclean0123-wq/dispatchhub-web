@@ -94,6 +94,25 @@ test('空・cars無しでも落ちない', function () {
   assert.strictEqual(v.instruction, null);
   assert.deepStrictEqual(v.timeline, []);
 });
+test('リネン回収（物件つき）：種類名が出て3ボタンで進められる・リネン注記は出ない', function () {
+  var v = normalizeBoard_(buildMockResponse_('collect'));
+  assert.strictEqual(v.instruction.label, 'リネン回収');   // 種類名がそのまま表示
+  assert.strictEqual(v.instruction.kind, 'リネン回収');
+  assert.strictEqual(v.instruction.isLinen, false);        // 搬入ではないので注記なし
+  assert.strictEqual(v.instruction.state, 'assigned');     // assigned→3ボタンで前進できる
+  assert.ok(v.instruction.property);                       // 任意の物件つき
+  assert.ok(v.instruction.mapUrl.indexOf('35.681') >= 0);
+});
+test('駐車対応（物件なし）：種類名が出て3ボタンで進められる・物件/地図は出ない', function () {
+  var v = normalizeBoard_(buildMockResponse_('parking'));
+  assert.strictEqual(v.instruction.label, '駐車対応');
+  assert.strictEqual(v.instruction.kind, '駐車対応');
+  assert.strictEqual(v.instruction.isLinen, false);
+  assert.strictEqual(v.instruction.state, 'assigned');
+  assert.strictEqual(v.instruction.property, null);        // 物件なし
+  assert.strictEqual(v.instruction.mapUrl, '');            // 地図ボタンも出ない
+  assert.ok(v.instruction.detail.indexOf('パーキング') >= 0);  // メモが指示文に出る
+});
 
 console.log('\n実 API 経路（fetch スタブ）');
 test('getMine：?api=1 に POST、ボディに action/date/idToken', async function () {

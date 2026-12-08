@@ -251,6 +251,17 @@ test('index 指定は上書き（orderedBy/doneAt は保つ）', function () {
   assert.strictEqual(out[0].orderedBy, 'P');   // 既存の記録を保つ
   assert.strictEqual(out[0].doneAt, 't2');
 });
+test('リネン回収＝物件は任意（指定すれば残る）', function () {
+  var out = A.upsertMovement_([], { vehicleOrDriver: 'ドライバーA', kind: 'リネン回収', propCode: 'A02', status: '指示済み', memo: '' });
+  assert.strictEqual(out[0].kind, 'リネン回収');
+  assert.strictEqual(out[0].propertyCode, 'A02');   // 任意の物件は保持
+});
+test('駐車対応＝物件なし（propCode を入れても必ず空になる）', function () {
+  var out = A.upsertMovement_([], { vehicleOrDriver: 'ドライバーA', kind: '駐車対応', propCode: 'A02', status: '指示済み', memo: 'パーキングで待機' });
+  assert.strictEqual(out[0].kind, '駐車対応');
+  assert.strictEqual(out[0].propertyCode, '');      // 物件は強制的に空
+  assert.strictEqual(out[0].memo, 'パーキングで待機');  // メモは残る
+});
 
 console.log('\nfindGeoProp_');
 test('完全一致 → 部分一致 → null', function () {
@@ -261,10 +272,18 @@ test('完全一致 → 部分一致 → null', function () {
   assert.strictEqual(A.findGeoProp_([], 'A01', 'A01'), null);
 });
 
-console.log('\nMOVEMENT_KINDS は GAS の13種と一致');
-test('13種・順序', function () {
+console.log('\nMOVEMENT_KINDS は GAS の15種と一致');
+test('15種・順序（リネン回収/駐車対応を業務終了の前に追加）', function () {
   assert.deepStrictEqual(A.MOVEMENT_KINDS, ['移動', '倉庫に戻る', '近くで待機', 'リネン積込', 'リネン搬入',
-    '物を渡す', '買い物', 'ゴミ回収', 'コインランドリー', 'ガソリン', 'チェック', '鍵コード受け渡し', '業務終了']);
+    '物を渡す', '買い物', 'ゴミ回収', 'コインランドリー', 'ガソリン', 'チェック', '鍵コード受け渡し',
+    'リネン回収', '駐車対応', '業務終了']);
+  // 新2種は '業務終了' の直前・この順
+  var i = A.MOVEMENT_KINDS;
+  assert.strictEqual(i[i.length - 1], '業務終了');
+  assert.strictEqual(i[i.length - 2], '駐車対応');
+  assert.strictEqual(i[i.length - 3], 'リネン回収');
+  // 既存13種の相対順は不変
+  assert.ok(i.indexOf('リネン搬入') < i.indexOf('リネン回収'));
 });
 
 // ── フェイク fetch で OperatorApi.getCandidates の本番経路を確かめる ──

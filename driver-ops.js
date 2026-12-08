@@ -197,6 +197,10 @@
     var movements = [];
     if (sample === 'move') {
       movements = [mv_('move:MV-1', '物件へ移動', '物件〔A02〕へ移動', 'A02', '指示済み', 35.681, 139.767, 'm1')];
+    } else if (sample === 'collect') {       // リネン回収（物件つき＝任意）
+      movements = [mv_('move:MV-1', 'リネン回収', '物件〔A02〕で使用済みリネンを回収', 'A02', '指示済み', 35.681, 139.767, 'm1')];
+    } else if (sample === 'parking') {       // 駐車対応（物件なし＝メモだけ）
+      movements = [mv_('move:MV-1', '駐車対応', '近くのコインパーキングへ移動して駐車', '', '指示済み', null, null, 'm1')];
     } else if (sample === 'none') {
       movements = [];
     } else { // 'linen'（既定）/ 'conflict'
@@ -406,6 +410,8 @@
       '<div class="ops-sample"><b>サンプル（モック）:</b>' +
       '<button data-sample="linen"' + (S.sample === 'linen' ? ' class="active"' : '') + '>リネン搬入</button>' +
       '<button data-sample="move"' + (S.sample === 'move' ? ' class="active"' : '') + '>物件へ移動</button>' +
+      '<button data-sample="collect"' + (S.sample === 'collect' ? ' class="active"' : '') + '>リネン回収</button>' +
+      '<button data-sample="parking"' + (S.sample === 'parking' ? ' class="active"' : '') + '>駐車対応</button>' +
       '<button data-sample="none"' + (S.sample === 'none' ? ' class="active"' : '') + '>指示なし</button>' +
       '<button data-sample="conflict"' + (S.sample === 'conflict' ? ' class="active"' : '') + '>衝突デモ</button>' +
       '</div>') : '';
