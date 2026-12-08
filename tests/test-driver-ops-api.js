@@ -12,7 +12,7 @@ const assert = require('assert');
 const {
   makeApi_, makeMock_, buildGetMineRequest_, buildAdvanceRequest_,
   isConflict_, conflictMessage_, errorMessage_, normalizeBoard_, buildMockResponse_,
-  ADVANCE_BUTTONS, advanceOptsFromButton_, stateKeyFromWire_
+  ADVANCE_BUTTONS, advanceOptsFromButton_, stateKeyFromWire_, loadErrorMessage_
 } = require('../driver-ops.js');
 
 let passed = 0;
@@ -73,9 +73,33 @@ test('actionable な movement を「いまの指示」に、停車はタイム�
   assert.strictEqual(v.instruction.sameDayIn, true);          // 同じ物件の停車(A02)から補完
   assert.ok(v.instruction.mapUrl.indexOf('35.681') >= 0);     // 地図 URL
   assert.strictEqual(v.instruction.linen.status, '指示済み');
-  assert.strictEqual(v.timeline.length, 4);
+  assert.strictEqual(v.timeline.length, 5);                   // 停車4 ＋ 物件なし動き1
   assert.strictEqual(v.timeline[0].state, 'done');            // A01=完了
+  assert.strictEqual(v.timeline[0].label, '物件〔A01〕');
   assert.strictEqual(v.timeline[1].state, 'plan');            // A02=未指示（予定）
+  // 物件なし動き（リネン搬入）も「今日の予定」に出る（停車のあとに並ぶ）
+  var mv = v.timeline[4];
+  assert.strictEqual(mv.type, 'move');
+  assert.strictEqual(mv.kind, 'リネン搬入');
+  assert.strictEqual(mv.label, 'リネン搬入：物件〔A02〕');
+  assert.strictEqual(mv.state, 'assigned');
+});
+test('物件なしの動き（駐車対応）は物件コード無しでタイムラインに出る', function () {
+  var v = normalizeBoard_(buildMockResponse_('parking'));
+  var mv = v.timeline[v.timeline.length - 1];
+  assert.strictEqual(mv.type, 'move');
+  assert.strictEqual(mv.kind, '駐車対応');
+  assert.strictEqual(mv.label, '駐車対応');                   // 物件コードが無いので種類名だけ
+});
+console.log('\nloadErrorMessage_（取得失敗の理由を画面に出す・秘密は出さない）');
+test('エラー種別ごとの文言／既定は種別を括弧で添える', function () {
+  assert.ok(/unauthorized/.test(loadErrorMessage_({ ok: false, error: 'unauthorized' })));
+  assert.ok(/スタッフ未登録/.test(loadErrorMessage_({ ok: false, error: 'unauthorized' })));
+  assert.ok(/bad_request/.test(loadErrorMessage_({ ok: false, error: 'bad_request' })));
+  assert.ok(/not_found/.test(loadErrorMessage_({ ok: false, error: 'not_found' })));
+  assert.ok(/zzz/.test(loadErrorMessage_({ ok: false, error: 'zzz' })));
+  // idToken などの秘密は出さない
+  assert.ok(loadErrorMessage_({ ok: false, error: 'unauthorized', idToken: 'SECRET' }).indexOf('SECRET') < 0);
 });
 test('actionable が無ければ instruction=null（待機）', function () {
   var v = normalizeBoard_(buildMockResponse_('none'));

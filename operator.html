@@ -3,9 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <!-- 古い版がブラウザに残らないよう、キャッシュを避ける -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>オペレーター</title>
-  <script src="config.js?v=20261208a"></script>
+  <script src="config.js?v=20261208b"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="linkify.js?v=20261208b"></script>
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -764,20 +769,12 @@
     return null;
   }
 
-  // メモ内の http(s):// URL をタップできるリンクにする。URL 以外は必ず esc する（XSS 防止）。
-  // 保存はテキストそのまま（applyStopEdit_ は trim しない）＝URL を貼り付けてもそのまま保存される。
+  // メモ内の http(s):// URL をタップできるリンクにする。URL 以外は必ずエスケープ（XSS 防止）。
+  // 実体はドライバー画面と共通の linkify.js（window.Linkify）。未読込時は素のエスケープにフォールバック。
   function linkifyMemo_(memo) {
-    var s = String(memo == null ? '' : memo);
-    var re = /https?:\/\/[^\s<>"']+/g;
-    var out = '', last = 0, m;
-    while ((m = re.exec(s)) !== null) {
-      out += esc(s.slice(last, m.index));
-      var url = m[0];
-      out += '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>';
-      last = m.index + url.length;
-    }
-    out += esc(s.slice(last));
-    return out;
+    return (typeof window !== 'undefined' && window.Linkify)
+      ? window.Linkify.linkifyUrls(memo)
+      : esc(memo);
   }
 
   // ╔══════════════════════════════════════════════════════════════════╗
@@ -1518,7 +1515,6 @@
       reorderStops_: reorderStops_,
       upsertMovement_: upsertMovement_,
       findGeoProp_: findGeoProp_,
-      linkifyMemo_: linkifyMemo_,
       STOP_STATUS: STOP_STATUS,
       MOVEMENT_KINDS: MOVEMENT_KINDS,
       // フェイク fetch で OperatorApi の本番経路（idToken 付与・action・解析）を確かめるためのフック

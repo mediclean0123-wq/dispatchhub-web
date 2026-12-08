@@ -98,6 +98,18 @@ test('空配列・未定義でも落ちない / state 未指定は plan（予定
   assert.strictEqual(tl[0].state, 'plan');
   assert.strictEqual(tl[0].stateLabel, '予定');
 });
+test('label 省略時は物件コードから作る（停車の後方互換）', function () {
+  var tl = buildTimeline_([{ seq: 1, propCode: 'A01', state: 'done' }]);
+  assert.strictEqual(tl[0].label, '物件〔A01〕');
+  assert.strictEqual(tl[0].type, 'stop');
+});
+test('動き（label/kind/type 付き）はそのまま通す', function () {
+  var tl = buildTimeline_([{ seq: null, propCode: '', kind: '駐車対応', type: 'move', label: '駐車対応', state: 'assigned' }]);
+  assert.strictEqual(tl[0].label, '駐車対応');
+  assert.strictEqual(tl[0].kind, '駐車対応');
+  assert.strictEqual(tl[0].type, 'move');
+  assert.strictEqual(tl[0].stateLabel, '指示済み');
+});
 
 console.log('\nmapUrl_');
 test('座標があれば lat,lng の地図 URL', function () {
