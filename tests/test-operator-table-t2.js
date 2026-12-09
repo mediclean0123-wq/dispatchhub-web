@@ -102,15 +102,19 @@ test('draftRemoveKey_：どの列からも外す（候補に戻す＝詰め）',
   assert.deepStrictEqual(d.columns['車A'], ['b']);
 });
 
-console.log('\nT2-A4：候補プール（全車共通・エリア別・近い順・持ち主つき）');
-test('buildMovePool_：配置済みは leg:<id>、未配置は cand:<…>／持ち主ドライバーが付く', function () {
+console.log('\nT2-A4：候補プール（配置済み/未配置・倉庫→最初の物件・エリアの純関数は保持）');
+test('buildMovePool_：配置済みは leg:<id>、未配置は cand:<…>／倉庫→最初の物件も出る（T2c）', function () {
   var pool = A.buildMovePool_(sampleReal());
   var byKey = {}; pool.forEach(function (c) { byKey[c.key] = c; });
   assert.ok(byKey['leg:L1'], '配置済み L1 は leg:L1');
   assert.strictEqual(byKey['leg:L1'].placedDriver, 'ドライバーA');
   assert.ok(byKey['cand:清掃員Y|C01|A03'] && byKey['cand:清掃員Y|C01|A03'].isNew, '未配置 C01→A03');
   assert.ok(byKey['cand:清掃員Z|B01|B02'], '未配置 B01→B02');
+  assert.ok(byKey['cand:清掃員Y|倉庫|A02'], 'T2c：倉庫→最初の物件（清掃員Y）');
+  assert.ok(byKey['cand:清掃員Z|倉庫|B01'], 'T2c：倉庫→最初の物件（清掃員Z）');
 });
+// enrich/sort/group（エリア・近い順）は純関数として残すが、T2c の候補プール UI では使わない
+// （清掃員ごと＝groupCandsByCleaner_ に置き換え。test-operator-carrier-t2b.js を参照）。
 test('enrichPoolCand_：行き先のエリア・座標を添える', function () {
   var c = A.enrichPoolCand_({ key: 'k', fromPlace: 'A02', toPlace: 'C01' }, GEO);
   assert.strictEqual(c.area, '台東');            // 行き先 C01 のエリア
