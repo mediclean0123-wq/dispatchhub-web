@@ -185,45 +185,95 @@
       display: flex; flex-direction: column;
     }
     /* 列の名前バー（ドライバー名）は列の中で上に固定：縦に長くても誰の列か分かる */
-    .tl-col .veh-head { position: sticky; top: 0; z-index: 2; }
-    .tl-items { display: flex; flex-direction: column; padding: 0.2rem 0; min-height: 2rem; }
-    .tl-item {
-      display: flex; align-items: flex-start; gap: 0.5rem;
-      padding: 0.5rem 0.65rem; border-top: 1px solid #f0f0f0;
+    .tl-col .veh-head { position: sticky; top: 0; z-index: 2; padding: 0.45rem 0.55rem; gap: 0.35rem; }
+    .tl-col.is-editing { border-color: var(--green); box-shadow: 0 0 0 2px rgba(0,168,79,.35); }
+    .tl-col.is-editing .veh-head { background: #e9f8ef; }
+    .tl-col .veh-name { font-size: 0.86rem; }
+    .tl-col .veh-driver { font-size: 0.78rem; }
+    .col-add-btn {
+      margin-left: auto; border: 1px solid var(--green); background: #fff; color: var(--green);
+      border-radius: 999px; padding: 0.22rem 0.5rem; font-size: 0.74rem; font-weight: bold; cursor: pointer; white-space: nowrap;
     }
-    .tl-item:first-child { border-top: none; }
+    .tl-items { display: flex; flex-direction: column; padding: 0.15rem 0; min-height: 2rem; }
+    /* T1 修正：狭い列（40vw）に収まるよう、カードの余白・文字を小さめにする */
+    .tl-item {
+      display: flex; align-items: center; gap: 0.4rem;
+      padding: 0.4rem 0.45rem; border-left: 5px solid #cfd8dc; border-radius: 8px;
+      margin: 0.28rem 0.3rem; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.05);
+    }
     .tl-item.is-manual { background: var(--manual); }
-    .tl-item.dragging { opacity: 0.4; }
-    .tl-item.drag-over { border-top: 2px solid var(--blue); }
-    /* スマホで見やすい大きめカード＋左の色帯で状態（指示済み・移動中・完了） */
-    .tl-item { border-left: 5px solid #cfd8dc; border-radius: 8px; margin: 0.35rem 0.4rem; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
     .tl-item.st-cand    { border-left-color: var(--amber); }
     .tl-item.st-running { border-left-color: var(--blue); }
     .tl-item.st-late    { border-left-color: #b26a00; }
     .tl-item.st-done    { border-left-color: var(--green); background: #f6fdf8; }
     .tl-item.st-plan    { border-left-color: #cfd8dc; }
+    /* 順番番号（直接入力で並べ替え＝案B）。44px のタップ域を確保 */
+    .tl-num {
+      flex: 0 0 auto; width: 2rem; height: 2rem; min-height: 2rem; text-align: center;
+      border: 1px solid var(--border); border-radius: 8px; background: #eef4ff; color: var(--blue);
+      font-size: 0.9rem; font-weight: bold; padding: 0; -moz-appearance: textfield;
+    }
+    .tl-num::-webkit-outer-spin-button, .tl-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     .tl-body { flex: 1 1 auto; min-width: 0; cursor: pointer; }
-    .tl-preface { font-size: 0.78rem; font-weight: bold; color: #8a6d00; }
-    .tl-cleaner { font-size: 0.82rem; color: var(--muted); }
-    .tl-route { font-size: 1.05rem; font-weight: bold; line-height: 1.3; word-break: break-word; }
-    .tl-arrow { color: var(--blue); margin: 0 0.15rem; }
-    .tl-meta { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.3rem; flex-wrap: wrap; }
-    .tl-wait { font-size: 0.72rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.1rem 0.45rem; }
-    /* タスク間の控えめな連結（空の移動）。地名があるときだけ小さく出す */
-    .tl-connector { height: 0.6rem; border-left: 2px dotted #cfd8dc; margin-left: 1.1rem; }
-    .tl-connector.has-move { height: auto; border-left: none; margin: -0.1rem 0 -0.1rem 0.7rem; padding-left: 0.4rem; }
-    .tl-conn-move { font-size: 0.72rem; color: var(--muted); }
-    .cand-pick { display: block; width: 100%; text-align: left; background: #fff; cursor: pointer; }
-    .cand-pick:active { background: #eef4ff; }
-    .tl-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem; }
-    /* ギャップ（挿入位置）：控えめな連結＋「＋ここに追加」 */
-    .tl-gap { display: flex; align-items: center; gap: 0.5rem; padding: 0.1rem 0.6rem; min-height: 1.4rem; }
+    .tl-cleaner { font-size: 0.74rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* 物件名・行き先は最大2行。はみ出しは … で省略（T1 修正：不自然な折り返しをやめる） */
+    .tl-route {
+      font-size: 0.92rem; font-weight: bold; line-height: 1.25; word-break: break-word;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
+    .tl-arrow { color: var(--blue); margin: 0 0.1rem; }
+    .tl-meta { display: flex; align-items: center; gap: 0.3rem; margin-top: 0.2rem; flex-wrap: wrap; }
+    .tl-wait { font-size: 0.68rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.1rem 0.4rem; }
+    .draft-new { font-size: 0.68rem; font-weight: bold; color: #fff; background: var(--amber); border-radius: 999px; padding: 0.1rem 0.45rem; }
+    .tl-remove {
+      flex: 0 0 auto; width: 1.9rem; height: 1.9rem; border: none; background: transparent;
+      color: var(--muted); font-size: 1.1rem; line-height: 1; cursor: pointer;
+    }
+    .tl-remove:active { color: var(--red); }
+    /* ギャップ（挿入位置）：小さな「＋」だけ（候補のプレビュー文は出さない＝T1 修正） */
+    .tl-gap { display: flex; align-items: center; justify-content: center; padding: 0.05rem 0.4rem; min-height: 1.1rem; }
     .tl-add-gap {
       border: 1px dashed #bcd9f7; background: #f3f8ff; color: var(--blue);
-      border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.78rem; font-weight: bold; cursor: pointer;
+      width: 1.6rem; height: 1.6rem; border-radius: 999px; font-size: 0.9rem; font-weight: bold; cursor: pointer; line-height: 1;
     }
     .tl-add-gap:active { background: #e3efff; }
     .sw-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; font-size: 0.86rem; }
+    /* T2：下書き帯（未反映の件数・破棄） */
+    .draft-bar {
+      display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem;
+      background: #fff7ed; border-bottom: 1px solid #fed7aa; font-size: 0.82rem;
+    }
+    .draft-bar[hidden] { display: none; }
+    .draft-bar-text { flex: 1 1 auto; font-weight: bold; color: #9a3412; }
+    .draft-reflect { border: 1px solid var(--border); background: #f3f4f6; color: var(--muted); border-radius: 8px; padding: 0.35rem 0.6rem; font-size: 0.78rem; }
+    .draft-discard { border: 1px solid var(--red); background: #fff; color: var(--red); border-radius: 8px; padding: 0.35rem 0.7rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
+    /* T2：候補プール（エリア絞り込みチップ＋エリア別のまとまり） */
+    .chip-row { display: flex; gap: 0.4rem; overflow-x: auto; padding: 0.2rem 0 0.5rem; -webkit-overflow-scrolling: touch; }
+    .chip {
+      flex: 0 0 auto; border: 1px solid var(--border); background: #fff; color: #444;
+      border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; white-space: nowrap;
+    }
+    .chip.active { background: var(--green); border-color: var(--green); color: #fff; }
+    .pool-group { margin: 0.3rem 0 0.6rem; }
+    .pool-area { font-size: 0.74rem; font-weight: bold; color: var(--muted); margin: 0.4rem 0 0.25rem; }
+    .pool-pick {
+      display: flex; align-items: center; gap: 0.5rem; width: 100%; text-align: left;
+      border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 0.5rem 0.55rem; margin-bottom: 0.35rem;
+      font-size: 0.85rem; cursor: pointer; min-height: 2.75rem;
+    }
+    .pool-pick:active { background: #eef4ff; }
+    .pool-pick.picked { border-color: var(--green); background: #f1fbf4; }
+    .pool-badge {
+      flex: 0 0 auto; width: 1.7rem; height: 1.7rem; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.85rem;
+    }
+    .pool-badge.in  { background: var(--green); color: #fff; }
+    .pool-badge.add { background: #eef4ff; color: var(--blue); }
+    .pool-owner { flex: 0 0 auto; font-size: 0.68rem; font-weight: bold; color: #9a3412; background: #fff4e5; border-radius: 999px; padding: 0.15rem 0.4rem; }
+    .pool-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+    .pool-cleaner { font-size: 0.74rem; color: var(--muted); }
+    .pool-route { font-weight: bold; word-break: break-word; }
+    .pool-wait { flex: 0 0 auto; font-size: 0.68rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.1rem 0.4rem; }
     /* PC（広い画面）：列は固定幅にして一度に多く見せる（横並びの土台は共通） */
     @media (min-width: 820px) {
       .tl-col { flex-basis: 22rem; max-width: 22rem; }
@@ -480,8 +530,10 @@
 
     <div class="lane" id="lane-cleaners"></div>
     <div class="lane" id="lane-vehicles">
-      <!-- スマホ用：車（VehicleId）の切り替えタブ。PC は列を横並びにするので隠す -->
+      <!-- 車の切り替えタブは隠し（列を横並びにするので不要）。「前日から初期値」ボタンだけ残す -->
       <div class="car-tabs" id="car-tabs"></div>
+      <!-- T2：未反映の下書き（件数・破棄）。反映＝保存は次段 T3 -->
+      <div class="draft-bar" id="draft-bar" hidden></div>
       <div class="timeline" id="timeline"></div>
     </div>
 
@@ -638,8 +690,10 @@
     timer:      null,
     sample:     'normal',
     lane:       'cleaners',  // 表示中のレーン（'cleaners' | 'vehicles'）。既定は清掃員。
-    timelineCar: null,       // スマホで表示中の車（VehicleId）。null=先頭
-    drag:       null         // ドラッグ中 { key, kind, ref, vehicleId }
+    editDriver: null,        // T2：編集中のドライバー（列 VehicleId）。候補タップ・番号の対象
+    draft:      null,        // T2：下書き { order, columns:{vid:[key]}, items:{key:draftItem} }
+    baseline:   null,        // T2：下書きの基準（timeline 由来。未反映件数の判定に使う）
+    poolArea:   '__all__'    // T2：候補プールのエリア絞り込み（'__all__'=すべて）
   };
 
   // 前回開いたレーンを覚える（localStorage。無ければ既定 'cleaners'）。
@@ -1597,6 +1651,159 @@
     });
   }
 
+  // ══════════════════════════════════════════════════════════════════
+  //  T2：番号入力の下書き（columns[] モデル）と移動候補プール（契約 §2-4・§3・§4）
+  //  いずれも純関数（保存はしない＝T3 で saveOperatorBatch につなぐ）。画面はこの上に乗る。
+  // ══════════════════════════════════════════════════════════════════
+
+  // 2点間の距離（km）。座標が欠けていれば null。候補の近い順並べに使う（PropertyGeo の Lat/Lng）。
+  function haversineKm_(a, b) {
+    if (!a || !b) return null;
+    if (a.lat == null || a.lng == null || b.lat == null || b.lng == null) return null;   // 座標欠け＝距離なし
+    var la1 = Number(a.lat), ln1 = Number(a.lng), la2 = Number(b.lat), ln2 = Number(b.lng);
+    if (!isFinite(la1) || !isFinite(ln1) || !isFinite(la2) || !isFinite(ln2)) return null;
+    var R = 6371, toRad = function (d) { return d * Math.PI / 180; };
+    var dLat = toRad(la2 - la1), dLng = toRad(ln2 - ln1);
+    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(toRad(la1)) * Math.cos(toRad(la2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+  }
+  // 物件名 → { area, lat, lng }（PropertyGeo 由来）。無ければ null。
+  function geoOf_(geoList, name) {
+    var g = findGeoProp_(geoList || [], String(name == null ? '' : name).trim(), '');
+    if (!g) return null;
+    var lat = Number(g.lat), lng = Number(g.lng);
+    return { area: String(g.area || '').trim(), lat: isFinite(lat) ? lat : null, lng: isFinite(lng) ? lng : null };
+  }
+
+  // timeline（表示の権威）から下書き columns を作る。各列は task（leg/move）の key を順番に持つ。
+  // 停車（清掃）は背骨でタスクではないので含めない（契約 §4-2：停車の別ドライバー移動は後回し）。
+  // 返り値：{ order:[vid…], columns:{vid:[key…]}, items:{key:draftItem} }。
+  function buildDraftFromTimeline_(timeline) {
+    var columns = {}, items = {}, order = [];
+    (timeline || []).forEach(function (col) {
+      var vid = String(col.vehicleId || '').trim();
+      if (order.indexOf(vid) < 0) order.push(vid);
+      columns[vid] = columns[vid] || [];
+      (col.items || []).forEach(function (it) {
+        if (it.kind !== 'leg' && it.kind !== 'move') return;
+        columns[vid].push(it.key);
+        items[it.key] = {
+          key: it.key, kind: it.kind, ref: it.ref,
+          cleaner: String(it.cleaner || ''), fromPlace: String(it.fromPlace || ''), toPlace: String(it.toPlace || ''),
+          cardText: String(it.cardText || ''), status: String(it.status || ''), waiting: it.waiting === true,
+          source: String(it.source || ''), owner: vid, isNew: false
+        };
+      });
+    });
+    return { order: order, columns: columns, items: items };
+  }
+  function cloneDraft_(d) {
+    return { order: (d.order || []).slice(),
+             columns: JSON.parse(JSON.stringify(d.columns || {})),
+             items: JSON.parse(JSON.stringify(d.items || {})) };
+  }
+  // key が今どの列（vid）に入っているか。無ければ ''。
+  function draftOwnerOf_(draft, key) {
+    var cols = draft.columns || {};
+    var found = '';
+    Object.keys(cols).forEach(function (vid) { if (cols[vid].indexOf(key) >= 0) found = vid; });
+    return found;
+  }
+  // どの列からも key を外す（押し出し式の「詰め」）。
+  function draftRemoveKey_(draft, key) {
+    Object.keys(draft.columns || {}).forEach(function (vid) {
+      var i = draft.columns[vid].indexOf(key);
+      if (i >= 0) draft.columns[vid].splice(i, 1);
+    });
+    return draft;
+  }
+  // key を vid 列の index（null/負なら末尾）に置く。別列にあれば外してから入れる（押し出し式の挿入）。
+  // item（新しい候補）を渡せば items に登録する。
+  function draftPlace_(draft, vid, key, index, item) {
+    draft.columns[vid] = draft.columns[vid] || [];
+    if (item && !draft.items[key]) draft.items[key] = item;
+    draftRemoveKey_(draft, key);
+    var col = draft.columns[vid];
+    var pos = (index == null || index < 0) ? col.length : Math.max(0, Math.min(index, col.length));
+    col.splice(pos, 0, key);
+    if (draft.items[key]) draft.items[key].owner = vid;
+    return draft;
+  }
+  // 同じ列の中で key を index 位置へ（押し出し式の並べ替え）。1始まりの番号 n は index=n-1。
+  function draftReorder_(draft, vid, key, index) {
+    if ((draft.columns[vid] || []).indexOf(key) < 0) return draft;
+    return draftPlace_(draft, vid, key, index, null);
+  }
+
+  // 全車共通の移動候補プール（契約 §4：別ドライバーへは選び直すだけ）。
+  // buildLegCandidatesFromAssignments_ の候補（配置済みは legId/driver つき）をプール要素にする。
+  //   key … 配置済み= 'leg:'+legId（下書きの task key と一致）／未配置= 'cand:'+清掃員|出発|到着。
+  function buildMovePool_(real) {
+    real = real || {};
+    var res = buildLegCandidatesFromAssignments_(real.assignments, real.legs);
+    return (res.candidates || []).map(function (c) {
+      var legId = String(c.legId || '').trim();
+      return {
+        key: legId ? ('leg:' + legId) : ('cand:' + c.cleaner + '|' + c.fromPlace + '|' + c.toPlace),
+        kind: 'leg', ref: legId, isNew: !legId,
+        cleaner: String(c.cleaner || ''), fromPlace: String(c.fromPlace || ''), toPlace: String(c.toPlace || ''),
+        dependsOn: String(c.dependsOn || ''), placedDriver: String(c.driver || '').trim()
+      };
+    });
+  }
+  // 候補にエリア・座標を添える（画面側メタデータ。本番の区/隣接は未提供なので area 単位でまとめる）。
+  function enrichPoolCand_(c, geoList) {
+    var fromG = geoOf_(geoList, c.fromPlace), toG = geoOf_(geoList, c.toPlace);
+    var out = {}; for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k)) out[k] = c[k];
+    out.area = (toG && toG.area) || (fromG && fromG.area) || '';
+    out.from = fromG; out.to = toG;
+    return out;
+  }
+  // origin（{lat,lng} or null）からの距離で昇順。座標が無い候補は末尾へ（元の順を保つ＝安定）。
+  function sortCandsByDistance_(cands, origin) {
+    var arr = (cands || []).map(function (c, i) {
+      return { c: c, i: i, d: origin ? haversineKm_(origin, c.from) : null };
+    });
+    arr.sort(function (a, b) {
+      if (a.d == null && b.d == null) return a.i - b.i;
+      if (a.d == null) return 1;
+      if (b.d == null) return -1;
+      if (a.d === b.d) return a.i - b.i;
+      return a.d - b.d;
+    });
+    return arr.map(function (x) { return x.c; });
+  }
+  // エリア別にまとめる（渡された順＝距離順を各エリア内で保つ）。未分類（area 空）は最後。
+  // 返り値：[{ area, items:[cand…] }]。エリアの並びは最初に出た順＝近いエリアが上。
+  function groupCandsByArea_(cands) {
+    var groups = [], byArea = {};
+    (cands || []).forEach(function (c) {
+      var a = String(c.area || '');
+      var k = a || '__none__';
+      if (!byArea[k]) { byArea[k] = { area: a, items: [] }; groups.push(byArea[k]); }
+      byArea[k].items.push(c);
+    });
+    var named = groups.filter(function (g) { return g.area; });
+    var none = groups.filter(function (g) { return !g.area; });
+    return named.concat(none);
+  }
+  // 下書きと基準（baseline）の違い＝未反映の件数（別列へ移動・並べ替え・新規追加を1件ずつ数える）。
+  function draftDiff_(draft, baseline) {
+    var basePos = {}, baseOwner = {};
+    Object.keys((baseline || {}).columns || {}).forEach(function (vid) {
+      baseline.columns[vid].forEach(function (key, idx) { basePos[key] = idx; baseOwner[key] = vid; });
+    });
+    var count = 0;
+    Object.keys(draft.columns || {}).forEach(function (vid) {
+      draft.columns[vid].forEach(function (key, idx) {
+        var isNew = !(key in basePos);
+        if (isNew || baseOwner[key] !== vid || basePos[key] !== idx) count++;
+      });
+    });
+    return { count: count, dirty: count > 0 };
+  }
+
   // ╔══════════════════════════════════════════════════════════════════╗
   // ║ TEST-EXPORT END                                                    ║
   // ╚══════════════════════════════════════════════════════════════════╝
@@ -1617,7 +1824,8 @@
 
     renderAttention(b);
     renderCleaners(b);     // O1・O2：清掃員レーン（担当・順番）
-    renderTimeline(b);     // 車（VehicleId）ごとの縦タイムライン（停車・動き・レッグを1本に）
+    renderTimeline(b);     // 車（VehicleId）ごとのドライバー別テーブル（下書き columns[]）
+    renderDraftBar_();     // T2：未反映の下書き件数／破棄
     applyLaneVisibility();
 
     $('last-fetched').textContent = fmtClock(S.boardFetchedAt);
@@ -1630,6 +1838,7 @@
     Array.prototype.forEach.call($('lane-switch').querySelectorAll('button'), function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-lane') === S.lane);
     });
+    renderDraftBar_();
     fitTimelineHeight_();
   }
 
@@ -1691,24 +1900,35 @@
     return map;
   }
 
+  // timeline（表示の権威）から下書き S.draft を用意する。未編集なら最新に追従し、編集中（dirty）は
+  // 自動更新が来ても下書きを保つ（保存は T3）。基準 S.baseline は未反映件数の判定に使う。
+  function ensureDraft_(timeline) {
+    var base = buildDraftFromTimeline_(timeline);
+    S.baseline = base;
+    if (!S.draft || !draftDiff_(S.draft, base).dirty) { S.draft = cloneDraft_(base); return; }
+    // dirty：列の並びは下書きのまま。items は最新（baseline）を土台に、下書きの新規候補（cand:）だけ残す。
+    var items = {}, k;
+    for (k in base.items) items[k] = base.items[k];
+    S.draft.order = base.order.slice();
+    base.order.forEach(function (vid) { if (!S.draft.columns[vid]) S.draft.columns[vid] = []; });
+    Object.keys(S.draft.columns).forEach(function (vid) {
+      S.draft.columns[vid].forEach(function (key) { if (!items[key] && S.draft.items[key]) items[key] = S.draft.items[key]; });
+      // 権威から消えたキー（他者が削除）は下書きからも落とす
+      S.draft.columns[vid] = S.draft.columns[vid].filter(function (key) { return !!items[key]; });
+    });
+    S.draft.items = items;
+  }
+
   function renderTimeline(b) {
     var cols = b.timeline || [];
     var tabs = $('car-tabs'), root = $('timeline');
     tabs.innerHTML = ''; root.innerHTML = '';
-    if (!cols.length) { root.innerHTML = '<div class="lane-empty">当日の車がありません</div>'; return; }
-    if (S.timelineCar == null || !cols.some(function (c) { return c.vehicleId === S.timelineCar; })) {
-      S.timelineCar = cols[0].vehicleId;
+    if (!cols.length) { root.innerHTML = '<div class="lane-empty">当日の車がありません</div>'; S.draft = null; return; }
+    ensureDraft_(cols);
+    if (S.editDriver == null || !cols.some(function (c) { return c.vehicleId === S.editDriver; })) {
+      S.editDriver = cols[0].vehicleId;
     }
-    // スマホ用の車タブ（PC は CSS で隠し、列を横並びにする）
-    cols.forEach(function (c) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'car-tab' + (c.vehicleId === S.timelineCar ? ' active' : '');
-      btn.textContent = '🚗 ' + c.vehicleId + (c.driver ? '（' + c.driver + '）' : '');
-      btn.addEventListener('click', function () { S.timelineCar = c.vehicleId; renderTimeline(S.model); });
-      tabs.appendChild(btn);
-    });
-    // 前日ボードから初期値を作る（getOperatorTimelineInit → 確認 → アンカーを載せて保存）
+    // 列はすべて横並びで出すので車の切り替えタブは作らない。「前日から初期値」ボタンだけ残す。
     var initBtn = document.createElement('button');
     initBtn.type = 'button'; initBtn.className = 'car-tab tl-init-btn';
     initBtn.textContent = '🗓 前日から初期値';
@@ -1740,65 +1960,79 @@
     }).catch(function () { toast('通信エラー'); });
   }
 
+  // 編集中のドライバー（列）を選ぶ＝案A「先に車を1人選ぶ」。候補タップの入れ先・番号の対象になる。
+  function selectDriver_(vid) { S.editDriver = vid; renderTimeline(S.model); renderDraftBar_(); }
+  // 下書きを変えたあとの再描画（列の番号・未反映バッジ・下書き帯を更新）。保存はしない（T3）。
+  function afterDraftChange_() { renderTimeline(S.model); renderDraftBar_(); }
+
   function renderTimelineColumn(col, refMap) {
+    var vid = col.vehicleId;
     var wrap = document.createElement('div');
-    wrap.className = 'tl-col' + (col.vehicleId === S.timelineCar ? ' is-current-car' : '');
-    wrap.dataset.vehicle = col.vehicleId;
+    wrap.className = 'tl-col' + (vid === S.editDriver ? ' is-editing' : '');
+    wrap.dataset.vehicle = vid;
 
     var head = document.createElement('div');
     head.className = 'veh-head';
-    head.innerHTML = '<span class="veh-name">🚗 ' + esc(col.vehicleId) + '</span>' +
-      '<span class="veh-driver">ドライバー：<span class="driver-val">' + esc(col.driver || '未定') + '</span></span>';
+    head.innerHTML = '<span class="veh-name">🚗 ' + esc(vid) + '</span>' +
+      '<span class="veh-driver"><span class="driver-val">' + esc(col.driver || '未定') + '</span></span>';
+    var addBtn = document.createElement('button');
+    addBtn.type = 'button'; addBtn.className = 'col-add-btn'; addBtn.textContent = '＋候補';
+    addBtn.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openMovePool_(col, null); });
+    head.appendChild(addBtn);
+    head.addEventListener('click', function () { selectDriver_(vid); });
     wrap.appendChild(head);
 
     var list = document.createElement('div');
     list.className = 'tl-items';
-    var items = col.items || [];
-    if (!items.length) {
-      var e = document.createElement('div'); e.className = 'lane-empty'; e.textContent = '予定はまだありません';
+    var keys = (S.draft && S.draft.columns[vid]) || [];
+    if (!keys.length) {
+      var e = document.createElement('div'); e.className = 'lane-empty'; e.textContent = '（＋候補から入れる）';
       list.appendChild(e);
     }
-    // ギャップ（＝挿入位置）ごとに「＋ここに追加」を置く。押した位置の直前タスク（先頭は head）へアンカーする（契約 §5）。
-    // 隣接タスクの 到着地→出発地（空の移動）は、同じギャップに控えめな矢印/線で示す（§0-7）。
-    list.appendChild(renderGap_(col, null, items[0] || null));   // 先頭（head）に追加
-    items.forEach(function (it, idx) {
-      list.appendChild(renderTimelineItem(col, it, idx, items.length, refMap));
-      list.appendChild(renderGap_(col, it, items[idx + 1] || null));   // このタスクの後ろに追加
+    // ギャップ（＝挿入位置）に小さな「＋」だけを置く（T1 修正：A→B の候補表示は出さない）。
+    list.appendChild(renderGap_(col, 0));
+    keys.forEach(function (key, idx) {
+      list.appendChild(renderTaskRow_(col, key, idx, refMap));
+      list.appendChild(renderGap_(col, idx + 1));
     });
-    attachColumnDrop_(list, col);   // ドラッグで列の末尾に落とす
     wrap.appendChild(list);
     return wrap;
   }
 
-  // ギャップ（挿入位置）：直前タスク prev の後ろに追加する「＋」。prev が null なら列の先頭（head）。
-  // prev と next の 到着地→出発地 が違えば、ドライバーだけの移動を控えめに示す（カードにはしない）。
-  function renderGap_(col, prev, next) {
+  // ギャップ（挿入位置 position）：小さな「＋」だけ。押すと、その位置に入れる候補をプールから選べる（案C）。
+  function renderGap_(col, position) {
     var g = document.createElement('div');
     g.className = 'tl-gap';
-    var from = prev ? String(prev.toPlace || '') : '';
-    var to = next ? String(next.fromPlace || '') : '';
-    if (from && to && from !== to) {
-      var mv = document.createElement('span');
-      mv.className = 'tl-conn-move';
-      mv.textContent = '🚐 ' + from + ' → ' + to;
-      g.appendChild(mv);
-    }
     var add = document.createElement('button');
-    add.type = 'button'; add.className = 'tl-add-gap';
-    add.textContent = '＋ ここに追加';
-    var anchor = anchorAfterItem_(prev);   // 直前タスクの後ろ（head/kind:ref, sub:1）
-    add.addEventListener('click', function () { openAddTaskSheet(col, anchor); });
+    add.type = 'button'; add.className = 'tl-add-gap'; add.textContent = '＋';
+    add.setAttribute('aria-label', 'ここに候補を入れる');
+    add.addEventListener('click', function () { selectDriver_(col.vehicleId); openMovePool_(col, position); });
     g.appendChild(add);
     return g;
   }
 
-  function renderTimelineItem(col, it, idx, total, refMap) {
+  // 下書きの1タスク行：順番番号（直接入力で並べ替え＝案B）＋本文＋（移動候補のみ）候補へ戻す×。
+  function renderTaskRow_(col, key, idx, refMap) {
+    var vid = col.vehicleId;
+    var it = (S.draft && S.draft.items[key]) || {};
     var sm = statusMeta(it.status);
     var row = document.createElement('div');
-    row.className = 'tl-item kind-' + it.kind + ' st-' + sm.cls + (it.source === 'manual' ? ' is-manual' : '');
-    row.dataset.key = it.key;
+    row.className = 'tl-item kind-' + it.kind + ' st-' + sm.cls + ((it.source === 'manual' || it.isNew) ? ' is-manual' : '');
+    row.dataset.key = key;
 
-    // 本文：移動タスクは「誰の移動か／出発→到着」を常に表示。それ以外は cardText。
+    var num = document.createElement('input');
+    num.type = 'number'; num.min = '1'; num.className = 'tl-num'; num.value = String(idx + 1);
+    num.setAttribute('inputmode', 'numeric'); num.setAttribute('aria-label', '順番');
+    num.addEventListener('click', function (e) { e.stopPropagation(); });
+    num.addEventListener('change', function () {
+      var n = Math.round(Number(num.value));
+      if (!isFinite(n) || n < 1) { afterDraftChange_(); return; }
+      draftReorder_(S.draft, vid, key, n - 1);
+      afterDraftChange_();
+    });
+
+    var body = document.createElement('div');
+    body.className = 'tl-body';
     var mainHtml;
     if (it.kind === 'leg') {
       mainHtml = '<div class="tl-cleaner">' + esc(it.cleaner || '清掃員') + '</div>' +
@@ -1806,19 +2040,33 @@
     } else {
       mainHtml = '<div class="tl-route">' + esc(it.cardText || '') + '</div>';
     }
-    var body = document.createElement('div');
-    body.className = 'tl-body';
     body.innerHTML = mainHtml +
       '<div class="tl-meta">' +
-        '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>' +
+        (it.isNew ? '<span class="draft-new">未反映</span>' : '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>') +
         (it.waiting ? '<span class="tl-wait">待機</span>' : '') +
-        (it.source === 'manual' ? '<span class="manual-mark">手動</span>' : '') +
       '</div>';
-    body.addEventListener('click', function () { openTimelineItem(col, it, refMap); });
+    body.addEventListener('click', function () { openTimelineItemByKey_(col, key, refMap); });
 
+    row.appendChild(num);
     row.appendChild(body);
-    attachItemDrag_(row, col, it);   // ドラッグで並べ替え／別の車へ（▲▼ は作らない）
+
+    // 移動候補（leg）は「候補に戻す」で下書きから外せる（押し出し式の詰め）。既存の動きは編集シートから消す。
+    if (it.kind === 'leg') {
+      var del = document.createElement('button');
+      del.type = 'button'; del.className = 'tl-remove'; del.textContent = '×';
+      del.setAttribute('aria-label', '候補に戻す');
+      del.addEventListener('click', function (e) { e.stopPropagation(); draftRemoveKey_(S.draft, key); afterDraftChange_(); });
+      row.appendChild(del);
+    }
     return row;
+  }
+
+  // 行タップ→既存の編集シート（下書きの新規候補はまだ保存前なので案内だけ）。
+  function openTimelineItemByKey_(col, key, refMap) {
+    var it = S.draft && S.draft.items[key];
+    if (!it) return;
+    if (it.isNew) { toast('この候補は下書きです（反映は次段 T3 で保存）'); return; }
+    openTimelineItem(col, it, refMap);
   }
 
   function openTimelineItem(col, it, refMap) {
@@ -1838,114 +2086,132 @@
     if (it.kind === 'leg') openLegItemSheet(col, it);
   }
 
-  // ── ドラッグ（HTML5 DnD）：動き・レッグを同じ列で並べ替え／別の車の列へ移動 ──
-  function attachItemDrag_(row, col, it) {
-    row.setAttribute('draggable', 'true');
-    row.addEventListener('dragstart', function (e) {
-      S.drag = { key: it.key, kind: it.kind, ref: it.ref, vehicleId: col.vehicleId };
-      row.classList.add('dragging');
-      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', it.key); } catch (x) {}
-    });
-    row.addEventListener('dragend', function () { row.classList.remove('dragging'); S.drag = null; });
-    row.addEventListener('dragover', function (e) {
-      if (!S.drag || S.drag.key === it.key) return;
-      e.preventDefault(); e.stopPropagation(); row.classList.add('drag-over');
-    });
-    row.addEventListener('dragleave', function () { row.classList.remove('drag-over'); });
-    row.addEventListener('drop', function (e) {
-      e.preventDefault(); e.stopPropagation(); row.classList.remove('drag-over');
-      if (!S.drag || S.drag.key === it.key) return;
-      tlDropBeforeItem(col, it);   // この行の「前」に落とす
-    });
-  }
-  function attachColumnDrop_(list, col) {
-    list.addEventListener('dragover', function (e) { if (S.drag) { e.preventDefault(); } });
-    list.addEventListener('drop', function (e) {
-      if (!S.drag) return;
-      e.preventDefault();
-      tlDropAtEnd(col);           // 列の末尾に落とす
+  // ── T2：下書き帯（未反映の件数・破棄。反映=保存は次段 T3）──
+  function renderDraftBar_() {
+    var bar = $('draft-bar');
+    if (!bar) return;
+    var diff = (S.draft && S.baseline) ? draftDiff_(S.draft, S.baseline) : { count: 0, dirty: false };
+    if (S.lane !== 'vehicles' || !diff.dirty) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    bar.innerHTML =
+      '<span class="draft-bar-text">📝 未反映 ' + diff.count + ' 件</span>' +
+      '<button class="draft-reflect" id="draft-reflect" disabled>反映（次段）</button>' +
+      '<button class="draft-discard" id="draft-discard">破棄</button>';
+    $('draft-discard').addEventListener('click', function () {
+      S.draft = cloneDraft_(S.baseline); afterDraftChange_(); toast('下書きを破棄しました');
     });
   }
 
-  // ドロップ先の列 items（ドラッグ中アイテムを除く）から、アイテム before の直前にアンカーを作って保存。
-  function tlDropBeforeItem(col, beforeItem) {
-    var items = (col.items || []).filter(function (x) { return x.key !== S.drag.key; });
-    var pos = 0; for (var i = 0; i < items.length; i++) { if (items[i].key === beforeItem.key) { pos = i; break; } }
-    tlApplyDrop(col, pos);
+  // ── T2：移動候補プール（全車共通。別ドライバーへは選び直すだけ。契約 §3・§3-候補・§4）──
+  // insertPosition…挿入する位置（0=先頭）。null なら列の末尾に追加（案A のタップ採番）。
+  function openMovePool_(col, insertPosition) {
+    var guard = canAddTask_(col);
+    if (!guard.ok) { toast(guard.message); return; }
+    var vid = col.vehicleId;
+    var geo = S.geo || [];
+    var pool = buildMovePool_(S.real).map(function (c) { return enrichPoolCand_(c, geo); });
+    // 距離の起点＝この列の最後のタスクの行き先（無ければ倉庫＝座標なしでエリア順にフォールバック）
+    var keys = (S.draft.columns[vid] || []);
+    var origin = null;
+    for (var i = keys.length - 1; i >= 0; i--) {
+      var last = S.draft.items[keys[i]];
+      if (last && last.toPlace) { origin = geoOf_(geo, last.toPlace); break; }
+    }
+    var sorted = sortCandsByDistance_(pool, origin);
+    var areas = [];
+    sorted.forEach(function (c) { if (c.area && areas.indexOf(c.area) < 0) areas.push(c.area); });
+    if (S.poolArea !== '__all__' && areas.indexOf(S.poolArea) < 0) S.poolArea = '__all__';
+    renderPoolSheet_(col, insertPosition, sorted, areas);
   }
-  function tlDropAtEnd(col) {
-    var items = (col.items || []).filter(function (x) { return x.key !== S.drag.key; });
-    tlApplyDrop(col, items.length);
-  }
-  // col（落とす列）の position に、ドラッグ中アイテムを置く＝押し出し式の挿入（入れ替えではない）。
-  // その列を「チェーン」で並べ直し（1件動かしても前後が1つずつずれる）、変わったアンカーだけ保存する。
-  // 別の車へ移したときは、持ち主（移動=driver／動き=vehicleOrDriver）を相手に変え、元の列も並べ直す。
-  function tlApplyDrop(col, position) {
-    var d = S.drag; S.drag = null;
-    if (!d) return;
-    var crossColumn = (d.vehicleId !== col.vehicleId);
-    var moved = { key: d.key, kind: d.kind, ref: d.ref };
 
-    // ref → { anchor, owner? } を集める（owner は別列へ移した当該タスクだけに付ける）
-    var moveUpd = {}, legUpd = {};
-    function collect(items, movedOwner) {
-      chainAnchors_(items).forEach(function (e) {
-        var rec = { anchor: e.anchor };
-        if (movedOwner != null && e.key === moved.key) rec.owner = movedOwner;
-        if (e.kind === 'move') moveUpd[e.ref] = rec; else if (e.kind === 'leg') legUpd[e.ref] = rec;
+  function renderPoolSheet_(col, insertPosition, sorted, areas) {
+    var vid = col.vehicleId, pos = insertPosition;
+    var driverOf = {};
+    (S.model.timeline || []).forEach(function (c) { driverOf[c.vehicleId] = c.driver || c.vehicleId; });
+
+    var chips = '<button class="chip' + (S.poolArea === '__all__' ? ' active' : '') + '" data-area="__all__">すべて</button>' +
+      areas.map(function (a) {
+        return '<button class="chip' + (S.poolArea === a ? ' active' : '') + '" data-area="' + esc(a) + '">' + esc(a) + '</button>';
+      }).join('');
+    var mode = (insertPosition == null) ? '決めたい順にタップ＝1,2,3…' : 'ここに入れる候補をタップ';
+    openSheet(
+      '<div class="sheet-head"><div class="sheet-title">🧭 ' + esc(vid) + ' の候補（' + esc(col.driver || '未定') + '）</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div>' +
+      '<div class="sheet-sub">' + esc(mode) + '。別の列の候補は「今：担当」つき＝選ぶと移ります。</div>' +
+      '<div class="chip-row" id="pool-chips">' + chips + '</div>' +
+      '<div id="pool-list"></div>' +
+      '<div class="sheet-sec-title">そのほかの追加（すぐ保存）</div>' +
+      '<div class="opt-grid">' +
+      '<button class="opt-btn" id="pick-supply">🧺 リネン搬入</button>' +
+      '<button class="opt-btn" id="pick-return">🏭 倉庫に戻る</button>' +
+      '</div>');
+    $('x').addEventListener('click', closeSheet);
+
+    function paintList() {
+      var shown = (S.poolArea === '__all__') ? sorted : sorted.filter(function (c) { return (c.area || '') === S.poolArea; });
+      var groups = groupCandsByArea_(shown);
+      var html = groups.length ? groups.map(function (g) {
+        return '<div class="pool-group"><div class="pool-area">' + esc(g.area || '未分類') + '</div>' +
+          g.items.map(function (c) {
+            var ownerVid = draftOwnerOf_(S.draft, c.key);
+            var badge, cls = '';
+            if (ownerVid === vid) { badge = '<span class="pool-badge in">' + ((S.draft.columns[vid].indexOf(c.key)) + 1) + '</span>'; cls = ' picked'; }
+            else if (ownerVid) { badge = '<span class="pool-owner">今：' + esc(driverOf[ownerVid] || ownerVid) + '</span>'; }
+            else { badge = '<span class="pool-badge add">＋</span>'; }
+            return '<button class="pool-pick' + cls + '" data-key="' + esc(c.key) + '">' + badge +
+              '<span class="pool-main"><span class="pool-cleaner">' + esc(c.cleaner || '清掃員') + '</span>' +
+              '<span class="pool-route">' + esc(c.fromPlace || '—') + ' → ' + esc(c.toPlace || '—') + '</span></span>' +
+              (c.dependsOn ? '<span class="pool-wait">待機</span>' : '') + '</button>';
+          }).join('') + '</div>';
+      }).join('') : '<div class="lane-empty">候補はありません</div>';
+      $('pool-list').innerHTML = html;
+      Array.prototype.forEach.call($('pool-list').querySelectorAll('.pool-pick'), function (btn) {
+        btn.addEventListener('click', function () {
+          var c = findCand_(sorted, btn.dataset.key); if (!c) return;
+          var ownerVid = draftOwnerOf_(S.draft, c.key);
+          if (ownerVid === vid) { draftRemoveKey_(S.draft, c.key); }   // 同じ列を再タップ＝外す（詰め）
+          else {
+            var item = S.draft.items[c.key] || {
+              key: c.key, kind: 'leg', ref: c.ref, cleaner: c.cleaner, fromPlace: c.fromPlace, toPlace: c.toPlace,
+              cardText: legCardText_(c.cleaner, c.fromPlace, c.toPlace, c.dependsOn),
+              status: '', waiting: !!c.dependsOn, source: 'manual', owner: vid, isNew: c.isNew
+            };
+            draftPlace_(S.draft, vid, c.key, pos, item);
+            if (pos != null) pos++;   // 連続タップは直後へ差し込む
+          }
+          afterDraftChange_();
+          paintList();
+        });
       });
     }
-    // 落とす列：ドラッグ中を抜いて position に差し込む
-    var ownerForMoved = crossColumn ? (d.kind === 'leg' ? (col.driver || '') : (col.driver || col.vehicleId)) : null;
-    collect(reorderList_(col.items || [], d.key, position, moved), ownerForMoved);
-    // 別の車：元の列はドラッグ中を抜いて並べ直す（チェーンのつなぎ直し）
-    if (crossColumn) {
-      var srcCol = (S.model.timeline || []).filter(function (c) { return c.vehicleId === d.vehicleId; })[0];
-      if (srcCol) collect(reorderList_(srcCol.items || [], d.key, -1, null), null);
-    }
+    paintList();
 
-    // S.real の動き・レッグに、アンカーが実際に変わった行だけ当て込む（source=manual）
-    var movesChanged = false, legsChanged = false;
-    var movements = (S.real.movements || []).map(function (m) {
-      var u = moveUpd[String(m.moveId == null ? '' : m.moveId).trim()];
-      if (!u) return m;
-      if (sameAnchor_({ type: m.anchorType, ref: m.anchorRef, sub: m.anchorSub }, u.anchor) && u.owner == null) return m;
-      movesChanged = true;
-      var c = {}; for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) c[k] = m[k];
-      c.anchorType = u.anchor.type; c.anchorRef = u.anchor.ref; c.anchorSub = u.anchor.sub; c.source = 'manual';
-      if (u.owner != null) c.vehicleOrDriver = u.owner;
-      return c;
-    });
-    var legs = (S.real.legs || []).map(function (l) {
-      var u = legUpd[String(l.legId == null ? '' : l.legId).trim()];
-      if (!u) return l;
-      if (sameAnchor_({ type: l.anchorType, ref: l.anchorRef, sub: l.anchorSub }, u.anchor) && u.owner == null) return l;
-      legsChanged = true;
-      var c = {}; for (var k in l) if (Object.prototype.hasOwnProperty.call(l, k)) c[k] = l[k];
-      c.anchorType = u.anchor.type; c.anchorRef = u.anchor.ref; c.anchorSub = u.anchor.sub; c.source = 'manual';
-      if (u.owner != null) c.driver = u.owner;
-      return c;
+    Array.prototype.forEach.call($('pool-chips').querySelectorAll('.chip'), function (chip) {
+      chip.addEventListener('click', function () {
+        S.poolArea = chip.getAttribute('data-area');
+        Array.prototype.forEach.call($('pool-chips').querySelectorAll('.chip'), function (c2) { c2.classList.remove('active'); });
+        chip.classList.add('active');
+        paintList();
+      });
     });
 
-    if (movesChanged && legsChanged) commitReorderBoth_(movements, legs);   // 動き＋レッグ混在の列
-    else if (movesChanged) saveBoard(S.real.route || [], movements, null);
-    else if (legsChanged) saveLegs(legs);
-    // どちらも変化なし（同じ位置に落とした）＝保存しない
+    // リネン搬入・倉庫に戻るは従来どおり（すぐ保存）。挿入位置は列の最後の既存タスクの後ろ。
+    var anchor = anchorForDraftEnd_(vid);
+    $('pick-supply').addEventListener('click', function () { openSupplyTaskForm(col, anchor); });
+    $('pick-return').addEventListener('click', function () { openWarehouseReturnForm(col, anchor, null); });
   }
-
-  // 動き・レッグの両方が変わったとき：動き→成功したらレッグ、の順で保存（楽観ロックは別トークン）。
-  function commitReorderBoth_(movements, legs) {
-    OperatorApi.saveTaskLink(S.model.date, S.real.crew || [], S.real.route || [], movements, S.real.updatedAt)
-      .then(function (r1) {
-        if (!r1 || !r1.ok) {
-          if (r1 && r1.error === 'conflict') toast('ほかの人が先に保存しました。再読込します'); else toast('保存できませんでした');
-          load(true); return;
-        }
-        return OperatorApi.saveTransportLeg(S.today, legs, S.model.legsUpdatedAt).then(function (r2) {
-          if (!(r2 && r2.ok)) toast('保存できませんでした（レッグ）');
-          load(true);
-        });
-      }).catch(function () { toast('通信エラー'); load(true); });
+  function findCand_(list, key) {
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return null;
+  }
+  // 列の最後の「保存済み」タスクの後ろのアンカー（リネン/倉庫の即保存の挿入位置）。無ければ head。
+  function anchorForDraftEnd_(vid) {
+    var keys = (S.draft.columns[vid] || []);
+    for (var i = keys.length - 1; i >= 0; i--) {
+      var it = S.draft.items[keys[i]];
+      if (it && it.ref && !it.isNew) return anchorAfterItem_({ kind: it.kind, ref: it.ref });
+    }
+    return anchorAfterItem_(null);
   }
 
   // レッグ（清掃員の移動）アイテムの編集シート：担当ドライバー・この移動を消す。
@@ -1974,28 +2240,6 @@
       var legs = (S.real.legs || []).filter(function (l) { return String(l.legId || '') !== it.ref; });
       saveLegs(legs);
     });
-  }
-
-  // 「＋ここに追加」：移動／リネン搬入／倉庫に戻る のピッカー。挿入位置（anchor）は押したギャップから渡す（契約 §5）。
-  function openAddTaskSheet(col, anchor) {
-    // 軽①：ドライバー未定の車は、足しても併合（driver 一致）から外れて出ないので、追加させず先に担当を決めてもらう。
-    var guard = canAddTask_(col);
-    if (!guard.ok) { toast(guard.message); return; }
-    anchor = anchor || anchorAfterItem_(null);   // 保険：先頭（head）
-    var html =
-      '<div class="sheet-head"><div class="sheet-title">＋ ' + esc(col.vehicleId) + ' に追加</div>' +
-      '<button class="sheet-close" id="x">閉じる</button></div>' +
-      '<div class="sheet-sub">追加するタスクを選びます（' + esc(col.driver || '未定') + ' の押した位置に入ります）。</div>' +
-      '<div class="opt-grid">' +
-      '<button class="opt-btn" id="pick-move">🧭 移動タスク</button>' +
-      '<button class="opt-btn" id="pick-supply">🧺 リネン搬入</button>' +
-      '<button class="opt-btn wide" id="pick-return">🏭 倉庫に戻る</button>' +
-      '</div>';
-    openSheet(html);
-    $('x').addEventListener('click', closeSheet);
-    $('pick-move').addEventListener('click', function () { openMoveTaskForm(col, anchor); });
-    $('pick-supply').addEventListener('click', function () { openSupplyTaskForm(col, anchor); });
-    $('pick-return').addEventListener('click', function () { openWarehouseReturnForm(col, anchor, null); });
   }
 
   // 倉庫に戻る：理由（5択）を選ぶ。その他のときだけ自由記述欄。理由を選ぶまで追加できない。
@@ -2044,33 +2288,6 @@
           $('wr-save'));
       }
     });
-  }
-
-  // 移動タスク：未配置の候補（「〇〇：A → B」）から選んで入れる（手入力は無し。待機は自動）。
-  function openMoveTaskForm(col, anchor) {
-    OperatorApi.getAddCandidates(S.today, col.vehicleId).then(function (res) {
-      var cands = (res && res.ok && res.move) ? res.move : [];
-      var listHtml = cands.length
-        ? '<div class="cand-list">' + cands.map(function (c, i) {
-            return '<button class="cand-item cand-pick" data-i="' + i + '">' +
-              '<div class="cand-route">' + esc(c.cleaner || '清掃員') + '：' + esc(c.fromPlace || '—') + ' → ' + esc(c.toPlace || '—') + '</div>' +
-              (c.dependsOn ? '<div class="cand-note">待機（清掃が終わりしだい出発）</div>' : '') +
-            '</button>'; }).join('') + '</div>'
-        : '<div class="lane-empty">追加できる移動の候補はありません</div>';
-      openSheet('<div class="sheet-head"><div class="sheet-title">🧭 移動タスクを追加</div>' +
-        '<button class="sheet-close" id="x">閉じる</button></div>' +
-        '<div class="sheet-sub">未配置の候補から選びます。待機は自動で付きます。</div>' + listHtml);
-      $('x').addEventListener('click', closeSheet);
-      Array.prototype.forEach.call($('sheet').querySelectorAll('.cand-pick'), function (btn) {
-        btn.addEventListener('click', function () {
-          var c = cands[Number(btn.dataset.i)]; if (!c) return;
-          var legs = buildMoveTaskLegs_(S.real.legs || [],
-            { cleaner: c.cleaner, fromPlace: c.fromPlace, toPlace: c.toPlace, driver: col.driver || '',
-              wait: !!c.dependsOn || c.dependsOn === undefined }, anchor);
-          saveLegs(legs);
-        });
-      });
-    }).catch(function () { toast('候補を取得できませんでした'); });
   }
 
   // リネン搬入：候補は「まだ清掃が終わっていない・未配置の物件」だけ。選んで入れる。
@@ -2721,7 +2938,7 @@
         vehicles: [
           { vehicleId: '車A', slot: 'AM', driver: 'ドライバーA', passengers: ['清掃員W'] },
           { vehicleId: '車B', slot: 'AM', driver: 'ドライバーB', passengers: [] },
-          { vehicleId: '車C', slot: 'PM', driver: '', passengers: [] }
+          { vehicleId: '車C', slot: 'PM', driver: 'ドライバーC', passengers: [] }
         ],
         crew: [
           { uid: 'U1', propertyName: 'A01', cleaner: '清掃員X', role: 'LEAD', cleanerOrder: 1 },
@@ -2772,8 +2989,9 @@
         { propertyName: 'A01', uid: 'U1', staff: '清掃員X', order: 1 },
         { propertyName: 'A02', uid: 'U2', staff: '清掃員Y', order: 1 },
         { propertyName: 'B01', uid: 'U3', staff: '清掃員Z', order: 1 },
-        { propertyName: 'B02', uid: 'U4', staff: '',        order: 1 },
-        { propertyName: 'C01', uid: 'U5', staff: '清掃員Y', order: 2 }
+        { propertyName: 'B02', uid: 'U4', staff: '清掃員Z', order: 2 },
+        { propertyName: 'C01', uid: 'U5', staff: '清掃員Y', order: 2 },
+        { propertyName: 'A03', uid: 'U6', staff: '清掃員Y', order: 3 }
       ];
       // 清掃員Y の移動（auto）。手で付けた manual も1件入れて、候補で差し替えないことを示す。
       legs = [
@@ -2811,9 +3029,14 @@
         return resolve(clone(s));
       },
       getPropertyGeo: function (date) {
+        // T2 の候補プール（エリア別のまとまり・近い順）のデモ用に、エリアと座標を複数持たせる。
         return resolve({ ok: true, date: date, props: [
-          { name: 'A01', lat: 35.1, lng: 139.1, area: '東京A', address: '東京都・架空1-1', assignee: '清掃員X', status: '清掃中', linen: true, linenStatus: '指示済み' },
-          { name: 'B01', lat: 35.2, lng: 139.2, area: '東京B', address: '東京都・架空2-2', assignee: '清掃員Z', status: '予定', linen: false, linenStatus: '' }
+          { name: 'A01', lat: 35.710, lng: 139.802, area: '墨田', address: '東京都墨田区・架空1-1', assignee: '清掃員X', status: '清掃中', linen: true, linenStatus: '指示済み' },
+          { name: 'A02', lat: 35.712, lng: 139.806, area: '墨田', address: '東京都墨田区・架空1-2', assignee: '清掃員Y', status: '予定', linen: false, linenStatus: '' },
+          { name: 'A03', lat: 35.700, lng: 139.812, area: '墨田', address: '東京都墨田区・架空1-3', assignee: '清掃員Y', status: '予定', linen: false, linenStatus: '' },
+          { name: 'B01', lat: 35.672, lng: 139.817, area: '江東', address: '東京都江東区・架空2-1', assignee: '清掃員Z', status: '予定', linen: false, linenStatus: '' },
+          { name: 'B02', lat: 35.669, lng: 139.823, area: '江東', address: '東京都江東区・架空2-2', assignee: '清掃員Z', status: '予定', linen: false, linenStatus: '' },
+          { name: 'C01', lat: 35.714, lng: 139.780, area: '台東', address: '東京都台東区・架空3-1', assignee: '清掃員Y', status: '予定', linen: false, linenStatus: '' }
         ]});
       },
       getCandidates: function () {
@@ -2961,6 +3184,20 @@
       buildSupplyTaskMovements_: buildSupplyTaskMovements_,
       buildMoveTaskLegs_: buildMoveTaskLegs_,
       applyInitAnchors_: applyInitAnchors_,
+      // T2：下書き（columns[]）＋移動候補プール
+      haversineKm_: haversineKm_,
+      geoOf_: geoOf_,
+      buildDraftFromTimeline_: buildDraftFromTimeline_,
+      cloneDraft_: cloneDraft_,
+      draftOwnerOf_: draftOwnerOf_,
+      draftRemoveKey_: draftRemoveKey_,
+      draftPlace_: draftPlace_,
+      draftReorder_: draftReorder_,
+      buildMovePool_: buildMovePool_,
+      enrichPoolCand_: enrichPoolCand_,
+      sortCandsByDistance_: sortCandsByDistance_,
+      groupCandsByArea_: groupCandsByArea_,
+      draftDiff_: draftDiff_,
       WAREHOUSE_RETURN_REASONS: WAREHOUSE_RETURN_REASONS,
       isWarehouseReturnReason_: isWarehouseReturnReason_,
       warehouseReturnCardText_: warehouseReturnCardText_,
