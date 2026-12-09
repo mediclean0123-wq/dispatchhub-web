@@ -166,11 +166,26 @@
       border-radius: 999px; padding: 0.4rem 0.75rem; font-size: 0.82rem; font-weight: bold; cursor: pointer;
     }
     .car-tabs button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
-    .timeline { padding: 0.6rem; display: flex; flex-direction: column; gap: 0.8rem; }
+    /* 車の切り替えタブは出さない（列を全員ぶん横並びにするので不要）。「前日から初期値」ボタンだけ残す。 */
+    #car-tabs .car-tab:not(.tl-init-btn) { display: none; }
+    /* ── 車ごとの横並びテーブル（T1：列＝ドライバー・ヘッダー固定・横スクロール＋スナップ）──
+       スマホ（iPhone / LINE ブラウザ）でも全ドライバーの列を横に並べ、1画面に約2.5人分（40vw）。
+       横スクロールはこのコンテナだけ・縦スクロールは各列の中だけ（縦横の競合を避ける）。
+       列の高さは画面下まで（fitTimelineHeight_）。 */
+    .timeline {
+      padding: 0.6rem; display: flex; flex-direction: row; flex-wrap: nowrap;
+      align-items: stretch; gap: 0.6rem;
+      overflow-x: auto; overflow-y: hidden;
+      scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+    }
     .tl-col {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+      flex: 0 0 40vw; max-width: 40vw; scroll-snap-align: start;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden auto; -webkit-overflow-scrolling: touch;
       display: flex; flex-direction: column;
     }
+    /* 列の名前バー（ドライバー名）は列の中で上に固定：縦に長くても誰の列か分かる */
+    .tl-col .veh-head { position: sticky; top: 0; z-index: 2; }
     .tl-items { display: flex; flex-direction: column; padding: 0.2rem 0; min-height: 2rem; }
     .tl-item {
       display: flex; align-items: flex-start; gap: 0.5rem;
@@ -209,14 +224,9 @@
     }
     .tl-add-gap:active { background: #e3efff; }
     .sw-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; font-size: 0.86rem; }
-    /* スマホ（狭い画面）：選んだ車の列だけ出す（タブで切り替え） */
-    .tl-col:not(.is-current-car) { display: none; }
-    /* PC（広い画面）：車の切り替えタブは隠し（列を全部出すので不要）、初期値ボタンは残す。列は横並び。 */
+    /* PC（広い画面）：列は固定幅にして一度に多く見せる（横並びの土台は共通） */
     @media (min-width: 820px) {
-      #car-tabs .car-tab:not(.tl-init-btn) { display: none; }
-      .timeline { flex-direction: row; align-items: flex-start; overflow-x: auto; }
-      .tl-col { flex: 0 0 20rem; }
-      .tl-col:not(.is-current-car) { display: flex; }
+      .tl-col { flex-basis: 22rem; max-width: 22rem; }
     }
 
     /* ── レッグ直し候補の確認リスト ── */
@@ -1620,6 +1630,21 @@
     Array.prototype.forEach.call($('lane-switch').querySelectorAll('button'), function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-lane') === S.lane);
     });
+    fitTimelineHeight_();
+  }
+
+  // ドライバー別テーブル（T1）：タイムラインを画面下部（下部バーの上）までの高さに収め、
+  // 列の中だけを縦スクロールにする。これで列が縦に長くてもドライバー名バー（sticky）が残る。
+  function fitTimelineHeight_() {
+    var tl = $('timeline');
+    if (!tl) return;
+    var lane = $('lane-vehicles');
+    if (lane && lane.hidden) return;   // 車レーンが隠れているときは測らない（高さが取れない）
+    var rect = tl.getBoundingClientRect();
+    var bar = $('bottombar');
+    var barH = (bar && !bar.hidden) ? bar.getBoundingClientRect().height : 0;
+    var h = (window.innerHeight || document.documentElement.clientHeight) - rect.top - barH - 4;
+    tl.style.height = (h > 160 ? h : 160) + 'px';   // 下限 160px（極端に潰れないように）
   }
 
   function setLane(lane) {
@@ -2599,6 +2624,10 @@
       var lane = e.target && e.target.getAttribute && e.target.getAttribute('data-lane');
       if (lane) setLane(lane);
     });
+
+    // 画面の回転・リサイズでドライバー別テーブルの高さを測り直す（列の縦スクロール域を保つ）
+    window.addEventListener('resize', fitTimelineHeight_);
+    if ('onorientationchange' in window) window.addEventListener('orientationchange', fitTimelineHeight_);
 
     // 背景タップで閉じる
     $('sheet-backdrop').addEventListener('click', function (e) {
