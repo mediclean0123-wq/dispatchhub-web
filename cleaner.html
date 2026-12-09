@@ -130,6 +130,36 @@
     .badge-almost   { background: #fef3c7; color: #92400e; }
     .badge-problem  { background: #fee2e2; color: #991b1b; }
 
+    /* ── 一覧：今日の持ち出し備品まとめ ── */
+    .supply-summary-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 0;
+    }
+    .supply-summary-head {
+      display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.75rem 1rem; cursor: pointer; list-style: none;
+      font-weight: bold; font-size: 0.95rem;
+    }
+    .supply-summary-head::-webkit-details-marker { display: none; }
+    .supply-summary-head::after {
+      content: '▾'; margin-left: auto; color: var(--muted);
+      transition: transform 0.15s;
+    }
+    .supply-summary-card:not([open]) .supply-summary-head::after { transform: rotate(-90deg); }
+    .supply-summary-date { font-weight: normal; font-size: 0.85rem; color: var(--muted); }
+    .supply-summary-body {
+      padding: 0 1rem 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;
+    }
+    .supply-summary-row { font-size: 0.9rem; line-height: 1.4; }
+    .supply-summary-item { font-weight: bold; }
+    .supply-summary-count { color: var(--blue); font-weight: bold; margin: 0 0.35rem; }
+    .supply-summary-props { color: var(--muted); }
+    .supply-pending-badge {
+      display: inline-block; background: #fef3c7; color: #92400e;
+      font-size: 0.78rem; font-weight: bold; padding: 1px 7px;
+      border-radius: 10px; flex-shrink: 0;
+    }
+
     /* ── 詳細 ── */
     #detail-view { padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
 
@@ -460,6 +490,8 @@
       errLockTimeout:      '処理が混み合っています。しばらくしてから再試行してください。',
       empty:               '今日の担当物件はありません。',
       emptyDay:            'この日の担当物件はありません。',
+      supplySummaryTitle:  '📦 今日の持ち出し備品',
+      supplyPendingBadge:  function(n) { return '📦 ' + n; },
       // 日付ナビ（date-nav）
       navPrevDay:          '‹ 前日',
       navNextDay:          '翌日 ›',
@@ -606,6 +638,8 @@
       errLockTimeout:      'Server busy. Please try again.',
       empty:               'No assignments for today.',
       emptyDay:            'No assignments for this day.',
+      supplySummaryTitle:  '📦 Supplies to bring today',
+      supplyPendingBadge:  function(n) { return '📦 ' + n; },
       // Date navigation (date-nav)
       navPrevDay:          '‹ Prev',
       navNextDay:          'Next ›',
@@ -758,7 +792,7 @@
   ];
 
   // ── ユーティリティ ───────────────────────────────────────────────────
-  var CFG = window.DISPATCH_CONFIG;
+  var CFG = (typeof window !== 'undefined' && window.DISPATCH_CONFIG) || {};
 
   function today() {
     return ymdOf(new Date());
@@ -880,6 +914,47 @@
   }
 
   function nowIso() { return new Date().toISOString(); }
+
+  // ── 純関数（Node テスト用にエクスポート）──────────────────────────────
+  // その日の全担当物件の PENDING 備品を品目ごとにまとめる（一覧トップの「今日の持ち出し備品」用）。
+  // 1件=1個なので count=PENDING 件数、properties=その品目が必要な物件名（重複なし・出現順）。
+  // 返り値は件数の多い順、同数は品目名の昇順（表示の安定のため）。
+  function buildSupplySummary(rows) {
+    var map = {};
+    var order = [];
+    (rows || []).forEach(function(row) {
+      var pn = (row && row.propertyName != null) ? String(row.propertyName) : '';
+      var srs = (row && row.supplyRequests) || [];
+      srs.forEach(function(sr) {
+        if (!sr || sr.status !== 'PENDING') return;
+        var item = (sr.item != null) ? String(sr.item) : '';
+        if (!item) return;
+        if (!map[item]) {
+          map[item] = { item: item, count: 0, properties: [], seen: {} };
+          order.push(item);
+        }
+        var e = map[item];
+        e.count++;
+        if (pn && !e.seen[pn]) { e.seen[pn] = true; e.properties.push(pn); }
+      });
+    });
+    var out = order.map(function(item) {
+      var e = map[item];
+      return { item: e.item, count: e.count, properties: e.properties };
+    });
+    out.sort(function(a, b) {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.item < b.item ? -1 : (a.item > b.item ? 1 : 0);
+    });
+    return out;
+  }
+
+  // 1物件の PENDING 備品の件数（DELIVERED・繰り越しは数えない）。一覧の各物件カードの 📦 表示用。
+  function countPendingSupplies(supplyRequests) {
+    return ((supplyRequests || []).filter(function(sr) {
+      return sr && sr.status === 'PENDING';
+    })).length;
+  }
 
   // ── 状態 ────────────────────────────────────────────────────────────
   var S = {
@@ -1025,9 +1100,31 @@
       el.innerHTML = '<div class="empty-msg">' + escHtml(isViewToday() ? t('empty') : t('emptyDay')) + '</div>';
       return;
     }
-    el.innerHTML = S.rows.map(function(row, idx) {
+    // 今日の持ち出し備品まとめ（PENDING が1件以上あるときだけ出す。初期は開いた状態）
+    var summary = buildSupplySummary(S.rows);
+    var summaryHtml = '';
+    if (summary.length) {
+      var rowsHtml = summary.map(function(s) {
+        return '<div class="supply-summary-row">' +
+          '<span class="supply-summary-item">' + escHtml(s.item) + '</span>' +
+          '<span class="supply-summary-count">×' + escHtml(String(s.count)) + '</span>' +
+          '<span class="supply-summary-props">' + escHtml(s.properties.join(' / ')) + '</span>' +
+        '</div>';
+      }).join('');
+      summaryHtml =
+        '<details class="supply-summary-card" open>' +
+          '<summary class="supply-summary-head">' +
+            '<span class="supply-summary-title">' + escHtml(t('supplySummaryTitle')) + '</span>' +
+            '<span class="supply-summary-date">' + escHtml(S.viewDate || '') + '</span>' +
+          '</summary>' +
+          '<div class="supply-summary-body">' + rowsHtml + '</div>' +
+        '</details>';
+    }
+
+    el.innerHTML = summaryHtml + S.rows.map(function(row, idx) {
       var prog   = row.progress || {};
       var status = prog.status || 'TODO';
+      var pendingCount = countPendingSupplies(row.supplyRequests);
       return '<div class="prop-card" data-idx="' + idx + '">' +
         '<div class="order">' + escHtml(String(row.order || idx + 1)) + '</div>' +
         '<div class="info">' +
@@ -1036,6 +1133,7 @@
             (row.checkinTime ? escHtml(t('checkinTime') + ' ' + row.checkinTime) : '') +
           '</div>' +
         '</div>' +
+        (pendingCount > 0 ? '<span class="supply-pending-badge">' + escHtml(t('supplyPendingBadge')(pendingCount)) + '</span>' : '') +
         '<span class="badge badge-' + status.toLowerCase() + '">' + escHtml(t(status)) + '</span>' +
         (row.photoUnconfirmed ? '<span class="photo-unconfirmed-badge">' + escHtml(t('photoUnconfirmedBadge')) + '</span>' : '') +
         '<span class="chevron">›</span>' +
@@ -2181,18 +2279,29 @@
   }
 
   // ── LIFF 初期化 ──────────────────────────────────────────────────────
-  setLoading(t('loading'));
-  liff.init({ liffId: CFG.CLEANER_LIFF_ID }).then(function() {
-    if (!liff.isLoggedIn()) { liff.login(); return; }
-    S.idToken  = liff.getIDToken();
-    S.today    = today();
-    S.viewDate = S.today;        // 初期表示は必ず今日
-    attachDateNavHandlers();
-    loadSchedule();
-    loadAssignedDays();
-  }).catch(function(err) {
-    showError(t('errLoad') + (err.message ? ' (' + err.message + ')' : ''));
-  });
+  // ブラウザ（LIFF あり）のときだけ起動する。Node テストでは走らせない。
+  if (typeof document !== 'undefined' && typeof liff !== 'undefined') {
+    setLoading(t('loading'));
+    liff.init({ liffId: CFG.CLEANER_LIFF_ID }).then(function() {
+      if (!liff.isLoggedIn()) { liff.login(); return; }
+      S.idToken  = liff.getIDToken();
+      S.today    = today();
+      S.viewDate = S.today;        // 初期表示は必ず今日
+      attachDateNavHandlers();
+      loadSchedule();
+      loadAssignedDays();
+    }).catch(function(err) {
+      showError(t('errLoad') + (err.message ? ' (' + err.message + ')' : ''));
+    });
+  }
+
+  // Node テスト用の純関数エクスポート（ブラウザでは no-op）
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      buildSupplySummary: buildSupplySummary,
+      countPendingSupplies: countPendingSupplies
+    };
+  }
 </script>
 <div id="photo-modal-container" hidden></div>
 </body>
