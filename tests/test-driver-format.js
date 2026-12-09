@@ -10,7 +10,7 @@
 
 const assert = require('assert');
 const {
-  slotLabelOf_, firstLinenCutoffCount_, buildSlotView_, buildDayView_, ymd_, addDays_
+  slotLabelOf_, firstLinenCutoffCount_, buildSlotView_, buildDayView_, ymd_, addDays_, cleanLiffUrl_
 } = require('../driver.js');
 
 let passed = 0;
@@ -94,6 +94,25 @@ test('前後の日付', function () {
 });
 test('ymd_ は0埋め', function () {
   assert.strictEqual(ymd_(new Date(2026, 0, 3)), '2026-01-03');
+});
+
+console.log('\ncleanLiffUrl_（LIFF ログイン後に URL のトークンを消す）');
+test('query・hash を落として pathname だけにする（access_token / id_token を残さない）', function () {
+  var url = cleanLiffUrl_({
+    pathname: '/driver.html',
+    search: '?access_token=AAA&id_token=BBB&liff.state=%2F',
+    hash: '#access_token=CCC&id_token=DDD'
+  });
+  assert.strictEqual(url, '/driver.html');
+  assert.ok(url.indexOf('access_token') < 0, 'access_token が残らない');
+  assert.ok(url.indexOf('id_token') < 0, 'id_token が残らない');
+  assert.ok(url.indexOf('liff.state') < 0, 'liff.state が残らない');
+  assert.ok(url.indexOf('#') < 0 && url.indexOf('?') < 0, 'query/hash の記号も残らない');
+});
+test('pathname が無いときは "/"', function () {
+  assert.strictEqual(cleanLiffUrl_({ search: '?access_token=x' }), '/');
+  assert.strictEqual(cleanLiffUrl_({ pathname: '' }), '/');
+  assert.strictEqual(cleanLiffUrl_(null), '/');
 });
 
 console.log('\n' + passed + ' passed');

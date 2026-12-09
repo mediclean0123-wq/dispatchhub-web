@@ -71,6 +71,15 @@
     return ymd_(d);
   }
 
+  // LIFF ログインの後、URL に残るトークン類（access_token / id_token / liff.state などが
+  // query・hash に付く）を履歴から消すための「きれいな URL」を返す。純関数（Node テスト用）。
+  // この画面は query を使わないので、search・hash は丸ごと落として pathname だけにする。
+  // pathname が取れないときは '/'。
+  function cleanLiffUrl_(loc) {
+    loc = loc || {};
+    return (loc.pathname != null && loc.pathname !== '') ? String(loc.pathname) : '/';
+  }
+
   // ── Node テスト用エクスポート（ブラウザでは無視される）──────────
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -80,7 +89,8 @@
       buildSlotView_: buildSlotView_,
       buildDayView_: buildDayView_,
       ymd_: ymd_,
-      addDays_: addDays_
+      addDays_: addDays_,
+      cleanLiffUrl_: cleanLiffUrl_
     };
     return; // Node ではここまで（DOM 糊付けは読み込まない）
   }
@@ -175,6 +185,11 @@
     liff.init({ liffId: CFG.DRIVER_LIFF_ID }).then(function () {
       if (!liff.isLoggedIn()) { liff.login(); return; }
       S.idToken  = liff.getIDToken();
+      // LIFF ログインで URL に付くトークン類（access_token / id_token / liff.state などの
+      // query・hash）を履歴から消す。idToken は S に取り込み済みなので URL には残さない。
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', cleanLiffUrl_(window.location));
+      }
       S.today    = ymd_(new Date());
       S.viewDate = S.today;
       attachNav_();
