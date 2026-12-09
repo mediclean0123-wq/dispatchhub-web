@@ -148,8 +148,16 @@
     .supply-summary-card:not([open]) .supply-summary-head::after { transform: rotate(-90deg); }
     .supply-summary-date { font-weight: normal; font-size: 0.85rem; color: var(--muted); }
     .supply-summary-body {
-      padding: 0 1rem 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;
+      padding: 0 1rem 0.75rem; display: flex; flex-direction: column; gap: 0.35rem;
     }
+    .supply-summary-section-title {
+      font-size: 0.78rem; font-weight: bold; color: var(--muted);
+      text-transform: none; margin-top: 0.5rem;
+    }
+    .supply-summary-section-title:first-child { margin-top: 0; }
+    .supply-by-prop-row { font-size: 0.9rem; line-height: 1.4; }
+    .supply-by-prop-name { font-weight: bold; }
+    .supply-by-prop-items { color: var(--muted); margin-left: 0.35rem; }
     .supply-summary-row { font-size: 0.9rem; line-height: 1.4; }
     .supply-summary-item { font-weight: bold; }
     .supply-summary-count { color: var(--blue); font-weight: bold; margin: 0 0.35rem; }
@@ -491,6 +499,8 @@
       empty:               '今日の担当物件はありません。',
       emptyDay:            'この日の担当物件はありません。',
       supplySummaryTitle:  '📦 今日の持ち出し備品',
+      supplySummaryByProp: '物件ごと',
+      supplySummaryByItem: '品目ごとの合計',
       supplyPendingBadge:  function(n) { return '📦 ' + n; },
       // 日付ナビ（date-nav）
       navPrevDay:          '‹ 前日',
@@ -639,6 +649,8 @@
       empty:               'No assignments for today.',
       emptyDay:            'No assignments for this day.',
       supplySummaryTitle:  '📦 Supplies to bring today',
+      supplySummaryByProp: 'By property',
+      supplySummaryByItem: 'By item (total)',
       supplyPendingBadge:  function(n) { return '📦 ' + n; },
       // Date navigation (date-nav)
       navPrevDay:          '‹ Prev',
@@ -949,6 +961,33 @@
     return out;
   }
 
+  // 物件ごとの PENDING 備品（一覧と同じ Order 順＝rows の並び順）。まとめカード上段「物件ごと」用。
+  // 返り値：[{ propertyName, items: [{ item, count }] }]（PENDING がある物件だけ）。
+  // 品目は物件内での出現順。同じ品目が複数 PENDING なら count を加算。
+  function buildSupplyByProperty(rows) {
+    var out = [];
+    (rows || []).forEach(function(row) {
+      var pn = (row && row.propertyName != null) ? String(row.propertyName) : '';
+      var srs = (row && row.supplyRequests) || [];
+      var map = {};
+      var order = [];
+      srs.forEach(function(sr) {
+        if (!sr || sr.status !== 'PENDING') return;
+        var item = (sr.item != null) ? String(sr.item) : '';
+        if (!item) return;
+        if (map[item] == null) { map[item] = 0; order.push(item); }
+        map[item]++;
+      });
+      if (order.length) {
+        out.push({
+          propertyName: pn,
+          items: order.map(function(it) { return { item: it, count: map[it] }; })
+        });
+      }
+    });
+    return out;
+  }
+
   // 1物件の PENDING 備品の件数（DELIVERED・繰り越しは数えない）。一覧の各物件カードの 📦 表示用。
   function countPendingSupplies(supplyRequests) {
     return ((supplyRequests || []).filter(function(sr) {
@@ -1101,10 +1140,23 @@
       return;
     }
     // 今日の持ち出し備品まとめ（PENDING が1件以上あるときだけ出す。初期は開いた状態）
+    // 朝にリネンと一緒にそろえる使い方なので、上段は「物件ごと」、下段は「品目ごとの合計」。
+    var byProp  = buildSupplyByProperty(S.rows);
     var summary = buildSupplySummary(S.rows);
     var summaryHtml = '';
-    if (summary.length) {
-      var rowsHtml = summary.map(function(s) {
+    if (byProp.length) {
+      // 上段：物件ごと（一覧と同じ Order 順）。各物件に持っていく品目を並べる。
+      var byPropHtml = byProp.map(function(p) {
+        var itemsText = p.items.map(function(it) {
+          return it.count > 1 ? (it.item + ' ×' + it.count) : it.item;
+        }).join('、');
+        return '<div class="supply-by-prop-row">' +
+          '<span class="supply-by-prop-name">' + escHtml(p.propertyName) + '</span>' +
+          '<span class="supply-by-prop-items">' + escHtml(itemsText) + '</span>' +
+        '</div>';
+      }).join('');
+      // 下段：品目ごとの合計（品目・合計個数・対象の物件名）。物件名なしの表示は作らない。
+      var byItemHtml = summary.map(function(s) {
         return '<div class="supply-summary-row">' +
           '<span class="supply-summary-item">' + escHtml(s.item) + '</span>' +
           '<span class="supply-summary-count">×' + escHtml(String(s.count)) + '</span>' +
@@ -1117,7 +1169,12 @@
             '<span class="supply-summary-title">' + escHtml(t('supplySummaryTitle')) + '</span>' +
             '<span class="supply-summary-date">' + escHtml(S.viewDate || '') + '</span>' +
           '</summary>' +
-          '<div class="supply-summary-body">' + rowsHtml + '</div>' +
+          '<div class="supply-summary-body">' +
+            '<div class="supply-summary-section-title">' + escHtml(t('supplySummaryByProp')) + '</div>' +
+            byPropHtml +
+            '<div class="supply-summary-section-title">' + escHtml(t('supplySummaryByItem')) + '</div>' +
+            byItemHtml +
+          '</div>' +
         '</details>';
     }
 
@@ -2299,6 +2356,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       buildSupplySummary: buildSupplySummary,
+      buildSupplyByProperty: buildSupplyByProperty,
       countPendingSupplies: countPendingSupplies
     };
   }
