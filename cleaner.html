@@ -1017,6 +1017,13 @@
     })).length;
   }
 
+  // 完了ブロックの案内（未確認の備品があります…）を出すか。
+  // 今日を見ているときだけ出す。閲覧のみの日（今日以外）は持参/繰り越しのボタンが無く
+  // 案内が無意味なので出さない。今日のときの表示・動きは従来どおり。
+  function shouldShowPendingBlock(hasPending, status, isViewingToday) {
+    return !!hasPending && !!isViewingToday && (status === 'DOING' || status === 'TODO');
+  }
+
   // ── 状態 ────────────────────────────────────────────────────────────
   var S = {
     idToken:         null,
@@ -1328,9 +1335,9 @@
       '</div>';
     }
 
-    // 完了ブロックメッセージ
+    // 完了ブロックメッセージ（閲覧のみの日は出さない。持ち込み予定カード自体は出す）
     var blockHtml = '';
-    if (hasPending && (status === 'DOING' || status === 'TODO')) {
+    if (shouldShowPendingBlock(hasPending, status, isViewToday())) {
       blockHtml = '<div class="pending-block" id="pending-block-msg">' +
         escHtml(t('pendingBlockMsg')) +
       '</div>';
@@ -2358,7 +2365,8 @@
       buildSupplyPayloads: buildSupplyPayloads,
       buildSupplySummary: buildSupplySummary,
       buildSupplyByProperty: buildSupplyByProperty,
-      countPendingSupplies: countPendingSupplies
+      countPendingSupplies: countPendingSupplies,
+      shouldShowPendingBlock: shouldShowPendingBlock
     };
   }
 </script>
