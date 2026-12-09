@@ -490,6 +490,16 @@ test('warehouseReturn：理由5択を返す', function () {
   assert.deepStrictEqual(A.buildAddCandidates_(sampleAddReal()).warehouseReturn.reasons, A.WAREHOUSE_RETURN_REASONS);
 });
 
+console.log('\n軽①：ドライバー未定の車にはタスクを足させない（canAddTask_）');
+test('ドライバー未定は不可＋警告、決まっていれば可', function () {
+  var ng = A.canAddTask_({ vehicleId: '車C', driver: '' });
+  assert.strictEqual(ng.ok, false);
+  assert.ok(/ドライバー/.test(ng.message));
+  assert.strictEqual(A.canAddTask_({ vehicleId: '車A', driver: 'ドライバーA' }).ok, true);
+  assert.strictEqual(A.canAddTask_({ vehicleId: '車C', driver: '  ' }).ok, false);   // 空白のみも未定
+  assert.strictEqual(A.canAddTask_({ vehicleId: '車C' }).ok, false);                  // driver 無し
+});
+
 console.log('\n＋ここに追加：押した位置の後ろへアンカー（契約 §5・候補→保存）');
 test('anchorAfterItem_：直前タスクの後ろ（head／kind:ref, sub:1）', function () {
   assert.deepStrictEqual(A.anchorAfterItem_(null), { type: 'head', ref: '', sub: 1 });

@@ -1421,6 +1421,14 @@
     if (!prev) return { type: 'head', ref: '', sub: sub || 1 };
     return { type: prev.kind, ref: prev.ref, sub: sub || 1 };
   }
+
+  // タスクを追加してよい車か（軽①）。ドライバー未定の車に移動/リネン搬入を足すと、併合条件
+  // （driver 一致）から外れて画面に出ないため、追加前に弾いて担当を先に決めさせる。
+  function canAddTask_(col) {
+    var driver = String((col && col.driver) == null ? '' : col.driver).trim();
+    if (driver) return { ok: true, message: '' };
+    return { ok: false, message: '先にこの車のドライバーを決めてください' };
+  }
   // 列 items の中で key を dir（up/down）に1つ動かしたときの新しいアンカー。動けないなら null。
   function reorderAnchor_(items, key, dir) {
     items = items || [];
@@ -1858,6 +1866,9 @@
 
   // 「＋ここに追加」：移動／リネン搬入／倉庫に戻る のピッカー。挿入位置（anchor）は押したギャップから渡す（契約 §5）。
   function openAddTaskSheet(col, anchor) {
+    // 軽①：ドライバー未定の車は、足しても併合（driver 一致）から外れて出ないので、追加させず先に担当を決めてもらう。
+    var guard = canAddTask_(col);
+    if (!guard.ok) { toast(guard.message); return; }
     anchor = anchor || anchorAfterItem_(null);   // 保険：先頭（head）
     var html =
       '<div class="sheet-head"><div class="sheet-title">＋ ' + esc(col.vehicleId) + ' に追加</div>' +
@@ -2819,6 +2830,7 @@
       buildLegCandidatesFromAssignments_: buildLegCandidatesFromAssignments_,
       mergeLegsForSave_: mergeLegsForSave_,
       buildAddCandidates_: buildAddCandidates_,
+      canAddTask_: canAddTask_,
       classifyMovementKind_: classifyMovementKind_,
       buildVehicleTimeline_: buildVehicleTimeline_,
       mergeTimelineItems_: mergeTimelineItems_,
