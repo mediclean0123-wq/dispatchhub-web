@@ -600,19 +600,45 @@
     S.timer = setInterval(function () { load_(true); }, S.refreshSec * 1000);
   }
 
-  // LIFF：driver.js と同じ DRIVER_LIFF_ID。ブラウザ確認用に LIFF 不在/失敗時はモックの idToken。
-  // location.href は画面に出さない。
+  // LIFF：liff.init は driver.js が1回だけ行う。この画面は init 済みを待って idToken を
+  // 取るだけにする（role-nav.js と同じ作法）。liff.init を2回呼ぶと LINE アプリ内ブラウザで
+  // 2回目（この driver-ops.js 側）が完了せず、指示カードが描画されないため。
+  // ブラウザ確認用に LIFF 不在/未設定のときはモックの idToken。location.href は画面に出さない。
+  var POLL_MS = 300, POLL_MAX = 40;   // idToken を待つ間隔と上限（約12秒）
+
+  function getIdToken_() {
+    try {
+      return (typeof liff !== 'undefined' && typeof liff.getIDToken === 'function') ? liff.getIDToken() : null;
+    } catch (e) { return null; }
+  }
+  // idToken が取れるまでポーリングし、取れたら done(token,false)、上限超過で done(null,true)。
+  function waitIdToken_(done) {
+    var tries = 0;
+    (function poll_() {
+      var token = getIdToken_();
+      if (token) { done(token, false); return; }
+      if (tries++ >= POLL_MAX) { done(null, true); return; }
+      setTimeout(poll_, POLL_MS);
+    })();
+  }
+
   function boot_() {
     injectStyle_();
     S.today = mockToday_();
     var liffId = CFG.DRIVER_LIFF_ID;
     if (typeof liff === 'undefined' || !liffId) { S.idToken = 'MOCK'; return startAfterAuth_(); }
-    liff.init({ liffId: liffId }).then(function () {
-      if (!liff.isLoggedIn()) { liff.login(); return; }
-      S.idToken = liff.getIDToken();
-      if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname);
+    // driver.js の liff.init＋login が済んで idToken が取れるまで待つ（ここでは init を呼ばない）。
+    waitIdToken_(function (token, timedOut) {
+      if (timedOut) { showAuthTimeout_(); return; }
+      S.idToken = token;
       startAfterAuth_();
-    }).catch(function () { S.idToken = 'MOCK'; startAfterAuth_(); });
+    });
+  }
+  // 上限まで待っても idToken が取れなかったとき（真っ白を避け、枠と案内を出す）。
+  function showAuthTimeout_() {
+    S.view = normalizeBoard_({});
+    S.msg = 'ログインの確認に時間がかかっています。アプリを開き直すか、画面を再読み込みしてください。';
+    render_();
   }
   function startAfterAuth_() { load_().then(startAutoRefresh_); }
 
