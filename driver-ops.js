@@ -212,7 +212,9 @@
       detail: m.instruction || '', isLinen: m.kind === 'リネン搬入',
       property: hasProp ? prop : null, sameDayIn: prop.sameDayIn,
       mapUrl: mapUrl_(hasProp ? prop : null), linen: prop.linen,
-      state: stateKeyFromWire_(m.status)
+      state: stateKeyFromWire_(m.status),
+      // 段階1：GAS が足す分類フィールド（無ければ undefined のまま＝従来表示）
+      taskType: m.taskType, preface: m.preface, cardText: m.cardText
     };
   }
   function instructionFromStop_(s) {
@@ -226,8 +228,22 @@
       kind: '', label: '物件〔' + (s.propertyName || '') + '〕',
       detail: s.memo || '', isLinen: false,
       property: prop, sameDayIn: prop.sameDayIn, mapUrl: mapUrl_(prop),
-      linen: prop.linen, state: stateKeyFromWire_(s.status)
+      linen: prop.linen, state: stateKeyFromWire_(s.status),
+      // 段階1：GAS が足す分類フィールド（無ければ undefined のまま＝従来表示）
+      taskType: s.taskType, preface: s.preface, cardText: s.cardText
     };
+  }
+
+  // 段階1：カード本文の表示を決める純関数。
+  // GAS が新フィールド（cardText）を返し、かつ taskType が「その他」でないときだけ
+  // { preface, text } を返す（text=cardText を本文、preface を上の小さな前置き）。
+  // cardText が無い（古い GAS）／taskType が「その他」のときは null（＝従来の label 表示のまま）。
+  function cardTextView_(instr) {
+    if (!instr) return null;
+    var ct = instr.cardText;
+    if (typeof ct !== 'string' || ct === '') return null;  // 新フィールド無し（古い GAS）
+    if (instr.taskType === 'その他') return null;           // 「その他」は従来どおり
+    return { preface: (typeof instr.preface === 'string' ? instr.preface : ''), text: ct };
   }
 
   // ── モック（公開リポジトリのため架空ラベルのみ・自分の分だけ）──────────
@@ -248,15 +264,19 @@
     ];
     var movements = [];
     if (sample === 'move') {
-      movements = [mv_('move:MV-1', '物件へ移動', '物件〔A02〕へ移動', 'A02', '指示済み', 35.681, 139.767, 'm1')];
-    } else if (sample === 'collect') {       // リネン回収（物件つき＝任意）
-      movements = [mv_('move:MV-1', 'リネン回収', '物件〔A02〕で使用済みリネンを回収', 'A02', '指示済み', 35.681, 139.767, 'm1')];
-    } else if (sample === 'parking') {       // 駐車対応（物件なし＝メモだけ）
-      movements = [mv_('move:MV-1', '駐車対応', '近くのコインパーキングへ移動して駐車', '', '指示済み', null, null, 'm1')];
+      movements = [mv_('move:MV-1', '物件へ移動', '物件〔A02〕へ移動', 'A02', '指示済み', 35.681, 139.767, 'm1',
+                       { taskType: '移動', preface: '', cardText: '「A02」へ移動' })];
+    } else if (sample === 'collect') {       // リネン回収（保留8種 → その他）
+      movements = [mv_('move:MV-1', 'リネン回収', '物件〔A02〕で使用済みリネンを回収', 'A02', '指示済み', 35.681, 139.767, 'm1',
+                       { taskType: 'その他', preface: '', cardText: '「A02」でリネンを回収' })];
+    } else if (sample === 'parking') {       // 駐車対応（保留8種 → その他・物件なし＝メモだけ）
+      movements = [mv_('move:MV-1', '駐車対応', '近くのコインパーキングへ移動して駐車', '', '指示済み', null, null, 'm1',
+                       { taskType: 'その他', preface: '', cardText: '' })];
     } else if (sample === 'none') {
       movements = [];
     } else { // 'linen'（既定）/ 'conflict'
-      movements = [mv_('move:MV-1', 'リネン搬入', '物件〔A02〕へリネンを搬入', 'A02', '指示済み', 35.681, 139.767, 'm1')];
+      movements = [mv_('move:MV-1', 'リネン搬入', '物件〔A02〕へリネンを搬入', 'A02', '指示済み', 35.681, 139.767, 'm1',
+                       { taskType: '搬入', preface: '', cardText: '「A02」へリネンを搬入' })];
     }
     return {
       ok: true, date: mockToday_(), driver: 'あなた',
@@ -266,12 +286,17 @@
     };
   }
   function stop_(taskKey, seq, prop, status, property, lat, lng, sameDayIn, linen, uv) {
+    // 段階1：停車は常に taskType='移動'・preface=''・cardText='「<物件>」へ送る'（契約 §1-1）
     return { taskKey: taskKey, stopSeq: seq, uid: 'U' + seq, propertyName: prop, status: status, memo: '',
-             property: property || {}, lat: lat, lng: lng, sameDayIn: sameDayIn, linen: linen, updatedAt: uv };
+             property: property || {}, lat: lat, lng: lng, sameDayIn: sameDayIn, linen: linen, updatedAt: uv,
+             taskType: '移動', preface: '', cardText: prop ? ('「' + prop + '」へ送る') : '移動' };
   }
-  function mv_(taskKey, kind, instruction, propertyCode, status, lat, lng, uv) {
+  function mv_(taskKey, kind, instruction, propertyCode, status, lat, lng, uv, deco) {
+    // deco（任意）= { taskType, preface, cardText }。段階1で GAS が足す分類フィールドを模す。
+    deco = deco || {};
     return { taskKey: taskKey, kind: kind, instruction: instruction, propertyCode: propertyCode,
-             status: status, lat: lat, lng: lng, updatedAt: uv };
+             status: status, lat: lat, lng: lng, updatedAt: uv,
+             taskType: deco.taskType, preface: deco.preface, cardText: deco.cardText };
   }
 
   // モックのAPI（契約と同じ入出力）。advance は1行の状態を進め updatedAt を更新する。
@@ -360,6 +385,7 @@
       errorMessage_: errorMessage_,
       loadErrorMessage_: loadErrorMessage_,
       linkify_: linkify_,
+      cardTextView_: cardTextView_,
       normalizeBoard_: normalizeBoard_,
       buildMockResponse_: buildMockResponse_,
       makeMock_: makeMock_,
@@ -414,6 +440,7 @@
       '#driver-ops-root .ops-card .lbl { font-size:13px; opacity:.85; display:flex; justify-content:space-between; align-items:center; gap:6px; }' +
       '#driver-ops-root .ops-card .state-badge { background:rgba(255,255,255,.22); border-radius:999px; padding:2px 10px; font-weight:700; font-size:13px; white-space:nowrap; }' +
       '#driver-ops-root .ops-card .sameday { background:#f59e0b; color:#1f2937; border-radius:999px; padding:2px 10px; font-weight:800; font-size:12px; white-space:nowrap; }' +
+      '#driver-ops-root .ops-card .preface { font-size:14px; font-weight:700; opacity:.85; margin:4px 0 0; }' +
       '#driver-ops-root .ops-card .instr { font-size:28px; font-weight:800; line-height:1.25; margin:4px 0 6px; }' +
       '#driver-ops-root .ops-card .detail { font-size:16px; margin-bottom:8px; }' +
       '#driver-ops-root .ops-prop { background:rgba(255,255,255,.12); border-radius:10px; padding:8px 10px; margin:8px 0 2px; font-size:14px; }' +
@@ -485,12 +512,19 @@
         '</div>') : '';
       var mapBtn = instr.mapUrl ? '<button class="ops-map" id="ops-map">🗺 地図を開く</button>' : '';
 
+      // 段階1：新フィールドがあり「その他」でなければ cardText を本文に、preface を上の小さな前置きに。
+      // それ以外（古い GAS・その他）は従来どおり label を本文にする。
+      var ctv = cardTextView_(instr);
+      var prefaceHtml = (ctv && ctv.preface) ? '<div class="preface">' + esc_(ctv.preface) + '</div>' : '';
+      var mainText = ctv ? ctv.text : instr.label;
+
       card =
         '<div class="ops-card">' +
           '<div class="lbl"><span>いまの指示</span>' +
             (instr.sameDayIn ? '<span class="sameday">同日イン</span>' : '') +
             '<span class="state-badge">' + esc_(stateLabel_(state)) + '</span></div>' +
-          '<div class="instr">' + esc_(instr.label) + '</div>' +
+          prefaceHtml +
+          '<div class="instr">' + esc_(mainText) + '</div>' +
           (instr.detail ? '<div class="detail">' + linkify_(instr.detail) + '</div>' : '') +
           propBlock + mapBtn +
         '</div>';
