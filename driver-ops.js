@@ -4,9 +4,10 @@
 // 設定フラグ CFG.DRIVER_OPS_UI === true のときだけ描画する（既定 off なら
 // いまの閲覧専用画面と完全に同じ見た目のまま＝このファイルは何もしない）。
 //
-// ボタンは「移動開始」「到着」「対応完了」の3つだけ。どの種類の指示でも同じ3つを出し、
-// 状態は 指示済み → 移動中 → 到着 → 完了 の順に進む。リネン搬入の指示でも専用ボタンは
-// 作らず「対応完了」を使う（完了すると進捗ボードに『リネン搬入済み』が反映される旨を表示）。
+// ボタンは「出発」「到着」の2つだけ（段階2・契約 2026-12-09）。どの種類の指示でも同じ2つを出す。
+// 出発＝指示済み→移動中。到着＝移動中→（サーバーが自動で）完了。ドライバーは「完了」を送らない。
+// カードの状態表示は 指示済み → 移動中 → 完了 の3段階（到着の中間表示は出さない）。
+// リネン搬入の指示でも専用ボタンは作らず、到着（＝完了）で進捗ボードに『リネン搬入済み』が反映される。
 // 指示カードに物件情報（略称・住所・リネン状態）・地図ボタン・同日インを出す。
 //
 // ── 実 API 契約（DispatchHub `docs/reports/2026-12-08-driver-api-contract.md`。idToken 毎回）──
@@ -49,8 +50,9 @@
   function instructionLabel_(id) { return INSTRUCTION_LABELS[id] || String(id || ''); }
 
   // 状態：内部キー ⇔ 線上の値（backend の Status・日本語）。'' は未指示＝plan（予定）。
-  var ACTIONABLE = { assigned: true, moving: true, arrived: true };   // ドライバーが進められる状態
-  var STEP_ORDER = ['assigned', 'moving', 'arrived', 'done'];          // 3ボタンの段階
+  // 段階2：ドライバーが進められるのは 指示済み（出発可）・移動中（到着可）だけ。到着＝完了は
+  // サーバー側で自動のため、到着/完了は「済み」扱い（current にしない）。
+  var ACTIONABLE = { assigned: true, moving: true };   // ドライバーが進められる状態
   var KEY_TO_WIRE = { plan: '', assigned: '指示済み', moving: '移動中', arrived: '到着', done: '完了' };
   var WIRE_TO_KEY = { '': 'plan', '指示済み': 'assigned', '移動中': 'moving', '到着': 'arrived', '完了': 'done' };
   var STATE_LABELS = { plan: '予定', assigned: '指示済み', moving: '移動中', arrived: '到着', done: '完了' };
@@ -60,26 +62,37 @@
   }
   function stateWireFromKey_(key) { return KEY_TO_WIRE.hasOwnProperty(key) ? KEY_TO_WIRE[key] : ''; }
   function stateLabel_(key) { return STATE_LABELS.hasOwnProperty(key) ? STATE_LABELS[key] : '予定'; }
-  function stepIndex_(key) { var i = STEP_ORDER.indexOf(key); return i < 0 ? 0 : i; }
+
+  // 画面表示用に状態を 指示済み→移動中→完了 の3段階へ畳む（到着は完了として見せる＝中間表示を出さない）。
+  function displayStateKey_(key) { return key === 'arrived' ? 'done' : key; }
+  function displayStepIndex_(key) {
+    var d = displayStateKey_(key);
+    if (d === 'moving') return 1;
+    if (d === 'done') return 2;
+    return 0;   // plan / assigned
+  }
 
   function isLinenDelivery_(instruction) {
     if (!instruction) return false;
     return instruction.kind === 'リネン搬入' || instruction.id === 'linen_in';
   }
 
-  // 現在状態 → 3ボタン（移動開始・到着・対応完了）の状態：done／current／future。
+  // 現在状態 → 2ボタン（出発・到着）の状態：done／current／future。
+  // 段階表示は 指示済み(0) → 移動中(1) → 完了(2)。到着(arrived)は完了と同じ（両ボタン done）。
   function buttonStates_(key) {
-    var idx = stepIndex_(key);
+    var idx = displayStepIndex_(key);
     function st(step) { return step < idx ? 'done' : (step === idx ? 'current' : 'future'); }
-    return { move: st(0), arrive: st(1), complete: st(2) };
+    return { move: st(0), arrive: st(1) };
   }
 
   // タイムライン項目（停車・動き）配列（状態キー付き）→ 画面用タイムライン。
   // label が無ければ従来どおり物件コードから作る（停車の後方互換）。
+  // 到着は完了として見せる（段階2：中間表示を出さない）。
   function buildTimeline_(items) {
     items = items || [];
     return items.map(function (s) {
-      var state = KEY_TO_WIRE.hasOwnProperty(s.state) ? s.state : 'plan';
+      var raw = KEY_TO_WIRE.hasOwnProperty(s.state) ? s.state : 'plan';
+      var state = displayStateKey_(raw);
       var label = s.label || ('物件〔' + (s.propCode || '') + '〕');
       return { seq: s.seq, propCode: s.propCode || '', kind: s.kind || '', type: s.type || 'stop',
                label: label, state: state, cls: state, stateLabel: stateLabel_(state) };
@@ -113,12 +126,12 @@
       idToken: idToken
     };
   }
-  // 「移動開始・到着・対応完了」3ボタンの定義（data-to＝状態キー）。
+  // 「出発・到着」2ボタンの定義（data-to＝状態キー。段階2・契約 2026-12-09）。
+  // 出発→移動中、到着→（サーバーが自動で完了）。「対応完了」は置かない。
   // render_ の生成・wire_ の結線・結線テストがこの1か所を参照する（DOM糊付けを純関数化）。
   var ADVANCE_BUTTONS = [
-    { id: 'ops-move',     kind: 'move',     label: '移動開始', toStateKey: 'moving'  },
-    { id: 'ops-arrive',   kind: 'arrive',   label: '到着',     toStateKey: 'arrived' },
-    { id: 'ops-complete', kind: 'complete', label: '対応完了', toStateKey: 'done'    }
+    { id: 'ops-move',     kind: 'move',     label: '出発', toStateKey: 'moving'  },
+    { id: 'ops-arrive',   kind: 'arrive',   label: '到着', toStateKey: 'arrived' }
   ];
   // ボタンの data-to（状態キー：moving/arrived/done）→ advance の依頼オプション。
   // data-to は「既に状態キー」なので、線上値→キー変換（stateKeyFromWire_）は通さない。
@@ -325,15 +338,20 @@
         }
         var t = findTask(opts && opts.taskKey);
         if (!t) return resolve({ ok: false, error: 'not_found' });
-        t.status = wire;
+        // 段階2：到着を送るとサーバーが止めずに完了まで自動で進める（到着の時刻を arrivedAt に記録）。
+        var recordArrival = (wire === '到着');
+        var writeStatus = recordArrival ? '完了' : wire;
+        t.status = writeStatus;
         t.updatedAt = 'v' + (++ver);
         var linenCompleted = false;
-        if (t.kind === 'リネン搬入' && t.propertyCode && wire === '完了') {
+        if (t.kind === 'リネン搬入' && t.propertyCode && writeStatus === '完了') {
           (board.linenTasks || []).forEach(function (lt) {
             if (lt.propertyCode === t.propertyCode) { lt.status = '搬入済み'; lt.doneAt = 'now'; linenCompleted = true; }
           });
         }
-        return resolve({ ok: true, taskKey: t.taskKey, status: wire, updatedAt: t.updatedAt, linenCompleted: linenCompleted });
+        var out = { ok: true, taskKey: t.taskKey, status: writeStatus, updatedAt: t.updatedAt, linenCompleted: linenCompleted };
+        if (recordArrival) out.arrivedAt = t.updatedAt;   // 到着＝完了の時刻（= updatedAt と同時刻）
+        return resolve(out);
       }
     };
   }
@@ -373,6 +391,7 @@
       stateKeyFromWire_: stateKeyFromWire_,
       stateWireFromKey_: stateWireFromKey_,
       isLinenDelivery_: isLinenDelivery_,
+      displayStateKey_: displayStateKey_,
       buttonStates_: buttonStates_,
       buildTimeline_: buildTimeline_,
       mapUrl_: mapUrl_,
@@ -452,7 +471,6 @@
       '#driver-ops-root .ops-btn { flex:1 1 0; min-height:64px; border:none; border-radius:12px; font-size:17px; font-weight:800; color:#fff; padding:6px 4px; }' +
       '#driver-ops-root .ops-btn.move { background:#2563eb; }' +
       '#driver-ops-root .ops-btn.arrive { background:#059669; }' +
-      '#driver-ops-root .ops-btn.complete { background:#b45309; }' +
       '#driver-ops-root .ops-btn.is-done { background:#9ca3af; }' +
       '#driver-ops-root .ops-btn.is-future { opacity:.45; }' +
       '#driver-ops-root .ops-btn.is-current { outline:3px solid rgba(29,78,216,.25); }' +
@@ -522,7 +540,7 @@
         '<div class="ops-card">' +
           '<div class="lbl"><span>いまの指示</span>' +
             (instr.sameDayIn ? '<span class="sameday">同日イン</span>' : '') +
-            '<span class="state-badge">' + esc_(stateLabel_(state)) + '</span></div>' +
+            '<span class="state-badge">' + esc_(stateLabel_(displayStateKey_(state))) + '</span></div>' +
           prefaceHtml +
           '<div class="instr">' + esc_(mainText) + '</div>' +
           (instr.detail ? '<div class="detail">' + linkify_(instr.detail) + '</div>' : '') +
@@ -536,7 +554,7 @@
         }).join('') +
         '</div>';
 
-      if (instr.isLinen) note = '<div class="ops-note">「対応完了」を押すと、進捗ボードに「リネン搬入済み」が反映されます。</div>';
+      if (instr.isLinen) note = '<div class="ops-note">「到着」を押すと（＝完了）、進捗ボードに「リネン搬入済み」が反映されます。</div>';
     } else {
       card = '<div class="ops-card none"><div class="lbl"><span>いまの指示</span></div>' +
              '<div class="instr">指示なし（待機）</div></div>';

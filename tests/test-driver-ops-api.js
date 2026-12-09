@@ -119,16 +119,16 @@ test('空・cars無しでも落ちない', function () {
   assert.strictEqual(v.instruction, null);
   assert.deepStrictEqual(v.timeline, []);
 });
-test('リネン回収（物件つき）：種類名が出て3ボタンで進められる・リネン注記は出ない', function () {
+test('リネン回収（物件つき）：種類名が出て前進できる・リネン注記は出ない', function () {
   var v = normalizeBoard_(buildMockResponse_('collect'));
   assert.strictEqual(v.instruction.label, 'リネン回収');   // 種類名がそのまま表示
   assert.strictEqual(v.instruction.kind, 'リネン回収');
   assert.strictEqual(v.instruction.isLinen, false);        // 搬入ではないので注記なし
-  assert.strictEqual(v.instruction.state, 'assigned');     // assigned→3ボタンで前進できる
+  assert.strictEqual(v.instruction.state, 'assigned');     // assigned→出発で前進できる
   assert.ok(v.instruction.property);                       // 任意の物件つき
   assert.ok(v.instruction.mapUrl.indexOf('35.681') >= 0);
 });
-test('駐車対応（物件なし）：種類名が出て3ボタンで進められる・物件/地図は出ない', function () {
+test('駐車対応（物件なし）：種類名が出て前進できる・物件/地図は出ない', function () {
   var v = normalizeBoard_(buildMockResponse_('parking'));
   assert.strictEqual(v.instruction.label, '駐車対応');
   assert.strictEqual(v.instruction.kind, '駐車対応');
@@ -160,7 +160,7 @@ test('advance：driverAdvanceTask・taskKey・toStatus・expectedUpdatedAt・idT
 });
 test('advance：conflict を返したら isConflict_ が真・currentUpdatedAt が取れる', async function () {
   var f = fetchStub([{ ok: false, error: 'conflict', currentUpdatedAt: 'v9' }]);
-  var res = await realApi(f).advance({ date: '2026-12-08', taskKey: 'move:MV-1', toStateKey: 'done', expectedUpdatedAt: 'm1' });
+  var res = await realApi(f).advance({ date: '2026-12-08', taskKey: 'move:MV-1', toStateKey: 'arrived', expectedUpdatedAt: 'm1' });
   assert.strictEqual(isConflict_(res), true);
   assert.strictEqual(res.currentUpdatedAt, 'v9');
 });
@@ -179,20 +179,21 @@ test('getMine：契約の形（cars/linenTasks）を返す', async function () {
   assert.ok(Array.isArray(board.cars) && board.cars.length === 1);
   assert.strictEqual(board.cars[0].movements[0].kind, 'リネン搬入');
 });
-test('advance：薄い応答・状態が進む・リネン搬入の完了で linenCompleted', async function () {
+test('段階2：出発→移動中（arrivedAt 無し）、到着→完了（自動・arrivedAt 付き・リネン連動）', async function () {
   var mock = makeMock_('linen');
   var api = makeApi_({ useMock: true, mock: mock });
+  // 出発：指示済み→移動中。arrivedAt は付かない。
   var r1 = await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'moving', expectedUpdatedAt: 'm1' });
   assert.strictEqual(r1.ok, true);
   assert.strictEqual(r1.status, '移動中');
   assert.strictEqual(r1.linenCompleted, false);
-  // 進めて完了→リネン連動
-  await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'arrived', expectedUpdatedAt: r1.updatedAt });
-  var r3 = await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'done', expectedUpdatedAt: 'x' });
-  assert.strictEqual(r3.ok, true);
-  assert.strictEqual(r3.status, '完了');
-  assert.strictEqual(r3.linenCompleted, true);
-  // getMine に反映されている
+  assert.ok(!('arrivedAt' in r1), '出発では arrivedAt を付けない');
+  // 到着：サーバーが完了まで自動で進める。arrivedAt を付け、リネン搬入は搬入済みに連動。
+  var r2 = await api.advance({ date: 'D', taskKey: 'move:MV-1', toStateKey: 'arrived', expectedUpdatedAt: r1.updatedAt });
+  assert.strictEqual(r2.ok, true);
+  assert.strictEqual(r2.status, '完了');               // 到着で止めず完了
+  assert.strictEqual(r2.arrivedAt, r2.updatedAt);      // 到着＝完了の時刻（= updatedAt）
+  assert.strictEqual(r2.linenCompleted, true);
   var board = await api.getMine('D');
   assert.strictEqual(board.linenTasks[0].status, '搬入済み');
 });
@@ -213,11 +214,14 @@ test('衝突デモ：最初の advance は conflict、次は成功', async funct
 // ── ボタンの data-to → 実際に送る依頼本文（DOM糊付けの結線。以前のテストが見落としていた経路）──
 //   回帰：advance_ が data-to（状態キー）を stateKeyFromWire_ に二重変換し toStatus='' になるバグ。
 console.log('\nボタン結線（data-to → toStatus が空にならない）');
-const EXPECTED_WIRE = { moving: '移動中', arrived: '到着', done: '完了' };
+const EXPECTED_WIRE = { moving: '移動中', arrived: '到着' };
 const INSTR = { taskKey: 'move:MV-1', updatedAt: 'm1' };
 
-test('3ボタンの data-to が、依頼本文で日本語の線上値になり空でない', function () {
-  assert.ok(ADVANCE_BUTTONS.length === 3, '3ボタン');
+test('段階2：2ボタン（出発・到着）。data-to が依頼本文で日本語の線上値になり空でない', function () {
+  assert.ok(ADVANCE_BUTTONS.length === 2, '2ボタン');
+  assert.deepStrictEqual(ADVANCE_BUTTONS.map(function (b) { return b.label; }), ['出発', '到着']);
+  assert.deepStrictEqual(ADVANCE_BUTTONS.map(function (b) { return b.toStateKey; }), ['moving', 'arrived']);
+  assert.ok(!ADVANCE_BUTTONS.some(function (b) { return b.toStateKey === 'done'; }), '完了ボタンは無い');
   ADVANCE_BUTTONS.forEach(function (b) {
     // data-to（=b.toStateKey）を UI と同じ経路で依頼本文まで通す
     var opts = advanceOptsFromButton_(b.toStateKey, INSTR, '2026-12-08');

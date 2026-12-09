@@ -5,7 +5,8 @@
  * - instructionLabel_：指示 ID → 日本語ラベル（実 API は Kind を直接返すのでフォールバック用）。
  * - stateLabel_ / stateKeyFromWire_ / stateWireFromKey_：内部キー ⇔ 線上の値（日本語 Status）。
  * - isLinenDelivery_：リネン搬入（kind='リネン搬入' or id='linen_in'）のときだけ true。
- * - buttonStates_：現在状態 → 3ボタン（移動開始・到着・対応完了）の done/current/future。
+ * - displayStateKey_：到着は完了として見せる（段階2・中間表示を出さない）。
+ * - buttonStates_：現在状態 → 2ボタン（出発・到着）の done/current/future。
  * - buildTimeline_：停車配列 → 画面用タイムライン（状態キー付与・空配列可）。
  * - mapUrl_：物件の座標/略称 → 地図 URL（無ければ空）。
  *
@@ -15,7 +16,7 @@
 const assert = require('assert');
 const {
   instructionLabel_, stateLabel_, stateKeyFromWire_, stateWireFromKey_,
-  isLinenDelivery_, buttonStates_, buildTimeline_, mapUrl_
+  isLinenDelivery_, displayStateKey_, buttonStates_, buildTimeline_, mapUrl_
 } = require('../driver-ops.js');
 
 let passed = 0;
@@ -65,18 +66,28 @@ test('kind か id がリネン搬入のときだけ true', function () {
   assert.strictEqual(isLinenDelivery_(null), false);
 });
 
-console.log('\nbuttonStates_');
-test('指示済み → 移動開始が current', function () {
-  assert.deepStrictEqual(buttonStates_('assigned'), { move: 'current', arrive: 'future', complete: 'future' });
+console.log('\ndisplayStateKey_（到着は完了として見せる）');
+test('到着→完了に畳む。それ以外はそのまま', function () {
+  assert.strictEqual(displayStateKey_('arrived'), 'done');
+  assert.strictEqual(displayStateKey_('assigned'), 'assigned');
+  assert.strictEqual(displayStateKey_('moving'), 'moving');
+  assert.strictEqual(displayStateKey_('done'), 'done');
+  assert.strictEqual(displayStateKey_('plan'), 'plan');
 });
-test('移動中 → 到着が current', function () {
-  assert.deepStrictEqual(buttonStates_('moving'), { move: 'done', arrive: 'current', complete: 'future' });
+
+console.log('\nbuttonStates_（段階2：出発・到着の2ボタン）');
+test('指示済み → 出発が current（到着は future）', function () {
+  assert.deepStrictEqual(buttonStates_('assigned'), { move: 'current', arrive: 'future' });
 });
-test('到着 → 対応完了が current', function () {
-  assert.deepStrictEqual(buttonStates_('arrived'), { move: 'done', arrive: 'done', complete: 'current' });
+test('移動中 → 到着が current（出発は done）', function () {
+  assert.deepStrictEqual(buttonStates_('moving'), { move: 'done', arrive: 'current' });
 });
-test('完了 → 3つとも done', function () {
-  assert.deepStrictEqual(buttonStates_('done'), { move: 'done', arrive: 'done', complete: 'done' });
+test('到着（＝完了扱い）→ 両方 done・complete キーは持たない', function () {
+  assert.deepStrictEqual(buttonStates_('arrived'), { move: 'done', arrive: 'done' });
+  assert.ok(!('complete' in buttonStates_('arrived')), 'complete ボタンは無い');
+});
+test('完了 → 両方 done', function () {
+  assert.deepStrictEqual(buttonStates_('done'), { move: 'done', arrive: 'done' });
 });
 
 console.log('\nbuildTimeline_');
@@ -102,6 +113,12 @@ test('label 省略時は物件コードから作る（停車の後方互換）',
   var tl = buildTimeline_([{ seq: 1, propCode: 'A01', state: 'done' }]);
   assert.strictEqual(tl[0].label, '物件〔A01〕');
   assert.strictEqual(tl[0].type, 'stop');
+});
+test('到着 state は 完了 として見せる（段階2：中間表示なし）', function () {
+  var tl = buildTimeline_([{ seq: 1, propCode: 'A01', state: 'arrived' }]);
+  assert.strictEqual(tl[0].state, 'done');
+  assert.strictEqual(tl[0].cls, 'done');
+  assert.strictEqual(tl[0].stateLabel, '完了');
 });
 test('動き（label/kind/type 付き）はそのまま通す', function () {
   var tl = buildTimeline_([{ seq: null, propCode: '', kind: '駐車対応', type: 'move', label: '駐車対応', state: 'assigned' }]);
