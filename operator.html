@@ -201,10 +201,13 @@
     .cand-pick { display: block; width: 100%; text-align: left; background: #fff; cursor: pointer; }
     .cand-pick:active { background: #eef4ff; }
     .tl-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem; }
-    .tl-add {
-      border: 1px dashed var(--border); background: #fafbfc; color: var(--blue);
-      border-radius: 0 0 12px 12px; padding: 0.6rem; font-size: 0.85rem; font-weight: bold; cursor: pointer;
+    /* ギャップ（挿入位置）：控えめな連結＋「＋ここに追加」 */
+    .tl-gap { display: flex; align-items: center; gap: 0.5rem; padding: 0.1rem 0.6rem; min-height: 1.4rem; }
+    .tl-add-gap {
+      border: 1px dashed #bcd9f7; background: #f3f8ff; color: var(--blue);
+      border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.78rem; font-weight: bold; cursor: pointer;
     }
+    .tl-add-gap:active { background: #e3efff; }
     .sw-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; font-size: 0.86rem; }
     /* スマホ（狭い画面）：選んだ車の列だけ出す（タブで切り替え） */
     .tl-col:not(.is-current-car) { display: none; }
@@ -1691,34 +1694,38 @@
       var e = document.createElement('div'); e.className = 'lane-empty'; e.textContent = '予定はまだありません';
       list.appendChild(e);
     }
-    var prev = null;
+    // ギャップ（＝挿入位置）ごとに「＋ここに追加」を置く。押した位置の直前タスク（先頭は head）へアンカーする（契約 §5）。
+    // 隣接タスクの 到着地→出発地（空の移動）は、同じギャップに控えめな矢印/線で示す（§0-7）。
+    list.appendChild(renderGap_(col, null, items[0] || null));   // 先頭（head）に追加
     items.forEach(function (it, idx) {
-      // 前タスクの到着地 → 次タスクの出発地（空の移動）は、カードにせず控えめな矢印/線で示す（§0-7）。
-      list.appendChild(renderConnector_(prev, it));
       list.appendChild(renderTimelineItem(col, it, idx, items.length, refMap));
-      prev = it;
+      list.appendChild(renderGap_(col, it, items[idx + 1] || null));   // このタスクの後ろに追加
     });
-    attachColumnDrop_(list, col);   // 列の末尾に落とす
+    attachColumnDrop_(list, col);   // ドラッグで列の末尾に落とす
     wrap.appendChild(list);
-
-    var add = document.createElement('button');
-    add.type = 'button'; add.className = 'tl-add'; add.textContent = '＋ ここに追加';
-    add.addEventListener('click', function () { openAddTaskSheet(col); });
-    wrap.appendChild(add);
     return wrap;
   }
 
-  // タスク間の「ドライバーだけの移動」を控えめに示す（到着地≠次の出発地のときだけ地名を出す）。
-  function renderConnector_(prev, cur) {
-    var c = document.createElement('div');
-    c.className = 'tl-connector';
+  // ギャップ（挿入位置）：直前タスク prev の後ろに追加する「＋」。prev が null なら列の先頭（head）。
+  // prev と next の 到着地→出発地 が違えば、ドライバーだけの移動を控えめに示す（カードにはしない）。
+  function renderGap_(col, prev, next) {
+    var g = document.createElement('div');
+    g.className = 'tl-gap';
     var from = prev ? String(prev.toPlace || '') : '';
-    var to = String(cur.fromPlace || '');
+    var to = next ? String(next.fromPlace || '') : '';
     if (from && to && from !== to) {
-      c.classList.add('has-move');
-      c.innerHTML = '<span class="tl-conn-move">🚐 ' + esc(from) + ' → ' + esc(to) + '</span>';
+      var mv = document.createElement('span');
+      mv.className = 'tl-conn-move';
+      mv.textContent = '🚐 ' + from + ' → ' + to;
+      g.appendChild(mv);
     }
-    return c;
+    var add = document.createElement('button');
+    add.type = 'button'; add.className = 'tl-add-gap';
+    add.textContent = '＋ ここに追加';
+    var anchor = anchorAfterItem_(prev);   // 直前タスクの後ろ（head/kind:ref, sub:1）
+    add.addEventListener('click', function () { openAddTaskSheet(col, anchor); });
+    g.appendChild(add);
+    return g;
   }
 
   function renderTimelineItem(col, it, idx, total, refMap) {
@@ -1849,13 +1856,13 @@
     });
   }
 
-  // 「＋ここに追加」：移動タスク／搬入タスクのピッカー（挿入位置＝その列の末尾）。
-  function openAddTaskSheet(col) {
-    var anchor = anchorForInsert_(col.items || [], (col.items || []).length, '');
+  // 「＋ここに追加」：移動／リネン搬入／倉庫に戻る のピッカー。挿入位置（anchor）は押したギャップから渡す（契約 §5）。
+  function openAddTaskSheet(col, anchor) {
+    anchor = anchor || anchorAfterItem_(null);   // 保険：先頭（head）
     var html =
       '<div class="sheet-head"><div class="sheet-title">＋ ' + esc(col.vehicleId) + ' に追加</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
-      '<div class="sheet-sub">追加するタスクを選びます（' + esc(col.driver || '未定') + ' の列の末尾に入ります）。</div>' +
+      '<div class="sheet-sub">追加するタスクを選びます（' + esc(col.driver || '未定') + ' の押した位置に入ります）。</div>' +
       '<div class="opt-grid">' +
       '<button class="opt-btn" id="pick-move">🧭 移動タスク</button>' +
       '<button class="opt-btn" id="pick-supply">🧺 リネン搬入</button>' +

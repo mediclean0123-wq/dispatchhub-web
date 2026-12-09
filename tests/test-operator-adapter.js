@@ -490,6 +490,58 @@ test('warehouseReturn：理由5択を返す', function () {
   assert.deepStrictEqual(A.buildAddCandidates_(sampleAddReal()).warehouseReturn.reasons, A.WAREHOUSE_RETURN_REASONS);
 });
 
+console.log('\n＋ここに追加：押した位置の後ろへアンカー（契約 §5・候補→保存）');
+test('anchorAfterItem_：直前タスクの後ろ（head／kind:ref, sub:1）', function () {
+  assert.deepStrictEqual(A.anchorAfterItem_(null), { type: 'head', ref: '', sub: 1 });
+  assert.deepStrictEqual(A.anchorAfterItem_({ kind: 'leg', ref: 'L1' }), { type: 'leg', ref: 'L1', sub: 1 });
+});
+test('移動候補：押した位置（M1 の後ろ）のアンカーで leg を作る（末尾固定ではない）・待機は自動', function () {
+  var anchor = A.anchorAfterItem_({ kind: 'move', ref: 'M1' });
+  var legs = A.buildMoveTaskLegs_([], { cleaner: '清掃員Y', fromPlace: 'A02', toPlace: 'C01', driver: 'D', wait: true }, anchor);
+  var added = legs[legs.length - 1];
+  assert.strictEqual(added.anchorType, 'move');
+  assert.strictEqual(added.anchorRef, 'M1');
+  assert.strictEqual(added.cleaner, '清掃員Y');
+  assert.strictEqual(added.fromPlace, 'A02');
+  assert.strictEqual(added.toPlace, 'C01');
+  assert.ok(added.dependsOn);             // 待機自動
+  assert.strictEqual(added.source, 'manual');
+});
+test('リネン候補：押した位置（L1 の後ろ）のアンカーで リネン搬入 の movement を作る', function () {
+  var anchor = A.anchorAfterItem_({ kind: 'leg', ref: 'L1' });
+  var mv = A.buildSupplyTaskMovements_([], { propertyCode: 'A03', vehicleOrDriver: 'D' }, anchor);
+  var added = mv[mv.length - 1];
+  assert.strictEqual(added.kind, 'リネン搬入');
+  assert.strictEqual(added.propertyCode, 'A03');
+  assert.strictEqual(added.anchorType, 'leg');
+  assert.strictEqual(added.anchorRef, 'L1');
+});
+test('倉庫に戻る候補：押した位置（先頭 head）のアンカーで 理由つき movement を作る', function () {
+  var mv = A.buildWarehouseReturnMovements_([], { returnReason: 'ごみがいっぱい', vehicleOrDriver: 'D' }, A.anchorAfterItem_(null));
+  assert.strictEqual(mv[0].kind, '倉庫に戻る');
+  assert.strictEqual(mv[0].returnReason, 'ごみがいっぱい');
+  assert.strictEqual(mv[0].anchorType, 'head');
+});
+
+console.log('\nドラッグ並べ替え・別の車へ：保存は契約どおりアンカー＋持ち主（▲▼ は使わない）');
+test('同じ列：ドロップ位置の直前タスクへアンカー、担当は変えない', function () {
+  var items = [{ key: 'leg:L1', kind: 'leg', ref: 'L1' }, { key: 'move:M1', kind: 'move', ref: 'M1' }, { key: 'leg:L2', kind: 'leg', ref: 'L2' }];
+  var anchor = A.anchorForInsert_(items, 1, 'leg:L2');   // L2 を位置1（L1 の後ろ）へ
+  assert.deepStrictEqual(anchor, { type: 'leg', ref: 'L1', sub: 1 });
+  var legs = A.applyLegAnchor_([{ legId: 'L2', driver: 'DA', source: 'auto' }], 'L2', anchor, null);
+  assert.strictEqual(legs[0].anchorRef, 'L1');
+  assert.strictEqual(legs[0].driver, 'DA');       // 同じ列は担当そのまま
+  assert.strictEqual(legs[0].source, 'manual');
+});
+test('別の車へ：持ち主（driver／vehicleOrDriver）を相手に変え、落とした位置へアンカー', function () {
+  var legs = A.applyLegAnchor_([{ legId: 'L1', driver: 'DA' }], 'L1', A.anchorForInsert_([], 0, 'leg:L1'), 'DB');
+  assert.strictEqual(legs[0].driver, 'DB');
+  assert.strictEqual(legs[0].anchorType, 'head');
+  var mv = A.applyMoveAnchor_([{ moveId: 'M1', vehicleOrDriver: 'DA' }], 'M1', { type: 'move', ref: 'M9', sub: 1 }, 'DB');
+  assert.strictEqual(mv[0].vehicleOrDriver, 'DB');
+  assert.strictEqual(mv[0].anchorRef, 'M9');
+});
+
 console.log('\nアンカー計算（reorderAnchor_ / anchorForInsert_）');
 test('anchorForInsert_：先頭は head、途中は直前アイテムの後', function () {
   var items = [{ key: 'stop:s1', kind: 'stop', ref: 's1' }, { key: 'move:m1', kind: 'move', ref: 'm1' }];
