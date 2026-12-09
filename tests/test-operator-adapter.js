@@ -400,6 +400,115 @@ test('mergeLegsForSave_：auto 候補＋残す manual を1つの配列にする'
   assert.deepStrictEqual(merged.map(function (l) { return l.source; }), ['auto', 'manual']);
 });
 
+// ── 車ごとの縦タイムライン（契約 2026-12-09）────────────────────────
+function sampleTimelineReal() {
+  return {
+    ok: true, date: '2026-12-09',
+    vehicles: [{ vehicleId: '車A', driver: 'ドライバーA' }, { vehicleId: '車B', driver: 'ドライバーB' }],
+    route: [
+      { vehicleId: '車A', slot: 'AM', stopSeq: 1, propertyName: 'A01', status: '移動中' },
+      { vehicleId: '車A', slot: 'AM', stopSeq: 2, propertyName: 'A02', status: '' },
+      { vehicleId: '車B', slot: 'AM', stopSeq: 1, propertyName: 'B01', status: '' }
+    ],
+    movements: [
+      { moveId: 'M1', vehicleOrDriver: 'ドライバーA', kind: 'リネン搬入', propertyCode: 'A02', status: '',
+        anchorType: 'stop', anchorRef: '車A|AM|2', anchorSub: 1, source: 'auto' },
+      { moveId: 'M2', vehicleOrDriver: 'ドライバーB', kind: '倉庫に戻る', propertyCode: '', status: '移動中',
+        anchorType: '', anchorRef: '', anchorSub: 0, source: 'manual' }   // アンカー空＝末尾
+    ],
+    legs: [
+      { legId: 'L1', cleaner: '清掃員Y', fromPlace: 'A01', toPlace: 'A02', driver: 'ドライバーA', seq: 1,
+        status: '', dependsOn: 'auto', source: 'auto', anchorType: 'stop', anchorRef: '車A|AM|1', anchorSub: 1 }
+    ]
+  };
+}
+
+console.log('\nclassifyMovementKind_ / buildVehicleTimeline_（併合）');
+test('classifyMovementKind_：段階1の割り当て（保留は その他）', function () {
+  assert.deepStrictEqual(A.classifyMovementKind_('リネン積込'), { taskType: '搬入', preface: '倉庫でリネンを取る' });
+  assert.deepStrictEqual(A.classifyMovementKind_('チェック'), { taskType: '移動', preface: 'チェック' });
+  assert.deepStrictEqual(A.classifyMovementKind_('ゴミ回収'), { taskType: '移動', preface: 'ごみ下ろし' });
+  assert.deepStrictEqual(A.classifyMovementKind_('買い物'), { taskType: 'その他', preface: '' });
+});
+test('buildVehicleTimeline_：車ごとに1列、停車 spine に動き・レッグをアンカーで差し込む', function () {
+  var tl = A.buildVehicleTimeline_(sampleTimelineReal());
+  assert.strictEqual(tl.length, 2);                       // 車A・車B
+  var a = tl[0];
+  assert.strictEqual(a.vehicleId, '車A');
+  assert.strictEqual(a.driver, 'ドライバーA');
+  // A01（stop1）→ L1（A01 の後）→ A02（stop2）→ M1（A02 の後）
+  assert.deepStrictEqual(a.items.map(function (i) { return i.kind + ':' + i.ref; }),
+    ['stop:車A|AM|1', 'leg:L1', 'stop:車A|AM|2', 'move:M1']);
+  assert.strictEqual(a.items[1].preface, '待機');         // dependsOn → 待機
+  assert.strictEqual(a.items[3].cardText, '「A02」へリネンを搬入');
+});
+test('buildVehicleTimeline_：アンカー空の動きは列の末尾にまとめる', function () {
+  var tl = A.buildVehicleTimeline_(sampleTimelineReal());
+  var b = tl[1];                                          // 車B：B01（stop）→ M2（末尾）
+  assert.deepStrictEqual(b.items.map(function (i) { return i.kind; }), ['stop', 'move']);
+  assert.strictEqual(b.items[1].ref, 'M2');
+});
+
+console.log('\nアンカー計算（reorderAnchor_ / anchorForInsert_）');
+test('anchorForInsert_：先頭は head、途中は直前アイテムの後', function () {
+  var items = [{ key: 'stop:s1', kind: 'stop', ref: 's1' }, { key: 'move:m1', kind: 'move', ref: 'm1' }];
+  assert.deepStrictEqual(A.anchorForInsert_(items, 0, null), { type: 'head', ref: '', sub: 1 });
+  assert.deepStrictEqual(A.anchorForInsert_(items, 1, null), { type: 'stop', ref: 's1', sub: 1 });
+  assert.deepStrictEqual(A.anchorForInsert_(items, 2, null), { type: 'move', ref: 'm1', sub: 1 });
+});
+test('anchorForInsert_：移動中アイテムは数えない（除外）', function () {
+  var items = [{ key: 'stop:s1', kind: 'stop', ref: 's1' }, { key: 'move:m1', kind: 'move', ref: 'm1' }];
+  // m1 を 0 に入れる＝先頭 → s1 を除外しないと… movedKey を除外して prev を見る
+  assert.deepStrictEqual(A.anchorForInsert_(items, 1, 'move:m1'), { type: 'stop', ref: 's1', sub: 1 });
+});
+test('reorderAnchor_：上へ／下へ／端は null', function () {
+  var items = [{ key: 'a', kind: 'stop', ref: 'a' }, { key: 'b', kind: 'move', ref: 'b' }, { key: 'c', kind: 'move', ref: 'c' }];
+  assert.deepStrictEqual(A.reorderAnchor_(items, 'c', 'up'), { type: 'stop', ref: 'a', sub: 1 });  // c を上へ→a の後
+  assert.deepStrictEqual(A.reorderAnchor_(items, 'a', 'down'), { type: 'move', ref: 'b', sub: 1 }); // a を下へ→b の後
+  assert.strictEqual(A.reorderAnchor_(items, 'a', 'up'), null);   // 先頭で up
+  assert.strictEqual(A.reorderAnchor_(items, 'c', 'down'), null); // 末尾で down
+});
+
+console.log('\n保存ペイロード（applyMoveAnchor_ / applyLegAnchor_ / add / init）');
+test('applyMoveAnchor_：ref 一致の動きにアンカー・持ち主を当て source=manual', function () {
+  var mv = [{ moveId: 'M1', vehicleOrDriver: 'ドライバーA', kind: 'リネン搬入', source: 'auto' }];
+  var out = A.applyMoveAnchor_(mv, 'M1', { type: 'stop', ref: '車B|AM|1', sub: 2 }, 'ドライバーB');
+  assert.strictEqual(out[0].anchorType, 'stop');
+  assert.strictEqual(out[0].anchorRef, '車B|AM|1');
+  assert.strictEqual(out[0].anchorSub, 2);
+  assert.strictEqual(out[0].vehicleOrDriver, 'ドライバーB');   // 別の車へ＝持ち主変更
+  assert.strictEqual(out[0].source, 'manual');
+});
+test('applyLegAnchor_：ref 一致のレッグにアンカー・担当を当て source=manual（null は据え置き）', function () {
+  var legs = [{ legId: 'L1', driver: 'ドライバーA', source: 'auto' }];
+  var out = A.applyLegAnchor_(legs, 'L1', { type: 'head', ref: '', sub: 1 }, null);
+  assert.strictEqual(out[0].anchorType, 'head');
+  assert.strictEqual(out[0].driver, 'ドライバーA');            // null は変えない（同じ列の並べ替え）
+  assert.strictEqual(out[0].source, 'manual');
+});
+test('buildSupplyTaskMovements_：前置き（倉庫・チェック・ごみ）→ 搬入の順で sub が増える', function () {
+  var out = A.buildSupplyTaskMovements_([], { propertyCode: 'A01', vehicleOrDriver: 'ドライバーA',
+    linenFromDepot: true, prefaceCheck: true, prefaceTrash: true }, { type: 'stop', ref: '車A|AM|1', sub: 1 });
+  assert.deepStrictEqual(out.map(function (m) { return m.kind; }), ['リネン積込', 'チェック', 'ゴミ回収', 'リネン搬入']);
+  assert.deepStrictEqual(out.map(function (m) { return m.anchorSub; }), [1, 2, 3, 4]);
+  out.forEach(function (m) { assert.strictEqual(m.anchorRef, '車A|AM|1'); assert.strictEqual(m.source, 'manual'); });
+});
+test('buildMoveTaskLegs_：待機は dependsOn を付ける／待機なしは空', function () {
+  var withWait = A.buildMoveTaskLegs_([], { cleaner: '清掃員Y', fromPlace: 'A02', toPlace: 'C01', driver: 'D', wait: true }, { type: 'head', ref: '', sub: 1 });
+  assert.ok(withWait[0].dependsOn);
+  assert.strictEqual(withWait[0].source, 'manual');
+  var noWait = A.buildMoveTaskLegs_([], { cleaner: '清掃員Y', fromPlace: 'A02', toPlace: 'C01', driver: 'D', wait: false }, { type: 'head', ref: '', sub: 1 });
+  assert.strictEqual(noWait[0].dependsOn, '');
+});
+test('applyInitAnchors_：ref 一致の行にアンカーを当て、source は保つ', function () {
+  var rows = [{ moveId: 'M1', source: 'auto' }, { moveId: 'M2', source: 'manual' }];
+  var init = [{ vehicleId: '車A', items: [{ kind: 'move', ref: 'M1', anchor: { type: 'stop', ref: 'S1', sub: 1 } }] }];
+  var out = A.applyInitAnchors_(rows, init, 'move', 'moveId');
+  assert.strictEqual(out[0].anchorType, 'stop');
+  assert.strictEqual(out[0].source, 'auto');       // source は変えない
+  assert.strictEqual(out[1].anchorType, undefined); // 初期値に無い行は触らない
+});
+
 // idToken を毎回付ける／action=getOperatorCandidates／URL は <GAS_API_URL>?api=1／応答を解析
 console.log('\nOperatorApi.getCandidates（フェイク fetch）');
 
@@ -472,6 +581,25 @@ function runFetchTests() {
         var body = JSON.parse(cap2.opts.body);
         assert.strictEqual(body.action, 'getLegReorderCandidates');
         assert.strictEqual(body.assignments[0].propertyName, 'A02');
+      });
+      return A.__test.OperatorApi.getTimelineInit('2026-12-09', null);
+    }).then(function () {
+      test('getTimelineInit：action=getOperatorTimelineInit/date が乗る（読み取り）', function () {
+        var body = JSON.parse(cap2.opts.body);
+        assert.strictEqual(body.action, 'getOperatorTimelineInit');
+        assert.strictEqual(body.date, '2026-12-09');
+      });
+      // 保存：saveTaskLink の movements にアンカー・source が素通しで乗る（契約 §6）
+      return A.__test.OperatorApi.saveTaskLink('2026-12-09', [], [], [{ moveId: 'M1', kind: 'リネン搬入', status: '',
+        anchorType: 'stop', anchorRef: '車A|AM|2', anchorSub: 1, source: 'manual' }], 'T1');
+    }).then(function () {
+      test('saveTaskLink：movements に anchorType/anchorRef/anchorSub/source が素通しで乗る', function () {
+        var body = JSON.parse(cap2.opts.body);
+        assert.strictEqual(body.action, 'saveTaskLink');
+        assert.strictEqual(body.movements[0].anchorType, 'stop');
+        assert.strictEqual(body.movements[0].anchorRef, '車A|AM|2');
+        assert.strictEqual(body.movements[0].anchorSub, 1);
+        assert.strictEqual(body.movements[0].source, 'manual');
       });
     });
   }).then(function () {
