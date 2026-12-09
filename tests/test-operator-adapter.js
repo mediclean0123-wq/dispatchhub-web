@@ -552,6 +552,45 @@ test('別の車へ：持ち主（driver／vehicleOrDriver）を相手に変え�
   assert.strictEqual(mv[0].anchorRef, 'M9');
 });
 
+console.log('\nドラッグ並べ替え＝押し出し式（入れ替えではない。reorderList_ / chainAnchors_）');
+test('reorderList_：抜いて差し込む（2つの入れ替えにしない）', function () {
+  var items = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
+  assert.deepStrictEqual(A.reorderList_(items, 'a', 2).map(function (i) { return i.key; }), ['b', 'c', 'a']); // 先頭→末尾
+  assert.deepStrictEqual(A.reorderList_(items, 'c', 0).map(function (i) { return i.key; }), ['c', 'a', 'b']); // 末尾→先頭
+  assert.deepStrictEqual(A.reorderList_(items, 'a', 1).map(function (i) { return i.key; }), ['b', 'a', 'c']); // 中間へ（間は1つずれる）
+  assert.deepStrictEqual(A.reorderList_(items, 'b', 1).map(function (i) { return i.key; }), ['a', 'b', 'c']); // 同じ位置＝変化なし
+  assert.deepStrictEqual(A.reorderList_(items, 'b', -1).map(function (i) { return i.key; }), ['a', 'c']);     // 抜くだけ（別列へ移動時の元列）
+});
+test('chainAnchors_：先頭=head、以降は直前タスクの後ろ（チェーン）', function () {
+  var ch = A.chainAnchors_([{ key: 'leg:L1', kind: 'leg', ref: 'L1' }, { key: 'move:M1', kind: 'move', ref: 'M1' }]);
+  assert.deepStrictEqual(ch[0].anchor, { type: 'head', ref: '', sub: 1 });
+  assert.deepStrictEqual(ch[1].anchor, { type: 'leg', ref: 'L1', sub: 1 });
+});
+
+// 3件のタスク（チェーン）を、reorderList_→chainAnchors_→併合 で並べ替えると押し出しになる（4ケース）
+function dragReorderOrder(startLegs, movedKey, targetIndex) {
+  function realOf(lg) { return { vehicles: [{ vehicleId: '車A', driver: 'D' }],
+    route: [{ vehicleId: '車A', slot: 'AM', stopSeq: 1, propertyName: 'X' }], movements: [], legs: lg, assignments: [] }; }
+  var items = A.buildVehicleTimeline_(realOf(startLegs))[0].items;
+  var moved = items.filter(function (i) { return i.key === movedKey; })[0];
+  var chain = A.chainAnchors_(A.reorderList_(items, movedKey, targetIndex, { key: moved.key, kind: moved.kind, ref: moved.ref }));
+  var map = {}; chain.forEach(function (e) { map[e.ref] = e.anchor; });
+  var nl = startLegs.map(function (l) { var a = map[l.legId]; if (!a) return l;
+    var c = Object.assign({}, l); c.anchorType = a.type; c.anchorRef = a.ref; c.anchorSub = a.sub; return c; });
+  return A.buildVehicleTimeline_(realOf(nl))[0].items.map(function (i) { return i.ref; }).join(',');
+}
+test('ドラッグ並べ替え（チェーン）：先頭→末尾・末尾→先頭・中間→中間・同位置＝押し出し式になる', function () {
+  var legs = [
+    { legId: 'L1', cleaner: 'C', fromPlace: 'A', toPlace: 'B', driver: 'D', status: '', source: 'manual', anchorType: 'head', anchorRef: '', anchorSub: 1 },
+    { legId: 'L2', cleaner: 'C', fromPlace: 'B', toPlace: 'C', driver: 'D', status: '', source: 'manual', anchorType: 'leg', anchorRef: 'L1', anchorSub: 1 },
+    { legId: 'L3', cleaner: 'C', fromPlace: 'C', toPlace: 'E', driver: 'D', status: '', source: 'manual', anchorType: 'leg', anchorRef: 'L2', anchorSub: 1 }
+  ];
+  assert.strictEqual(dragReorderOrder(legs, 'leg:L1', 2), 'L2,L3,L1');  // 先頭→末尾
+  assert.strictEqual(dragReorderOrder(legs, 'leg:L3', 0), 'L3,L1,L2');  // 末尾→先頭
+  assert.strictEqual(dragReorderOrder(legs, 'leg:L1', 1), 'L2,L1,L3');  // 中間→中間（間が1つずれる）
+  assert.strictEqual(dragReorderOrder(legs, 'leg:L2', 1), 'L1,L2,L3');  // 同じ位置＝変化なし
+});
+
 console.log('\nアンカー計算（reorderAnchor_ / anchorForInsert_）');
 test('anchorForInsert_：先頭は head、途中は直前アイテムの後', function () {
   var items = [{ key: 'stop:s1', kind: 'stop', ref: 's1' }, { key: 'move:m1', kind: 'move', ref: 'm1' }];

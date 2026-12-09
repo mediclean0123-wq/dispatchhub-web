@@ -1450,6 +1450,37 @@
     return anchorAfterItem_(pos > 0 ? remaining[pos - 1] : null);
   }
 
+  // 押し出し式の並べ替え（入れ替えではない）：movedKey を元の位置から抜いて、残りの position に差し込む。
+  // movedItem を渡せばそれを挿入（別の列へ移すとき用）。targetIndex < 0 なら抜くだけ（挿入しない）。
+  // 返り値は新しい順の items 配列。
+  function reorderList_(items, movedKey, targetIndex, movedItem) {
+    var remaining = (items || []).filter(function (it) { return it.key !== movedKey; });
+    if (targetIndex == null || targetIndex < 0) return remaining;   // 抜くだけ
+    var ins = movedItem || (items || []).filter(function (it) { return it.key === movedKey; })[0];
+    if (!ins) return remaining;
+    var pos = Math.max(0, Math.min(targetIndex, remaining.length));
+    remaining.splice(pos, 0, ins);
+    return remaining;
+  }
+
+  // 列の並び（items）を「チェーン」のアンカーに正規化する：先頭=head、以降は直前タスクの後ろ。
+  // こうすると、1件動かしても（前後のつなぎ替えを含め）列全体が押し出し式の正しい順番になる。
+  // 返り値：[{ key, kind, ref, anchor:{type,ref,sub} }]（各タスクの新しいアンカー）。
+  function chainAnchors_(items) {
+    var prev = null;
+    return (items || []).map(function (it) {
+      var a = anchorAfterItem_(prev);
+      prev = it;
+      return { key: it.key, kind: it.kind, ref: it.ref, anchor: a };
+    });
+  }
+  function sameAnchor_(a, b) {
+    a = a || {}; b = b || {};
+    return String(a.type || '') === String(b.type || '') &&
+           String(a.ref || '')  === String(b.ref || '')  &&
+           (Number(a.sub) || 0)  === (Number(b.sub) || 0);
+  }
+
   // 動き（movements 生データ）の1行にアンカー／持ち主を当て込んだ新しい配列（source=manual）。
   function applyMoveAnchor_(movements, moveId, anchor, newOwner) {
     var id = String(moveId == null ? '' : moveId).trim();
@@ -1821,19 +1852,75 @@
     var items = (col.items || []).filter(function (x) { return x.key !== S.drag.key; });
     tlApplyDrop(col, items.length);
   }
-  // col（相手列）の position に、ドラッグ中アイテムを置く。別の車なら持ち主も変える。
+  // col（落とす列）の position に、ドラッグ中アイテムを置く＝押し出し式の挿入（入れ替えではない）。
+  // その列を「チェーン」で並べ直し（1件動かしても前後が1つずつずれる）、変わったアンカーだけ保存する。
+  // 別の車へ移したときは、持ち主（移動=driver／動き=vehicleOrDriver）を相手に変え、元の列も並べ直す。
   function tlApplyDrop(col, position) {
-    var d = S.drag; if (!d) return;
-    var anchor = anchorForInsert_(col.items || [], position, d.key);
+    var d = S.drag; S.drag = null;
+    if (!d) return;
     var crossColumn = (d.vehicleId !== col.vehicleId);
-    if (d.kind === 'move') {
-      var owner = crossColumn ? (col.driver || col.vehicleId) : null;
-      saveBoard(S.real.route || [], applyMoveAnchor_(S.real.movements || [], d.ref, anchor, owner), null);
-    } else if (d.kind === 'leg') {
-      var drv = crossColumn ? (col.driver || '') : null;
-      saveLegs(applyLegAnchor_(S.real.legs || [], d.ref, anchor, drv));
+    var moved = { key: d.key, kind: d.kind, ref: d.ref };
+
+    // ref → { anchor, owner? } を集める（owner は別列へ移した当該タスクだけに付ける）
+    var moveUpd = {}, legUpd = {};
+    function collect(items, movedOwner) {
+      chainAnchors_(items).forEach(function (e) {
+        var rec = { anchor: e.anchor };
+        if (movedOwner != null && e.key === moved.key) rec.owner = movedOwner;
+        if (e.kind === 'move') moveUpd[e.ref] = rec; else if (e.kind === 'leg') legUpd[e.ref] = rec;
+      });
     }
-    S.drag = null;
+    // 落とす列：ドラッグ中を抜いて position に差し込む
+    var ownerForMoved = crossColumn ? (d.kind === 'leg' ? (col.driver || '') : (col.driver || col.vehicleId)) : null;
+    collect(reorderList_(col.items || [], d.key, position, moved), ownerForMoved);
+    // 別の車：元の列はドラッグ中を抜いて並べ直す（チェーンのつなぎ直し）
+    if (crossColumn) {
+      var srcCol = (S.model.timeline || []).filter(function (c) { return c.vehicleId === d.vehicleId; })[0];
+      if (srcCol) collect(reorderList_(srcCol.items || [], d.key, -1, null), null);
+    }
+
+    // S.real の動き・レッグに、アンカーが実際に変わった行だけ当て込む（source=manual）
+    var movesChanged = false, legsChanged = false;
+    var movements = (S.real.movements || []).map(function (m) {
+      var u = moveUpd[String(m.moveId == null ? '' : m.moveId).trim()];
+      if (!u) return m;
+      if (sameAnchor_({ type: m.anchorType, ref: m.anchorRef, sub: m.anchorSub }, u.anchor) && u.owner == null) return m;
+      movesChanged = true;
+      var c = {}; for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) c[k] = m[k];
+      c.anchorType = u.anchor.type; c.anchorRef = u.anchor.ref; c.anchorSub = u.anchor.sub; c.source = 'manual';
+      if (u.owner != null) c.vehicleOrDriver = u.owner;
+      return c;
+    });
+    var legs = (S.real.legs || []).map(function (l) {
+      var u = legUpd[String(l.legId == null ? '' : l.legId).trim()];
+      if (!u) return l;
+      if (sameAnchor_({ type: l.anchorType, ref: l.anchorRef, sub: l.anchorSub }, u.anchor) && u.owner == null) return l;
+      legsChanged = true;
+      var c = {}; for (var k in l) if (Object.prototype.hasOwnProperty.call(l, k)) c[k] = l[k];
+      c.anchorType = u.anchor.type; c.anchorRef = u.anchor.ref; c.anchorSub = u.anchor.sub; c.source = 'manual';
+      if (u.owner != null) c.driver = u.owner;
+      return c;
+    });
+
+    if (movesChanged && legsChanged) commitReorderBoth_(movements, legs);   // 動き＋レッグ混在の列
+    else if (movesChanged) saveBoard(S.real.route || [], movements, null);
+    else if (legsChanged) saveLegs(legs);
+    // どちらも変化なし（同じ位置に落とした）＝保存しない
+  }
+
+  // 動き・レッグの両方が変わったとき：動き→成功したらレッグ、の順で保存（楽観ロックは別トークン）。
+  function commitReorderBoth_(movements, legs) {
+    OperatorApi.saveTaskLink(S.model.date, S.real.crew || [], S.real.route || [], movements, S.real.updatedAt)
+      .then(function (r1) {
+        if (!r1 || !r1.ok) {
+          if (r1 && r1.error === 'conflict') toast('ほかの人が先に保存しました。再読込します'); else toast('保存できませんでした');
+          load(true); return;
+        }
+        return OperatorApi.saveTransportLeg(S.today, legs, S.model.legsUpdatedAt).then(function (r2) {
+          if (!(r2 && r2.ok)) toast('保存できませんでした（レッグ）');
+          load(true);
+        });
+      }).catch(function () { toast('通信エラー'); load(true); });
   }
 
   // レッグ（清掃員の移動）アイテムの編集シート：担当ドライバー・この移動を消す。
@@ -2838,6 +2925,8 @@
       anchorAfterItem_: anchorAfterItem_,
       reorderAnchor_: reorderAnchor_,
       anchorForInsert_: anchorForInsert_,
+      reorderList_: reorderList_,
+      chainAnchors_: chainAnchors_,
       applyMoveAnchor_: applyMoveAnchor_,
       applyLegAnchor_: applyLegAnchor_,
       buildSupplyTaskMovements_: buildSupplyTaskMovements_,
