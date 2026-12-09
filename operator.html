@@ -256,6 +256,10 @@
     .chip.active { background: var(--green); border-color: var(--green); color: #fff; }
     .pool-group { margin: 0.3rem 0 0.6rem; }
     .pool-area { font-size: 0.74rem; font-weight: bold; color: var(--muted); margin: 0.4rem 0 0.25rem; }
+    /* 担当（乗せる清掃員）の区切り見出し。上＝このドライバー、下＝他のドライバー */
+    .pool-section-head { font-size: 0.82rem; font-weight: bold; color: var(--green); margin: 0.6rem 0 0.3rem; padding-top: 0.3rem; border-top: 1px solid var(--border); }
+    .pool-section-head.other { color: #9a3412; }
+    .pool-section-head:first-child { border-top: none; padding-top: 0; }
     .pool-pick {
       display: flex; align-items: center; gap: 0.5rem; width: 100%; text-align: left;
       border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 0.5rem 0.55rem; margin-bottom: 0.35rem;
@@ -1804,6 +1808,32 @@
     return { count: count, dirty: count > 0 };
   }
 
+  // 同乗者（VehicleAssignments.Passengers）から 清掃員→主に担当するドライバー名 の対応を作る。
+  // ②ドライバーアサインの時点で「乗せる清掃員」が決まる＝その清掃員の移動タスクはそのドライバーが主担当。
+  function buildCarrierMap_(vehicles) {
+    var map = {};
+    (vehicles || []).forEach(function (v) {
+      var drv = String((v && v.driver) == null ? '' : v.driver).trim();
+      if (!drv) return;
+      ((v && v.passengers) || []).forEach(function (p) {
+        var c = String(p == null ? '' : p).trim();
+        if (c && !map[c]) map[c] = drv;   // 先に出た車の担当を優先（同じ清掃員が複数 slot でも1人の担当に寄せる）
+      });
+    });
+    return map;
+  }
+  // 候補を「選択中ドライバーが乗せる清掃員」と「他のドライバーの担当」に分ける（要望：担当を上に）。
+  // 担当が分からない清掃員（carrier 空）は others 側へ（「今：」は付けない）。
+  function partitionCandsByCarrier_(cands, carrierMap, selectedDriver) {
+    var mine = [], others = [];
+    var sel = String(selectedDriver == null ? '' : selectedDriver).trim();
+    (cands || []).forEach(function (c) {
+      var carrier = (carrierMap || {})[String(c.cleaner == null ? '' : c.cleaner).trim()] || '';
+      if (carrier && carrier === sel) mine.push(c); else others.push(c);
+    });
+    return { mine: mine, others: others };
+  }
+
   // ╔══════════════════════════════════════════════════════════════════╗
   // ║ TEST-EXPORT END                                                    ║
   // ╚══════════════════════════════════════════════════════════════════╝
@@ -2121,13 +2151,15 @@
     var areas = [];
     sorted.forEach(function (c) { if (c.area && areas.indexOf(c.area) < 0) areas.push(c.area); });
     if (S.poolArea !== '__all__' && areas.indexOf(S.poolArea) < 0) S.poolArea = '__all__';
-    renderPoolSheet_(col, insertPosition, sorted, areas);
+    // ②ドライバーアサインの同乗者から「清掃員→担当ドライバー」を作る（要望：担当を上に・他はまとめる）。
+    var carrierMap = buildCarrierMap_((S.real || {}).vehicles);
+    renderPoolSheet_(col, insertPosition, sorted, areas, carrierMap);
   }
 
-  function renderPoolSheet_(col, insertPosition, sorted, areas) {
+  function renderPoolSheet_(col, insertPosition, sorted, areas, carrierMap) {
     var vid = col.vehicleId, pos = insertPosition;
-    var driverOf = {};
-    (S.model.timeline || []).forEach(function (c) { driverOf[c.vehicleId] = c.driver || c.vehicleId; });
+    carrierMap = carrierMap || {};
+    var hasCarrier = Object.keys(carrierMap).length > 0;   // 同乗者データがあるときだけ担当で分ける
 
     var chips = '<button class="chip' + (S.poolArea === '__all__' ? ' active' : '') + '" data-area="__all__">すべて</button>' +
       areas.map(function (a) {
@@ -2147,23 +2179,49 @@
       '</div>');
     $('x').addEventListener('click', closeSheet);
 
+    // 1候補の行。isOther のときだけ担当ドライバー名を「今：○○」で添える（要望）。
+    function rowHtml(c, isOther) {
+      var ownerVid = draftOwnerOf_(S.draft, c.key);
+      var badge, cls = '';
+      if (ownerVid === vid) { badge = '<span class="pool-badge in">' + (S.draft.columns[vid].indexOf(c.key) + 1) + '</span>'; cls = ' picked'; }
+      else { badge = '<span class="pool-badge add">＋</span>'; }
+      var carrier = carrierMap[String(c.cleaner == null ? '' : c.cleaner).trim()] || '';
+      var ownerTag = (isOther && carrier) ? '<span class="pool-owner">今：' + esc(carrier) + '</span>' : '';
+      return '<button class="pool-pick' + cls + '" data-key="' + esc(c.key) + '">' + badge +
+        '<span class="pool-main"><span class="pool-cleaner">' + esc(c.cleaner || '清掃員') + '</span>' +
+        '<span class="pool-route">' + esc(c.fromPlace || '—') + ' → ' + esc(c.toPlace || '—') + '</span></span>' +
+        ownerTag + (c.dependsOn ? '<span class="pool-wait">待機</span>' : '') + '</button>';
+    }
+    // エリア別のまとまり（近いエリアが上）。各行は isOther で担当表示を切り替える。
+    function sectionHtml(cands, isOther) {
+      return groupCandsByArea_(cands).map(function (g) {
+        return '<div class="pool-group"><div class="pool-area">' + esc(g.area || '未分類') + '</div>' +
+          g.items.map(function (c) { return rowHtml(c, isOther); }).join('') + '</div>';
+      }).join('');
+    }
     function paintList() {
       var shown = (S.poolArea === '__all__') ? sorted : sorted.filter(function (c) { return (c.area || '') === S.poolArea; });
-      var groups = groupCandsByArea_(shown);
-      var html = groups.length ? groups.map(function (g) {
-        return '<div class="pool-group"><div class="pool-area">' + esc(g.area || '未分類') + '</div>' +
-          g.items.map(function (c) {
-            var ownerVid = draftOwnerOf_(S.draft, c.key);
-            var badge, cls = '';
-            if (ownerVid === vid) { badge = '<span class="pool-badge in">' + ((S.draft.columns[vid].indexOf(c.key)) + 1) + '</span>'; cls = ' picked'; }
-            else if (ownerVid) { badge = '<span class="pool-owner">今：' + esc(driverOf[ownerVid] || ownerVid) + '</span>'; }
-            else { badge = '<span class="pool-badge add">＋</span>'; }
-            return '<button class="pool-pick' + cls + '" data-key="' + esc(c.key) + '">' + badge +
-              '<span class="pool-main"><span class="pool-cleaner">' + esc(c.cleaner || '清掃員') + '</span>' +
-              '<span class="pool-route">' + esc(c.fromPlace || '—') + ' → ' + esc(c.toPlace || '—') + '</span></span>' +
-              (c.dependsOn ? '<span class="pool-wait">待機</span>' : '') + '</button>';
-          }).join('') + '</div>';
-      }).join('') : '<div class="lane-empty">候補はありません</div>';
+      var html;
+      if (hasCarrier) {
+        // 要望：選択中ドライバーが乗せる清掃員の移動タスクを一番上に、他のドライバーの担当は下にまとめる。
+        var part = partitionCandsByCarrier_(shown, carrierMap, col.driver);
+        if (!part.mine.length && !part.others.length) {
+          html = '<div class="lane-empty">候補はありません</div>';
+        } else {
+          var both = part.mine.length && part.others.length;
+          html = '';
+          if (part.mine.length) {
+            html += (both ? '<div class="pool-section-head">🚗 ' + esc(col.driver || 'この車') + ' が乗せる清掃員</div>' : '') + sectionHtml(part.mine, false);
+          }
+          if (part.others.length) {
+            html += '<div class="pool-section-head other">他のドライバーの担当</div>' + sectionHtml(part.others, true);
+          }
+        }
+      } else {
+        // 同乗者データが無いとき（移行中）は従来どおりエリア別だけ。
+        var groups = groupCandsByArea_(shown);
+        html = groups.length ? sectionHtml(shown, false) : '<div class="lane-empty">候補はありません</div>';
+      }
       $('pool-list').innerHTML = html;
       Array.prototype.forEach.call($('pool-list').querySelectorAll('.pool-pick'), function (btn) {
         btn.addEventListener('click', function () {
@@ -2936,9 +2994,9 @@
         date: date,
         updatedAt: String(Date.now()),
         vehicles: [
-          { vehicleId: '車A', slot: 'AM', driver: 'ドライバーA', passengers: ['清掃員W'] },
-          { vehicleId: '車B', slot: 'AM', driver: 'ドライバーB', passengers: [] },
-          { vehicleId: '車C', slot: 'PM', driver: 'ドライバーC', passengers: [] }
+          { vehicleId: '車A', slot: 'AM', driver: 'ドライバーA', passengers: ['清掃員W', '清掃員Y'] },
+          { vehicleId: '車B', slot: 'AM', driver: 'ドライバーB', passengers: ['清掃員X'] },
+          { vehicleId: '車C', slot: 'PM', driver: 'ドライバーC', passengers: ['清掃員Z'] }
         ],
         crew: [
           { uid: 'U1', propertyName: 'A01', cleaner: '清掃員X', role: 'LEAD', cleanerOrder: 1 },
@@ -3198,6 +3256,8 @@
       sortCandsByDistance_: sortCandsByDistance_,
       groupCandsByArea_: groupCandsByArea_,
       draftDiff_: draftDiff_,
+      buildCarrierMap_: buildCarrierMap_,
+      partitionCandsByCarrier_: partitionCandsByCarrier_,
       WAREHOUSE_RETURN_REASONS: WAREHOUSE_RETURN_REASONS,
       isWarehouseReturnReason_: isWarehouseReturnReason_,
       warehouseReturnCardText_: warehouseReturnCardText_,
