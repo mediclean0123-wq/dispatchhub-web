@@ -250,7 +250,8 @@
     }
     .draft-bar[hidden] { display: none; }
     .draft-bar-text { flex: 1 1 auto; font-weight: bold; color: #9a3412; }
-    .draft-reflect { border: 1px solid var(--border); background: #f3f4f6; color: var(--muted); border-radius: 8px; padding: 0.35rem 0.6rem; font-size: 0.78rem; }
+    .draft-reflect { border: 1px solid var(--green); background: var(--green); color: #fff; border-radius: 8px; padding: 0.35rem 0.7rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
+    .draft-reflect:disabled { border-color: var(--border); background: #f3f4f6; color: var(--muted); cursor: default; }
     .draft-discard { border: 1px solid var(--red); background: #fff; color: var(--red); border-radius: 8px; padding: 0.35rem 0.7rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
     .draft-undo { border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 8px; padding: 0.35rem 0.6rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
     /* T2c：候補プール（清掃員チップ＋清掃員ごとのまとまり） */
@@ -673,6 +674,12 @@
       if (USE_MOCK) return Mock.saveTransportLeg(date, legs, knownUpdatedAt);
       return this._call({ action: 'saveTransportLeg', date: date, legs: legs, knownUpdatedAt: knownUpdatedAt });
     },
+    // T3：まとめて反映（下書き全体を1回・1ロックで保存）。payload={taskLink,legs,assignments?}・tokens=3種。
+    // 成功 {ok:true,updatedAt,legsUpdatedAt,assignmentsUpdatedAt,timeline} ／競合 {ok:false,error:'conflict',which,server}。
+    saveOperatorBatch: function (date, payload, tokens, updatedBy) {
+      if (USE_MOCK) return Mock.saveOperatorBatch(date, payload, tokens, updatedBy);
+      return this._call({ action: 'saveOperatorBatch', date: date, payload: payload, tokens: tokens, updatedBy: updatedBy });
+    },
     // 順番変更時のレッグ直し候補（読み取りのみ。保存はしない。契約 §3）
     getLegReorderCandidates: function (date, assignments) {
       if (USE_MOCK) return Mock.getLegReorderCandidates(date, assignments);
@@ -713,7 +720,8 @@
     carry:      {},          // T2c：列ごとの「乗せる清掃員」名の配列（既定は passengers）
     moveOrigin: {},          // T2c：別ドライバーへ移したタスクの元の列・位置（戻せるように）
     undoKey:    null,        // T2c：直近に移したタスクの key（「元に戻す」表示用）
-    undoTimer:  null         // T2c：「元に戻す」を数秒で消すタイマー
+    undoTimer:  null,        // T2c：「元に戻す」を数秒で消すタイマー
+    saving:     false        // T3：まとめて反映の送信中（二重送信を防ぐ）
   };
 
   // 前回開いたレーンを覚える（localStorage。無ければ既定 'cleaners'）。
@@ -1916,6 +1924,96 @@
     return false;
   }
 
+  // ══════════════════════════════════════════════════════════════════
+  //  T3：まとめて反映（下書き → saveOperatorBatch の payload へ翻訳）
+  //  GAS の saveOperatorBatch は既存の総入れ替え（taskLink:{crew,route,movements}／legs）を
+  //  1ロックで束ねる。下書きの列順を、各タスクのアンカー（type/ref/sub）＋持ち主＋レッグの seq に
+  //  翻訳する（ドラッグ時代と同じ契約。buildOperatorTimeline_／getMyDriverOps が読む形）。
+  // ══════════════════════════════════════════════════════════════════
+
+  // 行にアンカー・持ち主・（レッグなら）seq を当て込んだ新しい行（source=manual）。持ち主が空なら据え置き。
+  function applyRowAnchor_(row, anchor, owner, ownerField, seq) {
+    var c = {}; for (var k in row) if (Object.prototype.hasOwnProperty.call(row, k)) c[k] = row[k];
+    c.anchorType = anchor.type; c.anchorRef = anchor.ref; c.anchorSub = anchor.sub; c.source = 'manual';
+    if (owner != null && owner !== '') c[ownerField] = owner;
+    if (seq != null) c.seq = seq;
+    return c;
+  }
+
+  // 下書き（columns[]）を saveOperatorBatch の payload に翻訳する。
+  //  - 各列を chainAnchors_ で正規化（先頭=head、以降は直前タスクの後ろ＝押し出し式の順番）。
+  //  - レッグ＝driver・seq（列内のレッグ順 1..N。ドライバー画面は seq 順）／動き＝vehicleOrDriver。
+  //  - 下書きで消したタスク（baseline にあって draft に無い）は配列から除く＝削除。
+  //  - 下書きに出ていないタスク（どの列にも無い orphan）はそのまま温存（勝手に消さない）。
+  //  - 新規候補（key が 'cand:…'）は新しいレッグ行として足す（legId 空＝GAS が採番）。
+  //  payload は assignments を含めない（下書きは担当を変えないため。lead_mismatch も避ける）。
+  function buildBatchPayload_(draft, baseline, real) {
+    draft = draft || { columns: {}, items: {}, order: [] };
+    real = real || {};
+    var driverOfCol = {};
+    (real.vehicles || []).forEach(function (v) {
+      var id = String(v.vehicleId || '').trim();
+      if (id && driverOfCol[id] == null) driverOfCol[id] = String(v.driver || '').trim();
+    });
+    var anchorByKey = {}, ownerByKey = {}, legSeqByKey = {};
+    (draft.order || []).forEach(function (vid) {
+      var drv = driverOfCol[vid] != null ? driverOfCol[vid] : '';
+      var items = (draft.columns[vid] || []).map(function (k) { return draft.items[k]; }).filter(Boolean);
+      var legN = 0;
+      chainAnchors_(items).forEach(function (e) {
+        anchorByKey[e.key] = e.anchor;
+        ownerByKey[e.key] = (e.kind === 'leg') ? drv : (drv || vid);
+        if (e.kind === 'leg') legSeqByKey[e.key] = ++legN;
+      });
+    });
+    var baseKeys = {};
+    Object.keys((baseline || {}).columns || {}).forEach(function (vid) {
+      (baseline.columns[vid] || []).forEach(function (k) { baseKeys[k] = true; });
+    });
+    var movements = [];
+    (real.movements || []).forEach(function (m) {
+      var key = 'move:' + String(m.moveId == null ? '' : m.moveId).trim();
+      if (anchorByKey[key]) movements.push(applyRowAnchor_(m, anchorByKey[key], ownerByKey[key], 'vehicleOrDriver', null));
+      else if (baseKeys[key]) return;      // 下書きで削除
+      else movements.push(m);              // 下書き外＝温存
+    });
+    var legs = [];
+    (real.legs || []).forEach(function (l) {
+      var key = 'leg:' + String(l.legId == null ? '' : l.legId).trim();
+      if (anchorByKey[key]) legs.push(applyRowAnchor_(l, anchorByKey[key], ownerByKey[key], 'driver', legSeqByKey[key]));
+      else if (baseKeys[key]) return;
+      else legs.push(l);
+    });
+    Object.keys(draft.items).forEach(function (key) {
+      if (key.indexOf('cand:') !== 0 || !anchorByKey[key]) return;   // 新規候補で、どこかの列に入っているものだけ
+      var it = draft.items[key], a = anchorByKey[key];
+      legs.push({ legId: '', cleaner: it.cleaner || '', fromPlace: it.fromPlace || '', toPlace: it.toPlace || '',
+        driver: ownerByKey[key] || '', seq: legSeqByKey[key] || 0, status: '', memo: '',
+        dependsOn: it.waiting ? 'auto' : '', source: 'manual',
+        anchorType: a.type, anchorRef: a.ref, anchorSub: a.sub });
+    });
+    return { taskLink: { crew: real.crew || [], route: real.route || [], movements: movements }, legs: legs };
+  }
+
+  // 反映する件数（追加・移動・削除）。確認ダイアログに出す。
+  function draftChangeSummary_(draft, baseline) {
+    var basePos = {}, baseOwner = {}, baseKeys = {};
+    Object.keys((baseline || {}).columns || {}).forEach(function (vid) {
+      (baseline.columns[vid] || []).forEach(function (k, i) { basePos[k] = i; baseOwner[k] = vid; baseKeys[k] = true; });
+    });
+    var added = 0, moved = 0, draftKeys = {};
+    Object.keys((draft || {}).columns || {}).forEach(function (vid) {
+      (draft.columns[vid] || []).forEach(function (k, i) {
+        draftKeys[k] = true;
+        if (!(k in basePos)) added++;
+        else if (baseOwner[k] !== vid || basePos[k] !== i) moved++;
+      });
+    });
+    var removed = 0;
+    Object.keys(baseKeys).forEach(function (k) { if (!draftKeys[k]) removed++; });
+    return { added: added, moved: moved, removed: removed, total: added + moved + removed };
+  }
+
   // ╔══════════════════════════════════════════════════════════════════╗
   // ║ TEST-EXPORT END                                                    ║
   // ╚══════════════════════════════════════════════════════════════════╝
@@ -2214,13 +2312,47 @@
     bar.innerHTML =
       '<span class="draft-bar-text">📝 未反映 ' + diff.count + ' 件</span>' +
       (showUndo ? '<button class="draft-undo" id="draft-undo">↩ 元に戻す</button>' : '') +
-      '<button class="draft-reflect" id="draft-reflect" disabled>反映（次段）</button>' +
-      '<button class="draft-discard" id="draft-discard">破棄</button>';
+      '<button class="draft-reflect" id="draft-reflect"' + (S.saving ? ' disabled' : '') + '>' + (S.saving ? '反映中…' : '反映') + '</button>' +
+      '<button class="draft-discard" id="draft-discard"' + (S.saving ? ' disabled' : '') + '>破棄</button>';
     if (showUndo) $('draft-undo').addEventListener('click', function () {
       draftRestoreOrigin_(S.draft, S.undoKey, S.moveOrigin); clearUndo_(); afterDraftChange_(); toast('元の列に戻しました');
     });
+    $('draft-reflect').addEventListener('click', doReflect_);
     $('draft-discard').addEventListener('click', function () {
+      if (S.saving) return;
       S.draft = cloneDraft_(S.baseline); S.moveOrigin = {}; clearUndo_(); afterDraftChange_(); toast('下書きを破棄しました');
+    });
+  }
+
+  // T3：まとめて反映。件数を確認→ saveOperatorBatch を1回。保存中はボタン無効（二重送信防止）。
+  // 成功＝下書きを消して最新を読み直す／競合＝下書きを残して最新を読み直す／失敗＝下書きを残し再試行可。
+  function doReflect_() {
+    if (S.saving || !S.draft || !S.baseline) return;
+    var sum = draftChangeSummary_(S.draft, S.baseline);
+    if (!sum.total) { toast('未反映の変更はありません'); return; }
+    if (typeof confirm === 'function' &&
+        !confirm('反映します：追加 ' + sum.added + '・移動 ' + sum.moved + '・削除 ' + sum.removed + ' 件。よろしいですか？')) return;
+    var payload = buildBatchPayload_(S.draft, S.baseline, S.real);
+    var tokens = { taskLinkUpdatedAt: (S.real && S.real.updatedAt), legsUpdatedAt: (S.model && S.model.legsUpdatedAt) };
+    S.saving = true; renderDraftBar_();
+    OperatorApi.saveOperatorBatch(S.today, payload, tokens, null).then(function (res) {
+      S.saving = false;
+      if (res && res.ok) {
+        S.draft = null; S.baseline = null; S.moveOrigin = {}; clearUndo_();
+        toast('反映しました');
+        load(true);   // 最新を読み直す（未反映が消える）
+        return;
+      }
+      if (res && res.error === 'conflict') {
+        toast('先に変更されています。最新を読み込みます（下書きは残します）');
+        load(true);   // ensureDraft_ は未反映の下書きを保つ。最新トークンで再反映できる
+        return;
+      }
+      renderDraftBar_();
+      toast('反映できませんでした（' + ((res && res.error) || 'エラー') + '）。もう一度お試しください');
+    }).catch(function () {
+      S.saving = false; renderDraftBar_();
+      toast('通信に失敗しました。下書きは残ります。もう一度お試しください');
     });
   }
   // 別ドライバーへ移した直後に「元に戻す」を数秒出す（1回で元の列・元の位置へ）。
@@ -3319,6 +3451,67 @@
         legTok++;
         return resolve({ ok: true, latestUpdatedAt: String(legTok) });
       },
+      // T3：まとめて反映（GAS の saveOperatorBatch を模す。全照合を先に→全書き込み→1回 flush 相当）。
+      saveOperatorBatch: function (date, payload, tokens, updatedBy) {
+        var s = ensure(); payload = payload || {}; tokens = tokens || {};
+        if (s._conflictNext) {
+          s._conflictNext = false;
+          return resolve({ ok: false, error: 'conflict', which: ['taskLink'], server: { taskLinkUpdatedAt: String(s.updatedAt) } });
+        }
+        // 3トークンを「先に」全部照合（1つでもズレたら何も書かない）
+        var which = [], server = {};
+        if (tokens.taskLinkUpdatedAt != null && String(tokens.taskLinkUpdatedAt) !== String(s.updatedAt)) { which.push('taskLink'); server.taskLinkUpdatedAt = String(s.updatedAt); }
+        if (tokens.legsUpdatedAt != null && String(tokens.legsUpdatedAt) !== String(legTok)) { which.push('legs'); server.legsUpdatedAt = String(legTok); }
+        if (tokens.assignmentsUpdatedAt != null && String(tokens.assignmentsUpdatedAt) !== String(asgTok)) { which.push('assignments'); server.assignmentsUpdatedAt = String(asgTok); }
+        if (which.length) return resolve({ ok: false, error: 'conflict', which: which, server: server });
+        // 検証（movements の status/kind/理由。GAS と同じ）
+        var tl = payload.taskLink;
+        if (tl) {
+          for (var m = 0; m < (tl.movements || []).length; m++) {
+            if (STOP_STATUS.map(function (x) { return x.id; }).indexOf(String(tl.movements[m].status || '').trim()) < 0) return resolve({ ok: false, error: 'invalid_status' });
+            var mk = String(tl.movements[m].kind || '').trim();
+            if (MOVEMENT_KINDS.indexOf(mk) < 0) return resolve({ ok: false, error: 'invalid_kind' });
+            var rr = String(tl.movements[m].returnReason || '').trim();
+            if (mk === '倉庫に戻る' && rr && !isWarehouseReturnReason_(rr)) return resolve({ ok: false, error: 'invalid_reason' });
+          }
+        }
+        // 全照合 OK → 書き込み（assignments → taskLink → legs の順。部分状態は作らない）
+        if (payload.assignments) {
+          assignments = payload.assignments.map(function (r) {
+            return { propertyName: String(r.propertyName || '').trim(), uid: String(r.uid || '').trim(),
+                     staff: String(r.staff || '').trim(), order: Number(r.order) || 0 };
+          });
+          asgTok++;
+        }
+        if (tl) {
+          var mvCtr = 0;
+          s.route = tl.route || s.route;
+          s.movements = (tl.movements || []).map(function (mm) {
+            var c = {}; for (var k in mm) if (Object.prototype.hasOwnProperty.call(mm, k)) c[k] = mm[k];
+            if (!String(c.moveId || '').trim()) c.moveId = 'MVN' + (++mvCtr) + '-' + Date.now();
+            if (String(c.kind || '').trim() !== '倉庫に戻る') c.returnReason = '';
+            return c;
+          });
+          if (tl.crew) s.crew = tl.crew;
+          s.updatedAt = String(Date.now());
+        }
+        if (payload.legs) {
+          legs = payload.legs.map(function (l, i) {
+            return { legId: String(l.legId || '').trim() || ('LNEW' + (i + 1) + '-' + Date.now()),
+                     cleaner: String(l.cleaner || '').trim(), fromPlace: String(l.fromPlace || '').trim(),
+                     toPlace: String(l.toPlace || '').trim(), driver: String(l.driver || '').trim(),
+                     seq: Number(l.seq) || 0, status: String(l.status || '').trim(),
+                     memo: String(l.memo || '').trim(), dependsOn: String(l.dependsOn || '').trim(),
+                     source: String(l.source || '').trim() || 'auto',
+                     anchorType: String(l.anchorType || '').trim(), anchorRef: String(l.anchorRef || '').trim(),
+                     anchorSub: Number(l.anchorSub) || 0 };
+          });
+          legTok++;
+        }
+        s.legs = clone(legs);
+        return resolve({ ok: true, updatedAt: String(s.updatedAt), legsUpdatedAt: String(legTok),
+                         assignmentsUpdatedAt: String(asgTok), timeline: buildVehicleTimeline_(s) });
+      },
       getLegReorderCandidates: function (date, asgArg) {
         ensure();
         var res = buildLegCandidatesFromAssignments_(asgArg || assignments, legs);
@@ -3405,6 +3598,8 @@
       interleaveCleanerMoves_: interleaveCleanerMoves_,
       draftMoveWithOrigin_: draftMoveWithOrigin_,
       draftRestoreOrigin_: draftRestoreOrigin_,
+      buildBatchPayload_: buildBatchPayload_,
+      draftChangeSummary_: draftChangeSummary_,
       WAREHOUSE_RETURN_REASONS: WAREHOUSE_RETURN_REASONS,
       isWarehouseReturnReason_: isWarehouseReturnReason_,
       warehouseReturnCardText_: warehouseReturnCardText_,
