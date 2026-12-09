@@ -300,13 +300,6 @@
       font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem;
     }
     .prep-form-row { margin-bottom: 0.75rem; }
-    .prep-qty-row { display: flex; align-items: center; gap: 0.5rem; }
-    .prep-qty-input {
-      width: 5rem; padding: 0.5rem; border-radius: 6px;
-      border: 1px solid var(--border); font-family: inherit; font-size: 1rem;
-      text-align: center;
-    }
-    .prep-qty-unit { font-size: 0.95rem; color: var(--muted); }
     .prep-memo-input {
       width: 100%; padding: 0.5rem; border-radius: 6px;
       border: 1px solid var(--border); font-family: inherit; font-size: 0.95rem;
@@ -534,15 +527,15 @@
       prepTitle:           '次回の準備',
       supplyTitle:         '📦 備品リクエスト',
       supplyCatAll:        'すべて',
-      supplyPickLabel:     '品目を選ぶ',
+      supplyPickLabel:     '品目を選ぶ（複数可）',
       supplyNoItems:       '品目がありません。',
-      supplyQtyLabel:      '数量（任意）',
       supplyMemoLabel:     'メモ（任意、90文字以内）',
       supplyRegister:      '登録する',
       supplyRegistered:    '✅ 登録済みの備品（今回追加分）',
       supplyNoRegistered:  'まだ追加していません。',
       supplySelectFirst:   '品目を選んでください。',
       supplyRegOk:         '✓ 登録しました',
+      supplyRegOkN:        function(n) { return '✓ ' + n + '件 登録しました'; },
       supplyInvalidQty:    '数量は 1〜999 の整数で入力してください。',
       supplyMemoTooLong:   'メモは90文字以内で入力してください。',
       supplyMemoNewline:   'メモに改行は使えません。',
@@ -680,15 +673,15 @@
       prepTitle:           'Next prep',
       supplyTitle:         '📦 Supply request',
       supplyCatAll:        'All',
-      supplyPickLabel:     'Select item',
+      supplyPickLabel:     'Select items (multiple)',
       supplyNoItems:       'No items available.',
-      supplyQtyLabel:      'Quantity (optional)',
       supplyMemoLabel:     'Note (optional, 90 chars max)',
       supplyRegister:      'Register',
       supplyRegistered:    '✅ Registered supplies (this session)',
       supplyNoRegistered:  'Nothing added yet.',
       supplySelectFirst:   'Please select an item.',
       supplyRegOk:         '✓ Registered',
+      supplyRegOkN:        function(n) { return '✓ Registered ' + n; },
       supplyInvalidQty:    'Please enter an integer between 1 and 999.',
       supplyMemoTooLong:   'Note must be 90 characters or less.',
       supplyMemoNewline:   'Note cannot contain line breaks.',
@@ -758,7 +751,7 @@
   ];
 
   // ── ユーティリティ ───────────────────────────────────────────────────
-  var CFG = window.DISPATCH_CONFIG;
+  var CFG = (typeof window !== 'undefined' && window.DISPATCH_CONFIG) || {};
 
   function today() {
     return ymdOf(new Date());
@@ -881,6 +874,36 @@
 
   function nowIso() { return new Date().toISOString(); }
 
+  // ── 純関数（Node テスト用にエクスポート）──────────────────────────────
+  // オーナー向け連絡文の下書き本文を組み立てる（C3）。
+  // URL があれば 1行目=URL ／ 2行目=「清掃完了しております。」、無ければその1行だけ。
+  function buildOwnerDraftText(photoUrl) {
+    var url = photoUrl != null ? String(photoUrl).trim() : '';
+    var msg = '清掃完了しております。';
+    return url ? (url + '\n' + msg) : msg;
+  }
+
+  // 選択した品目名の配列から addSupplyRequest の payload 配列を作る（複数一括登録用）。
+  // 各品目は常に 1 個（qty:1）。メモは全品目で共通。空名・重複は除外する。
+  function buildSupplyPayloads(selectedNames, memo, propertyName, date) {
+    var seen = {};
+    var out = [];
+    (selectedNames || []).forEach(function(name) {
+      var nm = String(name == null ? '' : name).trim();
+      if (!nm || seen[nm]) return;
+      seen[nm] = true;
+      out.push({
+        action:       'addSupplyRequest',
+        propertyName: propertyName,
+        date:         date,
+        item:         nm,
+        qty:          1,
+        memo:         memo != null ? String(memo) : ''
+      });
+    });
+    return out;
+  }
+
   // ── 状態 ────────────────────────────────────────────────────────────
   var S = {
     idToken:         null,
@@ -896,7 +919,7 @@
     prepRegistered:  [],       // 今セッションで登録した備品（表示用）
     prepBusy:        false,
     prepCatFilter:   null,     // カテゴリフィルター（null = すべて）
-    prepSelectedItem:null,     // 選択中の品目オブジェクト
+    prepSelectedNames:[],      // 選択中の品目名（複数可。一括登録する）
     // スキップフォーム
     skipTargetId:    null,     // スキップフォームを開いている SR の requestId
     skipReason:      null,     // 選択中の理由 ID
@@ -1211,21 +1234,15 @@
     }
 
     // オーナー向け連絡文の下書き（C3）
+    // 1行目=Dropbox の URL ／ 2行目=「清掃完了しております。」。URL が無ければ1行だけ。
     var ownerDraftHtml = '';
     if (status === 'DONE') {
-      if (row.photoUrl) {
-        var draftText = 'Cleaning is complete.\nPlease check the photo album.\nAlbum: ' + row.photoUrl + '\n\n' + S.viewDate + ' ' + row.propertyName;
-        ownerDraftHtml = '<div class="detail-card">' +
-          '<h2>' + escHtml(t('ownerDraftTitle')) + '</h2>' +
-          '<pre class="owner-draft-text">' + escHtml(draftText) + '</pre>' +
-          '<button id="btn-copy-draft" class="btn btn-copy">' + escHtml(t('ownerDraftCopy')) + '</button>' +
-        '</div>';
-      } else {
-        ownerDraftHtml = '<div class="detail-card">' +
-          '<h2>' + escHtml(t('ownerDraftTitle')) + '</h2>' +
-          '<p class="owner-draft-no-url">' + escHtml(t('ownerDraftNoUrl')) + '</p>' +
-        '</div>';
-      }
+      var draftText = buildOwnerDraftText(row.photoUrl);
+      ownerDraftHtml = '<div class="detail-card">' +
+        '<h2>' + escHtml(t('ownerDraftTitle')) + '</h2>' +
+        '<pre class="owner-draft-text">' + escHtml(draftText) + '</pre>' +
+        '<button id="btn-copy-draft" class="btn btn-copy">' + escHtml(t('ownerDraftCopy')) + '</button>' +
+      '</div>';
     }
 
     // ボタン
@@ -1377,8 +1394,7 @@
     var btnCopyDraft = document.getElementById('btn-copy-draft');
     if (btnCopyDraft) {
       btnCopyDraft.onclick = function() {
-        var draft = 'Cleaning is complete.\nPlease check the photo album.\nAlbum: ' +
-          (S.row.photoUrl || '') + '\n\n' + S.viewDate + ' ' + S.row.propertyName;
+        var draft = buildOwnerDraftText(S.row.photoUrl);
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(draft).then(function() {
             btnCopyDraft.textContent = t('ownerDraftCopied');
@@ -1897,10 +1913,10 @@
 
   // ── 次回の準備ビュー ─────────────────────────────────────────────────
   function openPrepView() {
-    S.prepRegistered   = [];
-    S.prepCatFilter    = null;
-    S.prepSelectedItem = null;
-    S.prepBusy         = false;
+    S.prepRegistered    = [];
+    S.prepCatFilter     = null;
+    S.prepSelectedNames = [];
+    S.prepBusy          = false;
 
     document.getElementById('detail-view').hidden   = true;
     document.getElementById('list-view').hidden     = true;
@@ -1963,48 +1979,34 @@
     var filtered = S.supplyItems.filter(function(item) {
       return !S.prepCatFilter || item.category === S.prepCatFilter;
     });
+    var hasSelection = S.prepSelectedNames.length > 0;
     var itemBtns = filtered.length
       ? filtered.map(function(item) {
-          var sel = (S.prepSelectedItem && S.prepSelectedItem.displayName === item.displayName) ? ' selected' : '';
+          var sel = (S.prepSelectedNames.indexOf(item.displayName) >= 0) ? ' selected' : '';
           return '<button class="supply-item-btn' + sel + '" data-name="' + escHtml(item.displayName) + '">' +
             escHtml(item.displayName) +
-            (item.unit ? '<span style="font-size:0.8rem;color:var(--muted)"> /' + escHtml(item.unit) + '</span>' : '') +
           '</button>';
         }).join('')
       : '<div class="registered-no-item">' + escHtml(t('supplyNoItems')) + '</div>';
 
-    // フォーム（品目選択後に活性化）
-    var selectedUnit = S.prepSelectedItem && S.prepSelectedItem.unit ? S.prepSelectedItem.unit : '';
+    // フォーム（品目を1つ以上選ぶと活性化。数量は常に1個なので入力欄は無し）
     var formHtml =
-      '<div class="prep-form-row">' +
-        '<div class="prep-form-label">' + escHtml(t('supplyQtyLabel')) + '</div>' +
-        '<div class="prep-qty-row">' +
-          '<input type="number" id="prep-qty" class="prep-qty-input" min="1" max="999" placeholder="—"' +
-            (!S.prepSelectedItem ? ' disabled' : '') + '>' +
-          (selectedUnit ? '<span class="prep-qty-unit">' + escHtml(selectedUnit) + '</span>' : '') +
-        '</div>' +
-      '</div>' +
       '<div class="prep-form-row">' +
         '<div class="prep-form-label">' + escHtml(t('supplyMemoLabel')) + '</div>' +
         '<textarea id="prep-memo" class="prep-memo-input" rows="2" maxlength="90"' +
-          (!S.prepSelectedItem ? ' disabled' : '') + '></textarea>' +
+          (!hasSelection ? ' disabled' : '') + '></textarea>' +
       '</div>' +
       '<div class="prep-form-error" id="prep-form-err" hidden></div>' +
       '<button id="btn-add-supply" class="btn btn-prepare"' +
-        (!S.prepSelectedItem || S.prepBusy ? ' disabled' : '') + '>' +
+        (!hasSelection || S.prepBusy ? ' disabled' : '') + '>' +
         escHtml(t('supplyRegister')) +
       '</button>';
 
-    // 登録済みリスト
+    // 登録済みリスト（各品目は1個・単位表示なし。品目名とメモだけ出す）
     var registeredHtml = S.prepRegistered.length
       ? S.prepRegistered.map(function(r) {
-          var qtyUnit = '';
-          if (r.qty != null) {
-            qtyUnit += ' × ' + r.qty;
-            if (r.unit) qtyUnit += ' ' + r.unit;
-          }
           return '<div class="registered-item"><span>📦</span><span>' +
-            escHtml(r.item) + escHtml(qtyUnit) +
+            escHtml(r.item) +
             (r.memo ? '<span style="color:var(--muted)"> — ' + escHtml(r.memo) + '</span>' : '') +
           '</span></div>';
         }).join('')
@@ -2032,8 +2034,8 @@
     document.getElementById('supply-filter-bar').querySelectorAll('.supply-filter-btn')
       .forEach(function(btn) {
         btn.addEventListener('click', function() {
-          S.prepCatFilter    = btn.dataset.cat || null;
-          S.prepSelectedItem = null;
+          // カテゴリを切り替えても選択（複数可）は保持する
+          S.prepCatFilter = btn.dataset.cat || null;
           renderPrepView();
         });
       });
@@ -2042,7 +2044,9 @@
       .forEach(function(btn) {
         btn.addEventListener('click', function() {
           var name = btn.dataset.name;
-          S.prepSelectedItem = S.supplyItems.find(function(it) { return it.displayName === name; }) || null;
+          var idx = S.prepSelectedNames.indexOf(name);
+          if (idx >= 0) S.prepSelectedNames.splice(idx, 1);   // 選択解除
+          else          S.prepSelectedNames.push(name);        // 追加選択
           renderPrepView();
         });
       });
@@ -2055,26 +2059,15 @@
 
   function doAddSupplyRequest() {
     if (!isViewToday()) return;   // 今日以外は書き込まない（安全ガード）
-    if (!S.prepSelectedItem) return;
+    if (!S.prepSelectedNames.length) return;
 
-    var qtyEl  = document.getElementById('prep-qty');
     var memoEl = document.getElementById('prep-memo');
     var errEl  = document.getElementById('prep-form-err');
     if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
 
-    var qtyRaw  = qtyEl  ? qtyEl.value.trim()  : '';
-    var memoRaw = memoEl ? memoEl.value         : '';
+    var memoRaw = memoEl ? memoEl.value : '';
 
-    // バリデーション
-    var qty = null;
-    if (qtyRaw !== '') {
-      var qtyNum = Number(qtyRaw);
-      if (!Number.isInteger(qtyNum) || qtyNum < 1 || qtyNum > 999) {
-        if (errEl) { errEl.textContent = t('supplyInvalidQty'); errEl.hidden = false; }
-        return;
-      }
-      qty = qtyNum;
-    }
+    // バリデーション（メモのみ。数量は常に1個）
     if (/[\r\n]/.test(memoRaw)) {
       if (errEl) { errEl.textContent = t('supplyMemoNewline'); errEl.hidden = false; }
       return;
@@ -2084,38 +2077,45 @@
       return;
     }
 
+    // 選択した品目を 1 個ずつ、全部まとめて登録する
+    var payloads = buildSupplyPayloads(S.prepSelectedNames, memoRaw, S.row.propertyName, S.viewDate);
+    if (!payloads.length) return;
+
     S.prepBusy = true;
     renderPrepView();
 
-    callApi({
-      action:       'addSupplyRequest',
-      propertyName: S.row.propertyName,
-      date:         S.viewDate,
-      item:         S.prepSelectedItem.displayName,
-      qty:          qty,
-      memo:         memoRaw
-    }).then(function(data) {
-      S.prepBusy = false;
-      if (!data.ok) {
-        S.prepBusy = false;
-        renderPrepView();
-        var eEl = document.getElementById('prep-form-err');
-        if (eEl) { eEl.textContent = apiErrorMsg(null, data.error); eEl.hidden = false; }
-        return;
-      }
-      // 登録済みリストに追加
-      S.prepRegistered.push({
-        item: S.prepSelectedItem.displayName,
-        qty:  qty,
-        unit: S.prepSelectedItem.unit || '',
-        memo: memoRaw
+    var okCount = 0;
+    var firstErr = null;
+
+    // 直列に登録（GAS 側はリクエストごとにロックを取るため、並列にしない）
+    function step(i) {
+      if (i >= payloads.length) return Promise.resolve();
+      var p = payloads[i];
+      return callApi(p).then(function(data) {
+        if (data && data.ok) {
+          okCount++;
+          S.prepRegistered.push({ item: p.item, memo: p.memo });
+        } else if (!firstErr) {
+          firstErr = apiErrorMsg(null, data && data.error);
+        }
+        return step(i + 1);
       });
-      S.prepSelectedItem = null;
+    }
+
+    step(0).then(function() {
+      S.prepBusy = false;
+      S.prepSelectedNames = [];
       renderPrepView();
-      showToast(t('supplyRegOk'));
+      if (okCount > 0) showToast(t('supplyRegOkN')(okCount));
+      if (firstErr) {
+        var eEl = document.getElementById('prep-form-err');
+        if (eEl) { eEl.textContent = firstErr; eEl.hidden = false; }
+      }
     }).catch(function(err) {
       S.prepBusy = false;
+      S.prepSelectedNames = [];
       renderPrepView();
+      if (okCount > 0) showToast(t('supplyRegOkN')(okCount));
       var eEl = document.getElementById('prep-form-err');
       if (eEl) { eEl.textContent = apiErrorMsg(err, ''); eEl.hidden = false; }
     });
@@ -2181,18 +2181,29 @@
   }
 
   // ── LIFF 初期化 ──────────────────────────────────────────────────────
-  setLoading(t('loading'));
-  liff.init({ liffId: CFG.CLEANER_LIFF_ID }).then(function() {
-    if (!liff.isLoggedIn()) { liff.login(); return; }
-    S.idToken  = liff.getIDToken();
-    S.today    = today();
-    S.viewDate = S.today;        // 初期表示は必ず今日
-    attachDateNavHandlers();
-    loadSchedule();
-    loadAssignedDays();
-  }).catch(function(err) {
-    showError(t('errLoad') + (err.message ? ' (' + err.message + ')' : ''));
-  });
+  // ブラウザ（LIFF あり）のときだけ起動する。Node テストでは走らせない。
+  if (typeof document !== 'undefined' && typeof liff !== 'undefined') {
+    setLoading(t('loading'));
+    liff.init({ liffId: CFG.CLEANER_LIFF_ID }).then(function() {
+      if (!liff.isLoggedIn()) { liff.login(); return; }
+      S.idToken  = liff.getIDToken();
+      S.today    = today();
+      S.viewDate = S.today;        // 初期表示は必ず今日
+      attachDateNavHandlers();
+      loadSchedule();
+      loadAssignedDays();
+    }).catch(function(err) {
+      showError(t('errLoad') + (err.message ? ' (' + err.message + ')' : ''));
+    });
+  }
+
+  // Node テスト用の純関数エクスポート（ブラウザでは no-op）
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      buildOwnerDraftText: buildOwnerDraftText,
+      buildSupplyPayloads: buildSupplyPayloads
+    };
+  }
 </script>
 <div id="photo-modal-container" hidden></div>
 </body>
