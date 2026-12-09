@@ -56,15 +56,25 @@ console.log('\n触ったカード文字は 12px 以上（base 15px の 0.8rem = 
   });
 });
 
-console.log('\n清掃員レーンは1行・下の電話ボタンは小さく');
+console.log('\n清掃員レーンは1行・電話指示ボタンは廃止・下の余白は詰める');
 test('.casg は横並び（1物件1行）・担当と▲▼を横に', function () {
   assert.ok(/\.casg-body\s*\{[^}]*display:\s*flex/.test(html), 'casg-body を横並びに');
   assert.ok(/\.casg-actions\s*\{[^}]*flex-direction:\s*row/.test(html), '▲▼ を横並びに');
 });
-test('下部バーのボタンは以前より小さい padding（0.7rem→0.45rem 以下）', function () {
-  var body = ruleBody('\\.bottombar button');
-  var mm = body.match(/padding:\s*([0-9.]+)rem/);
-  assert.ok(mm && parseFloat(mm[1]) <= 0.45, '縦 padding を縮めた（実際 ' + (mm && mm[1]) + 'rem）');
+test('紫の「電話指示」ボタンを削除（要素・CSS・クリック処理が無い）', function () {
+  assert.ok(html.indexOf('id="btn-phone"') < 0, 'btn-phone 要素が残っている');
+  assert.ok(html.indexOf(".btn-phone {") < 0 && html.indexOf('.btn-phone{') < 0, '.btn-phone の CSS が残っている');
+  assert.ok(html.indexOf("$('btn-phone')") < 0, 'btn-phone のクリック処理が残っている');
+});
+test('動きの編集に使う openMovementSheet は残す（タイムラインの動きタップで使う）', function () {
+  assert.ok(/function openMovementSheet\(/.test(html), 'openMovementSheet を残す');
+  assert.ok(/openMovementSheet\(\{\s*index:/.test(html), '既存の動きの編集から呼ばれている');
+});
+test('下の余白を詰める（body の padding-bottom を 5.5rem から縮める）', function () {
+  assert.ok(html.indexOf('padding-bottom: 5.5rem') < 0, '5.5rem の下余白が残っている');
+});
+test('「＋候補」内の「そのほかの追加（リネン搬入・倉庫に戻る）」は残す', function () {
+  assert.ok(html.indexOf('そのほかの追加') >= 0 && html.indexOf('id="pick-supply"') >= 0 && html.indexOf('id="pick-return"') >= 0, 'リネン搬入・倉庫に戻るは残す');
 });
 
 console.log('\nインライン script が今も読み込める（ロジック不変）');

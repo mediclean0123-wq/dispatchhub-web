@@ -31,7 +31,7 @@
     body {
       font-family: -apple-system, "Hiragino Sans", "Meiryo", sans-serif;
       background: var(--bg); color: var(--fg); font-size: 15px; min-height: 100vh;
-      padding-bottom: 5.5rem; overflow-x: hidden;
+      padding-bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px)); overflow-x: hidden;
     }
     button, select { font-family: inherit; }
 
@@ -403,7 +403,6 @@
       flex: 1 1 0; border: none; border-radius: 8px; padding: 0.45rem 0.4rem;
       font-size: 0.82rem; font-weight: bold; cursor: pointer; color: #fff;
     }
-    .btn-phone { background: var(--purple); }
     .btn-history { background: #455a64; }
 
     /* ── モーダル（下から出るシート） ── */
@@ -493,7 +492,7 @@
     .samplebar button.active { background: var(--amber); color: #222; border-color: var(--amber); font-weight: bold; }
 
     .toast {
-      position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%);
+      position: fixed; left: 50%; bottom: 1.4rem; transform: translateX(-50%);
       background: #323232; color: #fff; padding: 0.6rem 1rem; border-radius: 999px;
       font-size: 0.85rem; z-index: 50; opacity: 0; transition: opacity 0.2s; pointer-events: none;
       max-width: 90%; text-align: center;
@@ -560,8 +559,8 @@
   </div>
 
   <!-- 下部バー -->
+  <!-- 下部バー：変更履歴（モックのみ）。電話指示ボタンは廃止（動きの追加は「＋候補」から） -->
   <div class="bottombar" id="bottombar" hidden>
-    <button class="btn-phone" id="btn-phone">📞 電話指示（動きを追加）</button>
     <button class="btn-history" id="btn-history" hidden>🕒 変更履歴</button>
   </div>
 
@@ -3123,7 +3122,8 @@
       renderAll();
       $('loading-view').hidden = true;
       $('app').hidden = false;
-      $('bottombar').hidden = false;
+      // 下部バーは中身（変更履歴＝モックのみ）があるときだけ出す。電話指示ボタンは廃止。
+      $('bottombar').hidden = $('btn-history').hidden;
     }).catch(function (err) {
       if (!silent) showError('ボードを読み込めませんでした（' + (err && err.message || '不明') + '）');
     });
@@ -3165,7 +3165,6 @@
   //  イベント
   // ═══════════════════════════════════════════════════════════════════
   function wireEvents() {
-    $('btn-phone').addEventListener('click', function () { openMovementSheet(null); });
     $('btn-history').addEventListener('click', openHistorySheet);
 
     // 要対応の「確認」（本番に ack API が無いので画面内で隠す）
