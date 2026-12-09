@@ -1,0 +1,72 @@
+'use strict';
+
+/**
+ * 見た目のコンパクト化（operator-ui-compact）の契約。見た目だけの変更なので、
+ * 「名前を … で切らない」「飾りを外す」「触ったカード文字は 12px 以上（base 15px の 0.8rem）」
+ * を実ファイルで確かめる。ロジックは変えていない（純関数は既存テストで担保）。
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
+
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('  ✓ ' + name); }
+  catch (e) { console.error('  ✗ ' + name); console.error('    ' + (e && e.stack ? e.stack : e.message)); process.exitCode = 1; }
+}
+function ruleBody(selectorSrc) {
+  var m = html.match(new RegExp(selectorSrc + '\\s*\\{([^}]*)\\}'));
+  assert.ok(m, 'CSS 規則が見つからない: ' + selectorSrc);
+  return m[1];
+}
+
+console.log('\n名前を … で切らない（2行まで折り返し）');
+test('.tl-from, .tl-to は nowrap/ellipsis をやめ、2行クランプで折り返す', function () {
+  var body = ruleBody('\\.tl-from, \\.tl-to');
+  assert.ok(!/white-space:\s*nowrap/.test(body), 'nowrap をやめる');
+  assert.ok(!/text-overflow:\s*ellipsis/.test(body), '… 省略をやめる');
+  assert.ok(/-webkit-line-clamp:\s*2/.test(body), '最大2行');
+});
+test('清掃員レーンの物件名「物件〔…〕」の飾りを外して物件名だけにする', function () {
+  assert.ok(html.indexOf("'物件〔' + esc(a.propertyName") < 0, '飾りが残っている');
+  assert.ok(/class="casg-prop">' \+ esc\(a\.propertyName/.test(html), '物件名だけを出す');
+});
+
+console.log('\n触ったカード文字は 12px 以上（base 15px の 0.8rem = 12px）');
+[['\\.tl-cleaner', '清掃員名'], ['\\.tl-from, \\.tl-to', '出発/到着'], ['\\.tl-route2', '動きカード文'],
+ ['\\.tl-wait', '待機チップ'], ['\\.casg-prop', '清掃員レーンの物件名'], ['\\.pool-route', '候補の行き先'],
+ ['\\.pool-owner', '今：担当'], ['\\.col-carry-btn, \\.col-add-btn', '乗せる人/＋候補ボタン']
+].forEach(function (pair) {
+  test(pair[1] + ' の font-size は 0.8rem 以上', function () {
+    var body = ruleBody(pair[0]);
+    var mm = body.match(/font-size:\s*([0-9.]+)rem/);
+    assert.ok(mm, 'font-size 指定がある: ' + pair[0]);
+    assert.ok(parseFloat(mm[1]) >= 0.8, pair[1] + ' は 0.8rem(12px) 以上（実際 ' + mm[1] + 'rem）');
+  });
+});
+
+console.log('\n清掃員レーンは1行・下の電話ボタンは小さく');
+test('.casg は横並び（1物件1行）・担当と▲▼を横に', function () {
+  assert.ok(/\.casg-body\s*\{[^}]*display:\s*flex/.test(html), 'casg-body を横並びに');
+  assert.ok(/\.casg-actions\s*\{[^}]*flex-direction:\s*row/.test(html), '▲▼ を横並びに');
+});
+test('下部バーのボタンは以前より小さい padding（0.7rem→0.45rem 以下）', function () {
+  var body = ruleBody('\\.bottombar button');
+  var mm = body.match(/padding:\s*([0-9.]+)rem/);
+  assert.ok(mm && parseFloat(mm[1]) <= 0.45, '縦 padding を縮めた（実際 ' + (mm && mm[1]) + 'rem）');
+});
+
+console.log('\nインライン script が今も読み込める（ロジック不変）');
+test('純関数モジュールがそのまま export される', function () {
+  var m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
+  var mod = { exports: {} };
+  new Function('module', m[1])(mod);
+  ['buildVehicleTimeline_', 'buildBatchPayload_', 'buildMovePool_'].forEach(function (fn) {
+    assert.strictEqual(typeof mod.exports[fn], 'function', fn);
+  });
+});
+
+console.log('\n' + passed + ' 件 OK');
