@@ -8,6 +8,43 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>ドライバー画面</title>
+  <!-- 端末（特に LINE アプリ内ブラウザ）で起きた JS エラーを画面隅に小さく出す。
+       切り分け用。access_token / id_token / location.href など秘密は出さない。
+       他スクリプトより前に置いて、以降の読み込み時エラーも拾う。 -->
+  <script>
+  (function () {
+    // 念のためトークンらしき文字列を伏せる（万一エラー文に混ざっても出さない）。
+    function scrub(s) {
+      return String(s == null ? '' : s)
+        .replace(/((?:access|id)_?token|idToken)=[^\s&"']*/gi, '$1=***')
+        .replace(/eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+/g, '***');
+    }
+    function fileOf(u) {   // URL のファイル名だけ（パス/クエリは出さない）
+      var m = /([^\/?#]+)(?:[?#]|$)/.exec(String(u || ''));
+      return m ? m[1] : '';
+    }
+    function show(text) {
+      var el = document.getElementById('js-error-badge');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'js-error-badge';
+        el.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:10000;max-width:92vw;' +
+          'background:#7f1d1d;color:#fff;font:11px/1.4 ui-monospace,Menlo,monospace;' +
+          'padding:4px 8px;border-radius:6px;white-space:pre-wrap;word-break:break-all;';
+        (document.body || document.documentElement).appendChild(el);
+      }
+      el.textContent = 'JS error: ' + scrub(text);
+    }
+    window.addEventListener('error', function (e) {
+      var where = e && e.filename ? (' @' + fileOf(e.filename) + ':' + (e.lineno || '?')) : '';
+      show((e && e.message ? e.message : 'error') + where);
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      show('promise: ' + (r && r.message ? r.message : (r == null ? 'rejected' : r)));
+    });
+  })();
+  </script>
   <script src="config.js?v=20261208b"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="linkify.js?v=20261208b"></script>
