@@ -10,8 +10,8 @@
  *  - buildRequestBody_      : idToken を毎回付ける／URL は含めない
  *  - buildDerivedCandidates_: ボードからドライバー/清掃員候補を導出（当面の暫定）
  *  - candidatesFromApi_     : getOperatorCandidates の応答を候補3種に正規化
- *  - deriveAttention_       : 当番未設定・未割当・リネン指示済みを要対応に
- *  - boardFromReal_         : getOperatorBoard+当番+候補 → 描画モデル（車×slot で停車をまとめる）
+ *  - deriveAttention_       : 未割当・リネン指示済みを要対応に（当番の考え方は廃止）
+ *  - boardFromReal_         : getOperatorBoard+候補 → 描画モデル（車×slot で停車をまとめる）
  *  - applyStopEdit_         : 停車の状態/メモを route に当て込む（総入れ替え保存用）
  *  - upsertMovement_        : 物件なし動きの追加/編集
  *  - findGeoProp_           : getPropertyGeo の props を物件名で引く
@@ -123,22 +123,18 @@ test('ok:false や未知の形は null（導出にフォールバック）', fun
 });
 
 console.log('\nderiveAttention_');
-test('当番未設定・未割当・リネン指示済みが出る／搬入済みは出ない', function () {
-  var items = A.deriveAttention_(sampleReal(), { staffName: '' });
+test('未割当・リネン指示済みが出る／搬入済みは出ない（当番は廃止で出さない）', function () {
+  var items = A.deriveAttention_(sampleReal());
   var ids = items.map(function (x) { return x.id; });
-  assert.ok(ids.indexOf('onduty') >= 0, '当番未設定');
+  assert.ok(ids.indexOf('onduty') < 0, '当番は廃止したので onduty は出さない');
   assert.ok(ids.some(function (id) { return id.indexOf('unassigned:') === 0; }), '未割当');
   assert.ok(ids.indexOf('linen:A01') >= 0, 'リネン指示済み');
   assert.ok(ids.indexOf('linen:Z99') < 0, '搬入済みは要対応に出さない');
 });
-test('当番が設定済みなら onduty は出ない', function () {
-  var items = A.deriveAttention_(sampleReal(), { staffName: 'オペレーターP' });
-  assert.ok(items.map(function (x) { return x.id; }).indexOf('onduty') < 0);
-});
 
 console.log('\nboardFromReal_');
 test('車×slot ごとに停車を StopSeq 順でまとめる', function () {
-  var b = A.boardFromReal_(sampleReal(), { staffName: 'オペレーターP' });
+  var b = A.boardFromReal_(sampleReal());
   assert.strictEqual(b.vehicles.length, 3);           // 車A/AM・車B/AM・車A/PM
   var vA = b.vehicles[0];
   assert.strictEqual(vA.name, '車A');
@@ -150,20 +146,20 @@ test('車×slot ごとに停車を StopSeq 順でまとめる', function () {
   assert.strictEqual(vA.stops[0].manual, true);
 });
 test('未割当の停車は unassigned=true', function () {
-  var b = A.boardFromReal_(sampleReal(), { staffName: 'P' });
+  var b = A.boardFromReal_(sampleReal());
   var vB = b.vehicles.filter(function (v) { return v.name === '車B'; })[0];
   assert.strictEqual(vB.stops[0].unassigned, true);
 });
 test('loadByVehicle が車の積載（搬入前）に入る', function () {
-  var b = A.boardFromReal_(sampleReal(), { staffName: 'P' });
+  var b = A.boardFromReal_(sampleReal());
   var vA = b.vehicles[0];
   assert.deepStrictEqual(vA.load, ['A01']);
 });
-test('movements に index が付く／operatorCandidates に当番名が入る', function () {
-  var b = A.boardFromReal_(sampleReal(), { staffName: 'ゲスト当番' });
+test('movements に index が付く／operatorOnDuty は持たない（当番は廃止）', function () {
+  var b = A.boardFromReal_(sampleReal());
   assert.strictEqual(b.movements[0].index, 0);
   assert.strictEqual(b.movements[0].kind, 'リネン積込');
-  assert.strictEqual(b.operatorCandidates[0], 'ゲスト当番');
+  assert.ok(!('operatorOnDuty' in b), 'operatorOnDuty フィールドは持たない');
   assert.strictEqual(b.updatedAt, 'TOK-1');
 });
 
@@ -191,14 +187,14 @@ console.log('\nreorderStops_（停車の並び替え：StopSeq を隣と入れ�
 test('down で車A/AM の A01↔A02 が入れ替わる（stopSeq を交換・順序が逆に）', function () {
   var route = sampleReal().route;   // 車A/AM: A01(seq1) → A02(seq2)
   var out = A.reorderStops_(route, { vehicleId: '車A', slot: 'AM', stopSeq: 1 }, 'down');
-  var b = A.boardFromReal_({ vehicles: sampleReal().vehicles, route: out }, { staffName: 'P' });
+  var b = A.boardFromReal_({ vehicles: sampleReal().vehicles, route: out });
   var vA = b.vehicles.filter(function (v) { return v.name === '車A' && v.slot === 'AM'; })[0];
   assert.deepStrictEqual(vA.stops.map(function (s) { return s.propName; }), ['A02', 'A01']);
 });
 test('up は down の逆（A02 を上へ）で同じ結果', function () {
   var route = sampleReal().route;
   var out = A.reorderStops_(route, { vehicleId: '車A', slot: 'AM', stopSeq: 2 }, 'up');
-  var b = A.boardFromReal_({ vehicles: sampleReal().vehicles, route: out }, { staffName: 'P' });
+  var b = A.boardFromReal_({ vehicles: sampleReal().vehicles, route: out });
   var vA = b.vehicles.filter(function (v) { return v.name === '車A' && v.slot === 'AM'; })[0];
   assert.deepStrictEqual(vA.stops.map(function (s) { return s.propName; }), ['A02', 'A01']);
 });

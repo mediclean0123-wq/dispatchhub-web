@@ -45,7 +45,7 @@
     .spin { display: inline-block; animation: spin 1s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* ── ヘッダー（上部固定・当番・日付・自動更新） ── */
+    /* ── ヘッダー（上部固定・日付・自動更新） ── */
     .header {
       position: sticky; top: 0; z-index: 30;
       background: var(--green); color: #fff;
@@ -64,16 +64,6 @@
     @keyframes pulse { 0% { transform: scale(0.6); opacity: 0.4; } 100% { transform: scale(1); opacity: 1; } }
 
     .header-row2 { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-    .onduty {
-      display: inline-flex; align-items: center; gap: 0.35rem;
-      background: rgba(255,255,255,0.16); border-radius: 8px; padding: 0.25rem 0.5rem;
-      font-size: 0.82rem;
-    }
-    .onduty select {
-      background: #fff; color: var(--fg); border: none; border-radius: 6px;
-      padding: 0.25rem 0.4rem; font-size: 0.82rem; font-weight: bold; max-width: 9rem;
-    }
-    .onduty.unset { background: var(--red); font-weight: bold; }
     .date-label { font-size: 0.85rem; font-weight: bold; margin-left: auto; }
 
     /* ── 要対応帯（§6） ── */
@@ -316,7 +306,6 @@
       <b>サンプル（モック）:</b>
       <button data-sample="normal" class="active">通常</button>
       <button data-sample="busy">要対応おおめ</button>
-      <button data-sample="unset">当番未設定</button>
       <button data-sample="conflict">衝突デモ</button>
     </div>
 
@@ -329,10 +318,6 @@
         </span>
       </div>
       <div class="header-row2">
-        <span class="onduty" id="onduty-wrap">
-          今日の当番：
-          <select id="onduty-select"></select>
-        </span>
         <span class="date-label" id="date-label"></span>
       </div>
     </div>
@@ -398,9 +383,9 @@
 
   // ═══════════════════════════════════════════════════════════════════
   //  API 層（差し替え口はここ1か所。idToken を毎リクエスト付けて POST）
-  //    本番 API：getOperatorBoard / getOperatorOnDuty / getPropertyGeo（読み取り）
+  //    本番 API：getOperatorBoard / getPropertyGeo（読み取り）
   //              saveTaskLink（停車状態・メモ・動きの総入れ替え＋expectedUpdatedAt）
-  //              orderLinenTask / completeLinenTask / saveOperatorOnDuty（書き込み）
+  //              orderLinenTask / completeLinenTask（書き込み）
   //    ※ ドライバー入替・同乗者の書き込みは候補 API（getOperatorCandidates）の後に開放する。
   // ═══════════════════════════════════════════════════════════════════
   var USE_MOCK = true;             // 本番接続時は boot() 内で false にする（LIFF で idToken が取れたとき）
@@ -426,10 +411,6 @@
     getBoard: function (date) {
       if (USE_MOCK) return Mock.getOperatorBoard(date);
       return this._call({ action: 'getOperatorBoard', date: date });
-    },
-    getOnDuty: function (date) {
-      if (USE_MOCK) return Mock.getOperatorOnDuty(date);
-      return this._call({ action: 'getOperatorOnDuty', date: date });
     },
     getPropertyGeo: function (date) {
       if (USE_MOCK) return Mock.getPropertyGeo(date);
@@ -457,10 +438,6 @@
     completeLinenTask: function (date, propertyCode) {
       if (USE_MOCK) return Mock.completeLinenTask(date, propertyCode);
       return this._call({ action: 'completeLinenTask', date: date, propertyCode: propertyCode });
-    },
-    saveOnDuty: function (date, staffName) {
-      if (USE_MOCK) return Mock.saveOperatorOnDuty(date, staffName);
-      return this._call({ action: 'saveOperatorOnDuty', date: date, staffName: staffName });
     }
   };
 
@@ -471,7 +448,6 @@
     idToken:    null,
     today:      null,
     real:       null,     // getOperatorBoard の生データ（保存の総入れ替えに使う）
-    onduty:     null,     // getOperatorOnDuty の結果
     candidates: null,     // getOperatorCandidates（あれば）
     geo:        null,     // getPropertyGeo の props を物件名で引けるマップ
     model:      null,     // 画面描画用に組み直したもの（boardFromReal_）
@@ -588,11 +564,9 @@
   }
 
   // 要対応（§6）を手元のデータから組む。本番に ack API が無いので画面内で隠すだけ。
-  function deriveAttention_(real, onduty) {
+  function deriveAttention_(real) {
     real = real || {};
     var items = [];
-    var dutyName = onduty && onduty.staffName ? String(onduty.staffName).trim() : '';
-    if (!dutyName) items.push({ id: 'onduty', icon: '👤', text: '今日の当番が未設定です', minutes: null });
 
     // 未割当の停車（担当なし）
     (real.route || []).forEach(function (s) {
@@ -613,8 +587,8 @@
     return items;
   }
 
-  // getOperatorBoard の生データ + 当番 + 候補 → 画面描画用モデル
-  function boardFromReal_(real, onduty, candidates) {
+  // getOperatorBoard の生データ + 候補 → 画面描画用モデル
+  function boardFromReal_(real, candidates) {
     real = real || {};
     candidates = candidates || buildDerivedCandidates_(real);
 
@@ -654,18 +628,15 @@
       };
     });
 
-    var dutyName = onduty && onduty.staffName ? String(onduty.staffName).trim() : '';
     var ops = (candidates.operatorCandidates || []).slice();
-    if (dutyName && ops.indexOf(dutyName) < 0) ops.unshift(dutyName);
 
     return {
       date:               real.date || '',
       updatedAt:          real.updatedAt || '',
-      operatorOnDuty:     dutyName,
       operatorCandidates: ops,
       driverCandidates:   candidates.driverCandidates || [],
       helperCandidates:   candidates.helperCandidates || [],
-      attention:          deriveAttention_(real, onduty),
+      attention:          deriveAttention_(real),
       vehicles:           vehicles,
       movements:          movements,
       linenTasks:         (real.linenTasks || []).slice()
@@ -786,7 +757,7 @@
   // ═══════════════════════════════════════════════════════════════════
   function rebuildModel() {
     var cands = (S.candidates) ? S.candidates : buildDerivedCandidates_(S.real);
-    S.model = boardFromReal_(S.real, S.onduty, cands);
+    S.model = boardFromReal_(S.real, cands);
   }
 
   function renderAll() {
@@ -794,22 +765,6 @@
     if (!b) return;
 
     $('date-label').textContent = fmtDateLabel(b.date);
-
-    // 当番
-    var wrap = $('onduty-wrap');
-    var sel = $('onduty-select');
-    sel.innerHTML = '';
-    var optNone = document.createElement('option');
-    optNone.value = ''; optNone.textContent = '（未設定）';
-    sel.appendChild(optNone);
-    (b.operatorCandidates || []).forEach(function (name) {
-      var o = document.createElement('option');
-      o.value = name; o.textContent = name;
-      if (name === b.operatorOnDuty) o.selected = true;
-      sel.appendChild(o);
-    });
-    if (!b.operatorOnDuty) { wrap.classList.add('unset'); optNone.selected = true; }
-    else { wrap.classList.remove('unset'); }
 
     renderAttention(b);
     renderBoard(b);
@@ -1039,7 +994,7 @@
 
       (st.linen ? linenBlockHtml(st.propName) : '') +
 
-      '<div class="deferred-note">ドライバー入替・同乗者の変更は、当番/候補の API（getOperatorCandidates）が入ったあとに開放します。</div>' +
+      '<div class="deferred-note">ドライバー入替・同乗者の変更は、候補の API（getOperatorCandidates）が入ったあとに開放します。</div>' +
       '<div class="conflict" id="conflict" hidden></div>' +
       '<button class="save-btn" id="save">保存</button>';
     openSheet(html);
@@ -1223,16 +1178,14 @@
     pulseRefresh();
     return Promise.all([
       OperatorApi.getBoard(S.today),
-      OperatorApi.getOnDuty(S.today),
       (S.candidates === null && CANDIDATES_API) ? OperatorApi.getCandidates(S.today) : Promise.resolve(null)
     ]).then(function (arr) {
-      var board = arr[0], onduty = arr[1], cand = arr[2];
+      var board = arr[0], cand = arr[1];
       if (board && board.ok === false) {
         if (board.error === 'unauthorized') { showError('この画面は管理者（IsAdmin）のみ利用できます。'); return; }
         throw new Error(board.error || 'board_error');
       }
       S.real = board;
-      S.onduty = (onduty && onduty.ok !== false) ? onduty : { staffName: '' };
       var fromApi = candidatesFromApi_(cand);
       if (fromApi) S.candidates = fromApi;
       rebuildModel();
@@ -1289,21 +1242,9 @@
     $('att-list').addEventListener('click', function (e) {
       var id = e.target && e.target.getAttribute && e.target.getAttribute('data-ack');
       if (!id) return;
-      if (id === 'onduty') { var sel = $('onduty-select'); if (sel) sel.focus(); return; }
       S.ackedAtt[id] = true;
       renderAttention(S.model);
       toast('確認しました');
-    });
-
-    // 当番の変更
-    $('onduty-select').addEventListener('change', function () {
-      var name = this.value;
-      OperatorApi.saveOnDuty(S.today, name).then(function (res) {
-        if (res && res.ok) { toast('当番を変更'); load(true); return; }
-        if (res && res.error === 'not_operator_candidate') { toast('当番候補ではありません（CanOperate）'); load(true); return; }
-        if (res && res.error === 'unauthorized') { toast('管理者のみ変更できます'); load(true); return; }
-        toast('変更できませんでした'); load(true);
-      }).catch(function () { toast('通信エラー'); load(true); });
     });
 
     // 背景タップで閉じる
@@ -1375,7 +1316,6 @@
   // ═══════════════════════════════════════════════════════════════════
   var Mock = (function () {
     var state = null;    // getOperatorBoard の生データ
-    var duty  = '';
     var linen = {};      // propertyCode -> { status, assignedDriver }
 
     function base(date) {
@@ -1429,14 +1369,11 @@
 
     function reset(sample) {
       state = base(todayIso());
-      duty = 'オペレーターP';
       linen = { 'A01': { status: LINEN_ORDERED, assignedDriver: 'ドライバーA' } };
       state._conflictNext = false;
       if (sample === 'busy') {
         linen['B01'] = { status: LINEN_ORDERED, assignedDriver: 'ドライバーB' };
         linen['C01'] = { status: LINEN_ORDERED, assignedDriver: '' };
-      } else if (sample === 'unset') {
-        duty = '';
       } else if (sample === 'conflict') {
         state._conflictNext = true;
       }
@@ -1451,7 +1388,6 @@
     return {
       reset: reset,
       getOperatorBoard: function () { var s = ensure(); rebuildDerived(s); s.updatedAt = String(Date.now()); return resolve(clone(s)); },
-      getOperatorOnDuty: function (date) { return resolve({ ok: true, date: date, staffName: duty, updatedAt: '', updatedBy: '' }); },
       getPropertyGeo: function (date) {
         return resolve({ ok: true, date: date, props: [
           { name: 'A01', lat: 35.1, lng: 139.1, area: '東京A', address: '東京都・架空1-1', assignee: '清掃員X', status: '清掃中', linen: true, linenStatus: '指示済み' },
@@ -1493,7 +1429,6 @@
         linen[code].status = LINEN_DONE;
         return resolve({ ok: true, date: date, propertyCode: code, status: LINEN_DONE });
       },
-      saveOperatorOnDuty: function (date, name) { duty = String(name || '').trim(); return resolve({ ok: true, date: date, staffName: duty }); },
       getHistory: function () {
         return resolve({ ok: true, items: [
           { actor: 'オペレーターP', target: '車A / 物件〔A01〕', action: '状態＝移動中 に変更', at: '08:12:40' },
