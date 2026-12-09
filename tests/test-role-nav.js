@@ -22,6 +22,14 @@ const CFG = {
   DRIVER_LIFF_ID:  'L-DRIVE'
 };
 
+// オペレーターのリンクも含む config（OPERATOR_LIFF_ID あり）
+const CFG_OP = {
+  LIFF_ID:          'L-ADMIN',
+  OPERATOR_LIFF_ID: 'L-OPER',
+  CLEANER_LIFF_ID:  'L-CLEAN',
+  DRIVER_LIFF_ID:   'L-DRIVE'
+};
+
 console.log('\nshouldShowRoleNav_');
 
 test('ADMIN なら true', function () {
@@ -40,6 +48,7 @@ console.log('\ndetectCurrentPage_');
 
 test('各ページを URL から判定', function () {
   assert.strictEqual(detectCurrentPage_('/driver.html'), 'driver');
+  assert.strictEqual(detectCurrentPage_('/operator.html'), 'operator');
   assert.strictEqual(detectCurrentPage_('/cleaner.html'), 'cleaner');
   assert.strictEqual(detectCurrentPage_('/pc-admin.html'), 'pc-admin');
   assert.strictEqual(detectCurrentPage_('/board.html'), 'board');
@@ -76,6 +85,24 @@ test('DRIVER_LIFF_ID が空なら「ドライバー」ボタンは出さない�
   var links = buildRoleNavLinks_({ LIFF_ID: 'L-ADMIN', CLEANER_LIFF_ID: 'L-CLEAN', DRIVER_LIFF_ID: '' }, 'cleaner');
   assert.strictEqual(links.length, 2);
   assert.deepStrictEqual(links.map(function (l) { return l.key; }), ['admin', 'cleaner']);
+});
+
+test('OPERATOR_LIFF_ID があれば「オペレーター」を管理の次に URL 付きで足す', function () {
+  var links = buildRoleNavLinks_(CFG_OP, 'cleaner');
+  assert.strictEqual(links.length, 4);
+  assert.deepStrictEqual(links.map(function (l) { return l.key; }), ['admin', 'operator', 'driver', 'cleaner']);
+  assert.strictEqual(links[1].label, 'オペレーター');
+  assert.strictEqual(links[1].url, 'https://liff.line.me/L-OPER');
+});
+
+test('オペレーター画面ではオペレーターだけが選択状態', function () {
+  var links = buildRoleNavLinks_(CFG_OP, 'operator');
+  assert.deepStrictEqual(links.map(function (l) { return l.active; }), [false, true, false, false]);
+});
+
+test('OPERATOR_LIFF_ID が空なら「オペレーター」ボタンは出さない（従来の3つ）', function () {
+  var links = buildRoleNavLinks_(CFG, 'cleaner');   // CFG には OPERATOR_LIFF_ID が無い
+  assert.deepStrictEqual(links.map(function (l) { return l.key; }), ['admin', 'driver', 'cleaner']);
 });
 
 console.log('\n' + passed + ' passed');

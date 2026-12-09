@@ -22,6 +22,7 @@
   function detectCurrentPage_(pathname) {
     var p = String(pathname || '').toLowerCase();
     if (p.indexOf('driver.html') >= 0)    return 'driver';
+    if (p.indexOf('operator.html') >= 0)  return 'operator';
     if (p.indexOf('cleaner.html') >= 0)   return 'cleaner';
     if (p.indexOf('pc-admin.html') >= 0)  return 'pc-admin';
     if (p.indexOf('board.html') >= 0)     return 'board';
@@ -29,7 +30,7 @@
   }
 
   // config と現在ページから「ラベル・URL・選択状態」の配列を返す（DOM 非依存）。
-  // DRIVER_LIFF_ID が空のときは「ドライバー」ボタンを出さない（LIFF 未作成のあいだの保険）。
+  // DRIVER_LIFF_ID / OPERATOR_LIFF_ID が空のときは、そのボタンを出さない（LIFF 未作成のあいだの保険）。
   function buildRoleNavLinks_(config, current) {
     config = config || {};
     function liffUrl(id) { return id ? ('https://liff.line.me/' + id) : ''; }
@@ -38,6 +39,10 @@
     var links = [];
     links.push({ key: 'admin', label: '管理',
                  url: liffUrl(config.LIFF_ID), active: isAdminView });
+    if (config.OPERATOR_LIFF_ID) {
+      links.push({ key: 'operator', label: 'オペレーター',
+                   url: liffUrl(config.OPERATOR_LIFF_ID), active: current === 'operator' });
+    }
     if (config.DRIVER_LIFF_ID) {
       links.push({ key: 'driver', label: 'ドライバー',
                    url: liffUrl(config.DRIVER_LIFF_ID), active: current === 'driver' });
