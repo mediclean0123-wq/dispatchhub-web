@@ -126,6 +126,12 @@
       idToken: idToken
     };
   }
+  // 「ゴミがいっぱい」トグルの依頼（契約 2026-12-09 段階3）。
+  // ドライバー経路なので vehicleId は送らない（＝自分が運転者の当日の行を GAS が更新する）。
+  // full=true で満杯を立てる、false で下ろす。date は yyyy-MM-dd。
+  function buildSetTrashFullRequest_(date, full, idToken) {
+    return { action: 'setTrashFull', date: String(date || ''), full: !!full, idToken: idToken };
+  }
   // 「出発・到着」2ボタンの定義（data-to＝状態キー。段階2・契約 2026-12-09）。
   // 出発→移動中、到着→（サーバーが自動で完了）。「対応完了」は置かない。
   // render_ の生成・wire_ の結線・結線テストがこの1か所を参照する（DOM糊付けを純関数化）。
@@ -169,6 +175,48 @@
     }
   }
 
+  // 契約 §4：自分の cars[] の trashFull/trashFullAt を1つの状態に畳む。
+  // ドライバー画面のトグルは1つなので、「どれかの車が満杯なら満杯」「時刻は最新（最大）」で集約する。
+  function trashStateFromCars_(cars) {
+    cars = cars || [];
+    var full = false, at = '';
+    cars.forEach(function (c) {
+      if (c && c.trashFull) full = true;
+      var t = (c && c.trashFullAt != null) ? String(c.trashFullAt) : '';
+      if (t && t > at) at = t;   // ISO 文字列は辞書順＝時刻順
+    });
+    return { full: full, at: at };
+  }
+  // トグルの見た目を決める純関数（押し間違い防止に状態をひと目でわかる文言にする）。
+  function trashButtonView_(trash) {
+    var on = !!(trash && trash.full);
+    return {
+      on: on,
+      cls: on ? 'ops-trash on' : 'ops-trash',
+      stateLabel: on ? '🗑 ゴミ：満杯' : '🗑 ゴミ：空き',
+      label: on ? '空きに戻す' : 'ゴミがいっぱい',
+      hint: on ? 'タップで「空き」に戻します' : 'ゴミ箱が満杯になったらタップ',
+      pressed: on ? 'true' : 'false'
+    };
+  }
+  // ISO 時刻文字列から HH:MM を取り出す（無ければ空）。タイムゾーンは文字列のまま読む。
+  function formatTrashAt_(iso) {
+    var m = String(iso == null ? '' : iso).match(/T(\d{2}):(\d{2})/);
+    return m ? (m[1] + ':' + m[2]) : '';
+  }
+  // setTrashFull が失敗したときの短い日本語（秘密は含めない。契約のエラー種別に対応）。
+  function trashErrorMessage_(resp) {
+    var err = (resp && resp.error) ? String(resp.error) : 'error';
+    switch (err) {
+      case 'forbidden':     return 'あなたが運転する車が見つかりません。ゴミの状態は変えられません。';
+      case 'unauthorized':  return 'ゴミの状態を変えられませんでした（unauthorized）。開き直してください。';
+      case 'not_found':     return '対象が見つかりません。最新を読み込みます。';
+      case 'lock_timeout':  return '混み合っています。少し待って再操作してください。';
+      case 'bad_request':   return 'ゴミの状態を変えられませんでした（bad_request）。';
+      default:              return 'ゴミの状態を変えられませんでした（' + err + '）。もう一度お試しください。';
+    }
+  }
+
   // getMyDriverOps の応答（cars/stops/movements）→ 画面のビューモデル。
   // 「いまの指示」＝進められる動き（movement）を優先、無ければ進められる停車。
   // タイムライン＝停車（StopSeq 順・状態つき）。モックも実 API もこの関数を通す。
@@ -205,7 +253,8 @@
                       label: label, state: stateKeyFromWire_(m.status) });
     });
 
-    return { date: board.date || '', driver: board.driver || '', instruction: instruction, timeline: timeline };
+    return { date: board.date || '', driver: board.driver || '', instruction: instruction, timeline: timeline,
+             trash: trashStateFromCars_(cars), hasCar: cars.length > 0 };
   }
 
   function instructionFromMovement_(m, stopByProp) {
@@ -294,7 +343,7 @@
     return {
       ok: true, date: mockToday_(), driver: 'あなた',
       cars: [{ vehicleId: 'V01', slot: 'AM', vehicleName: '車A', areaCode: '', location: '', nextMoveAt: '',
-               stops: stops, movements: movements }],
+               stops: stops, movements: movements, trashFull: false, trashFullAt: '' }],
       linenTasks: [{ propertyCode: 'A02', status: '指示済み', orderedBy: 'オペレーターP', orderedAt: '09:12', doneAt: '' }]
     };
   }
@@ -352,6 +401,15 @@
         var out = { ok: true, taskKey: t.taskKey, status: writeStatus, updatedAt: t.updatedAt, linenCompleted: linenCompleted };
         if (recordArrival) out.arrivedAt = t.updatedAt;   // 到着＝完了の時刻（= updatedAt と同時刻）
         return resolve(out);
+      },
+      // 契約 §2：ドライバー経路（vehicleId 省略）。自分の全ての車の行の満杯フラグを立て／下ろす。
+      setTrashFull: function (opts) {
+        opts = opts || {};
+        var full = !!opts.full;
+        var at = full ? (opts.date || mockToday_()) + 'T10:00:00+09:00' : '';
+        var affected = 0;
+        (board.cars || []).forEach(function (c) { c.trashFull = full; c.trashFullAt = at; affected++; });
+        return resolve({ ok: true, date: opts.date, full: full, trashFullAt: at, affected: affected });
       }
     };
   }
@@ -378,6 +436,10 @@
       advance: function (advOpts) {
         if (opts.useMock) return opts.mock.advance(advOpts);
         return call_(buildAdvanceRequest_(advOpts, opts.getIdToken()));
+      },
+      setTrashFull: function (date, full) {
+        if (opts.useMock) return opts.mock.setTrashFull({ date: date, full: full });
+        return call_(buildSetTrashFullRequest_(date, full, opts.getIdToken()));
       }
     };
   }
@@ -397,6 +459,11 @@
       mapUrl_: mapUrl_,
       buildGetMineRequest_: buildGetMineRequest_,
       buildAdvanceRequest_: buildAdvanceRequest_,
+      buildSetTrashFullRequest_: buildSetTrashFullRequest_,
+      trashStateFromCars_: trashStateFromCars_,
+      trashButtonView_: trashButtonView_,
+      formatTrashAt_: formatTrashAt_,
+      trashErrorMessage_: trashErrorMessage_,
       ADVANCE_BUTTONS: ADVANCE_BUTTONS,
       advanceOptsFromButton_: advanceOptsFromButton_,
       isConflict_: isConflict_,
@@ -423,7 +490,7 @@
 
   var S = {
     idToken: null, today: null, view: null, dataFetchedAt: null,
-    refreshSec: 15, timer: null, busy: false, msg: '', sample: 'linen'
+    refreshSec: 15, timer: null, busy: false, trashBusy: false, msg: '', sample: 'linen'
   };
 
   var mockInstance = makeMock_(S.sample);
@@ -493,7 +560,18 @@
       '#driver-ops-root .ops-sample b { color:#fff; }' +
       '#driver-ops-root .ops-sample button { border:1px solid #546e7a; background:#37474f; color:#eceff1; border-radius:6px; padding:3px 8px; font-size:12px; }' +
       '#driver-ops-root .ops-sample button.active { background:#f59e0b; color:#222; border-color:#f59e0b; font-weight:700; }' +
-      '#driver-ops-root .ops-divider { border:0; border-top:1px dashed #d1d5db; margin:14px 0 4px; }';
+      '#driver-ops-root .ops-divider { border:0; border-top:1px dashed #d1d5db; margin:14px 0 4px; }' +
+      // 「ゴミがいっぱい」トグル：状態をひと目でわかるよう、満杯のときは枠と文字を赤くする。
+      '#driver-ops-root .ops-trash-wrap { border:2px solid #d1d5db; border-radius:14px; padding:12px; margin:10px 0; background:#f9fafb; }' +
+      '#driver-ops-root .ops-trash-wrap.on { border-color:#dc2626; background:#fef2f2; }' +
+      '#driver-ops-root .ops-trash-state { font-size:18px; font-weight:800; color:#374151; text-align:center; margin-bottom:8px; }' +
+      '#driver-ops-root .ops-trash-wrap.on .ops-trash-state { color:#b91c1c; }' +
+      '#driver-ops-root button.ops-trash { width:100%; min-height:60px; border:none; border-radius:12px; font-size:18px; font-weight:800; color:#fff; background:#6b7280; padding:8px; }' +
+      '#driver-ops-root button.ops-trash.on { background:#dc2626; }' +
+      '#driver-ops-root button.ops-trash:active { filter:brightness(.92); }' +
+      '#driver-ops-root button.ops-trash:disabled { opacity:.6; }' +
+      '#driver-ops-root .ops-trash-hint { font-size:12px; color:#6b7280; text-align:center; margin-top:6px; }' +
+      '#driver-ops-root .ops-trash-at { font-size:13px; font-weight:700; color:#b91c1c; text-align:center; margin-top:4px; }';
     var st = document.createElement('style');
     st.id = 'driver-ops-style'; st.textContent = css;
     document.head.appendChild(st);
@@ -560,6 +638,24 @@
              '<div class="instr">指示なし（待機）</div></div>';
     }
 
+    // 「ゴミがいっぱい」トグル（契約 §4 の cars[].trashFull を集約した v.trash を見て描く）。
+    // 自分が運転する車があるときだけ出す（無ければ setTrashFull は forbidden になるため）。
+    var trashHtml = '';
+    if (v.hasCar) {
+      var tv = trashButtonView_(v.trash);
+      var at = (tv.on && v.trash && v.trash.at) ? formatTrashAt_(v.trash.at) : '';
+      var atLine = at ? '<div class="ops-trash-at">' + esc_(at) + ' に満杯にしました</div>' : '';
+      var disabled = S.trashBusy ? ' disabled' : '';
+      trashHtml =
+        '<div class="ops-trash-wrap' + (tv.on ? ' on' : '') + '">' +
+          '<div class="ops-trash-state">' + esc_(tv.stateLabel) + '</div>' +
+          '<button class="' + tv.cls + '" id="ops-trash" aria-pressed="' + tv.pressed + '"' + disabled + '>' +
+            esc_(tv.label) + '</button>' +
+          atLine +
+          '<div class="ops-trash-hint">' + esc_(tv.hint) + '</div>' +
+        '</div>';
+    }
+
     var timeline = '<div class="ops-tl-title">今日の予定</div>' +
       (tl.length
         ? '<ol class="ops-tl">' + tl.map(function (t) {
@@ -571,7 +667,7 @@
     var refresh = '<div class="ops-refresh">自動更新 ' + S.refreshSec + 's' +
       '<span class="ops-dot" id="ops-dot"></span>　最終取得 ' + clock_(S.dataFetchedAt) + '</div>';
 
-    root.innerHTML = sampleBar + msg + refresh + card + btns + note + timeline + '<hr class="ops-divider">';
+    root.innerHTML = sampleBar + msg + refresh + card + btns + note + trashHtml + timeline + '<hr class="ops-divider">';
     root.hidden = false;
     wire_();
   }
@@ -588,6 +684,8 @@
       var el = document.getElementById(b.id);
       if (el) el.addEventListener('click', function () { advance_(el.getAttribute('data-to')); });
     });
+    var trashBtn = document.getElementById('ops-trash');
+    if (trashBtn) trashBtn.addEventListener('click', function () { toggleTrash_(); });
     var map = document.getElementById('ops-map');
     if (map) map.addEventListener('click', function () {
       var url = S.view && S.view.instruction && S.view.instruction.mapUrl;
@@ -621,8 +719,33 @@
     setTimeout(function () { S.msg = ''; load_(true); }, 1600);    // 上書きせず最新を再表示
   }
 
+  // 「ゴミがいっぱい」を切り替える。押し間違い対策に送信中は再押下を止め、
+  // 楽観更新で見た目をすぐ反映し、通信に失敗したら元の状態に戻してエラーを出す（契約 §2）。
+  function toggleTrash_() {
+    if (!S.view || !S.view.hasCar || S.trashBusy) return;
+    var prev = S.view.trash || { full: false, at: '' };
+    var next = !prev.full;
+    S.trashBusy = true;
+    S.msg = '';
+    S.view.trash = { full: next, at: next ? prev.at : '' };   // 楽観更新（時刻は再取得で確定）
+    render_();
+    api.setTrashFull(S.today, next).then(function (res) {
+      if (res && res.ok) { S.trashBusy = false; load_(true); return; }   // サーバーの確定値で上書き
+      S.view.trash = prev;                                               // 失敗：元に戻す
+      S.trashBusy = false;
+      S.msg = trashErrorMessage_(res);
+      render_();
+    }).catch(function () {
+      S.view.trash = prev;
+      S.trashBusy = false;
+      S.msg = 'ゴミの状態を変更できませんでした（通信エラー）。もう一度お試しください。';
+      render_();
+    });
+  }
+
   function load_(silent) {
     if (S.busy) return Promise.resolve();
+    if (silent && S.trashBusy) return Promise.resolve();   // トグル送信中は自動更新で上書きしない
     S.busy = true;
     pulse_();
     return api.getMine(S.today).then(function (board) {
