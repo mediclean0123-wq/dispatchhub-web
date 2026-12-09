@@ -24,11 +24,19 @@ function ruleBody(selectorSrc) {
 }
 
 console.log('\n名前を … で切らない（2行まで折り返し）');
-test('.tl-from, .tl-to は nowrap/ellipsis をやめ、2行クランプで折り返す', function () {
-  var body = ruleBody('\\.tl-from, \\.tl-to');
+test('.tl-route-line（出発→到着）は nowrap/ellipsis をやめ、2行クランプで折り返す', function () {
+  var body = ruleBody('\\.tl-route-line');
   assert.ok(!/white-space:\s*nowrap/.test(body), 'nowrap をやめる');
   assert.ok(!/text-overflow:\s*ellipsis/.test(body), '… 省略をやめる');
   assert.ok(/-webkit-line-clamp:\s*2/.test(body), '最大2行');
+});
+test('2段構成：1段目＝番号＋清掃員名＋×、2段目＝出発→到着（1つの文）', function () {
+  // レッグ行は head（番号・清掃員・×）と tl-route-line（from → to）を別の段で出す
+  assert.ok(/head\.appendChild\(num\)/.test(html), '1段目に番号バッジ');
+  assert.ok(/cl\.className = 'tl-cleaner'/.test(html), '1段目に清掃員名');
+  assert.ok(/del\.className = 'tl-remove'/.test(html) && /head\.appendChild\(del\)/.test(html), '1段目の右端に×');
+  assert.ok(/line2\.className = 'tl-route-line'/.test(html) && /tl-arrow">→/.test(html), '2段目は 出発 → 到着 を1文で');
+  assert.ok(/\.tl-item\s*\{[^}]*flex-direction:\s*column/.test(html), 'カードは縦2段');
 });
 test('清掃員レーンの物件名「物件〔…〕」の飾りを外して物件名だけにする', function () {
   assert.ok(html.indexOf("'物件〔' + esc(a.propertyName") < 0, '飾りが残っている');
@@ -36,7 +44,7 @@ test('清掃員レーンの物件名「物件〔…〕」の飾りを外して�
 });
 
 console.log('\n触ったカード文字は 12px 以上（base 15px の 0.8rem = 12px）');
-[['\\.tl-cleaner', '清掃員名'], ['\\.tl-from, \\.tl-to', '出発/到着'], ['\\.tl-route2', '動きカード文'],
+[['\\.tl-cleaner', '清掃員名'], ['\\.tl-route-line', '出発→到着/動き本文'],
  ['\\.tl-wait', '待機チップ'], ['\\.casg-prop', '清掃員レーンの物件名'], ['\\.pool-route', '候補の行き先'],
  ['\\.pool-owner', '今：担当'], ['\\.col-carry-btn, \\.col-add-btn', '乗せる人/＋候補ボタン']
 ].forEach(function (pair) {
