@@ -590,6 +590,29 @@ test('ドラッグ並べ替え（チェーン）：先頭→末尾・末尾→�
   assert.strictEqual(dragReorderOrder(legs, 'leg:L1', 1), 'L2,L1,L3');  // 中間→中間（間が1つずれる）
   assert.strictEqual(dragReorderOrder(legs, 'leg:L2', 1), 'L1,L2,L3');  // 同じ位置＝変化なし
 });
+test('computeReorderSave_：画面の状態だけを入力に、保存用の movements/legs を返す純関数（GAS 非依存）', function () {
+  var items = [{ key: 'leg:L1', kind: 'leg', ref: 'L1' }, { key: 'leg:L2', kind: 'leg', ref: 'L2' }, { key: 'leg:L3', kind: 'leg', ref: 'L3' }];
+  var legsIn = [
+    { legId: 'L1', anchorType: 'head', anchorRef: '', anchorSub: 1, source: 'manual' },
+    { legId: 'L2', anchorType: 'leg', anchorRef: 'L1', anchorSub: 1, source: 'manual' },
+    { legId: 'L3', anchorType: 'leg', anchorRef: 'L2', anchorSub: 1, source: 'manual' }
+  ];
+  // L1 を末尾へ：L2→head、L3→leg:L2、L1→leg:L3 に変わる（押し出し）
+  var r = A.computeReorderSave_({ moved: { key: 'leg:L1', kind: 'leg', ref: 'L1' }, targetItems: items, position: 2, movements: [], legs: legsIn });
+  assert.strictEqual(r.legsChanged, true);
+  assert.strictEqual(r.movesChanged, false);
+  var by = {}; r.legs.forEach(function (l) { by[l.legId] = l; });
+  assert.deepStrictEqual([by.L2.anchorType, by.L2.anchorRef], ['head', '']);
+  assert.deepStrictEqual([by.L3.anchorType, by.L3.anchorRef], ['leg', 'L2']);
+  assert.deepStrictEqual([by.L1.anchorType, by.L1.anchorRef], ['leg', 'L3']);
+});
+test('computeReorderSave_：同じ位置なら変化なし（保存しない）', function () {
+  var items = [{ key: 'leg:L1', kind: 'leg', ref: 'L1' }, { key: 'leg:L2', kind: 'leg', ref: 'L2' }];
+  var legsIn = [{ legId: 'L1', anchorType: 'head', anchorRef: '', anchorSub: 1 }, { legId: 'L2', anchorType: 'leg', anchorRef: 'L1', anchorSub: 1 }];
+  var r = A.computeReorderSave_({ moved: { key: 'leg:L2', kind: 'leg', ref: 'L2' }, targetItems: items, position: 1, movements: [], legs: legsIn });
+  assert.strictEqual(r.legsChanged, false);
+  assert.strictEqual(r.movesChanged, false);
+});
 
 console.log('\nアンカー計算（reorderAnchor_ / anchorForInsert_）');
 test('anchorForInsert_：先頭は head、途中は直前アイテムの後', function () {
