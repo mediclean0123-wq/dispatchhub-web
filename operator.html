@@ -177,18 +177,37 @@
       padding: 0.5rem 0.65rem; border-top: 1px solid #f0f0f0;
     }
     .tl-item:first-child { border-top: none; }
-    .tl-item.kind-stop { background: #f7fbff; }
     .tl-item.is-manual { background: var(--manual); }
     .tl-item.dragging { opacity: 0.4; }
     .tl-item.drag-over { border-top: 2px solid var(--blue); }
+    /* スマホで見やすい大きめカード＋左の色帯で状態（指示済み・移動中・完了） */
+    .tl-item { border-left: 5px solid #cfd8dc; border-radius: 8px; margin: 0.35rem 0.4rem; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+    .tl-item.st-cand    { border-left-color: var(--amber); }
+    .tl-item.st-running { border-left-color: var(--blue); }
+    .tl-item.st-late    { border-left-color: #b26a00; }
+    .tl-item.st-done    { border-left-color: var(--green); background: #f6fdf8; }
+    .tl-item.st-plan    { border-left-color: #cfd8dc; }
     .tl-body { flex: 1 1 auto; min-width: 0; cursor: pointer; }
-    .tl-preface { font-size: 0.74rem; font-weight: bold; color: #8a6d00; }
-    .tl-main { font-size: 0.9rem; font-weight: bold; line-height: 1.35; word-break: break-word; }
+    .tl-preface { font-size: 0.78rem; font-weight: bold; color: #8a6d00; }
+    .tl-cleaner { font-size: 0.82rem; color: var(--muted); }
+    .tl-route { font-size: 1.05rem; font-weight: bold; line-height: 1.3; word-break: break-word; }
+    .tl-arrow { color: var(--blue); margin: 0 0.15rem; }
+    .tl-meta { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.3rem; flex-wrap: wrap; }
+    .tl-wait { font-size: 0.72rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.1rem 0.45rem; }
+    /* タスク間の控えめな連結（空の移動）。地名があるときだけ小さく出す */
+    .tl-connector { height: 0.6rem; border-left: 2px dotted #cfd8dc; margin-left: 1.1rem; }
+    .tl-connector.has-move { height: auto; border-left: none; margin: -0.1rem 0 -0.1rem 0.7rem; padding-left: 0.4rem; }
+    .tl-conn-move { font-size: 0.72rem; color: var(--muted); }
+    .cand-pick { display: block; width: 100%; text-align: left; background: #fff; cursor: pointer; }
+    .cand-pick:active { background: #eef4ff; }
     .tl-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem; }
-    .tl-add {
-      border: 1px dashed var(--border); background: #fafbfc; color: var(--blue);
-      border-radius: 0 0 12px 12px; padding: 0.6rem; font-size: 0.85rem; font-weight: bold; cursor: pointer;
+    /* ギャップ（挿入位置）：控えめな連結＋「＋ここに追加」 */
+    .tl-gap { display: flex; align-items: center; gap: 0.5rem; padding: 0.1rem 0.6rem; min-height: 1.4rem; }
+    .tl-add-gap {
+      border: 1px dashed #bcd9f7; background: #f3f8ff; color: var(--blue);
+      border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.78rem; font-weight: bold; cursor: pointer;
     }
+    .tl-add-gap:active { background: #e3efff; }
     .sw-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; font-size: 0.86rem; }
     /* スマホ（狭い画面）：選んだ車の列だけ出す（タブで切り替え） */
     .tl-col:not(.is-current-car) { display: none; }
@@ -585,6 +604,11 @@
     getTimelineInit: function (date, assignments) {
       if (USE_MOCK) return Mock.getOperatorTimelineInit(date, assignments);
       return this._call({ action: 'getOperatorTimelineInit', date: date, assignments: assignments });
+    },
+    // 「＋ここに追加」の候補（未配置の移動／未清掃のリネン搬入／倉庫に戻る理由）。読み取りのみ。契約 §2
+    getAddCandidates: function (date, vehicleId, assignments) {
+      if (USE_MOCK) return Mock.getOperatorAddCandidates(date, vehicleId, assignments);
+      return this._call({ action: 'getOperatorAddCandidates', date: date, vehicleId: vehicleId, assignments: assignments });
     }
   };
 
@@ -1135,6 +1159,41 @@
     return normalizeLegs_(candidates).concat(normalizeLegs_(excludedManual));
   }
 
+  // 「＋ここに追加」の候補を組む（契約 §2）。本番は GAS の getOperatorAddCandidates。
+  //   move  … 未配置の移動（1件目除外・manual 除外は buildLegCandidatesFromAssignments_ 由来）。
+  //   linen … まだ清掃が終わっていない（停車 status が完了でない）かつ未配置（リネン搬入が無い）の物件。
+  //   warehouseReturn … 理由5択。
+  // finishedSet（任意）：清掃完了の物件名の集合（真偽マップ）。省略時は停車 status==='完了' を完了とみなす。
+  function buildAddCandidates_(real, finishedSet) {
+    real = real || {};
+    var legs = normalizeLegs_(real.legs);
+    // 配置済みレッグのキー（清掃員|出発|到着）
+    var placedLeg = {};
+    legs.forEach(function (l) { placedLeg[l.cleaner + '|' + l.fromPlace + '|' + l.toPlace] = true; });
+    var cand = buildLegCandidatesFromAssignments_(real.assignments, real.legs).candidates;
+    var move = cand.filter(function (c) {
+      return !placedLeg[c.cleaner + '|' + c.fromPlace + '|' + c.toPlace];   // 未配置だけ
+    });
+
+    // リネン搬入の候補＝未清掃×未配置の物件（停車の物件名から）
+    var placedLinen = {};
+    (real.movements || []).forEach(function (m) {
+      if (String(m.kind || '').trim() === 'リネン搬入') placedLinen[String(m.propertyCode || '').trim()] = true;
+    });
+    var finished = finishedSet || {};
+    var linenSeen = {}, linen = [];
+    (real.route || []).forEach(function (s) {
+      var p = String(s.propertyName || '').trim();
+      if (!p || linenSeen[p]) return;
+      var isDone = finishedSet ? !!finished[p] : (String(s.status || '').trim() === '完了');
+      if (isDone || placedLinen[p]) return;
+      linenSeen[p] = true;
+      linen.push({ propertyCode: p });
+    });
+
+    return { move: move, linen: linen, warehouseReturn: { reasons: WAREHOUSE_RETURN_REASONS.slice() } };
+  }
+
   // ── 車ごとの縦タイムライン（契約 2026-12-09・§0〜§6）────────────────────
   //   停車・動き・レッグを「車（VehicleId）ごとに1本」へ併合する（Slot は列に使わない）。
   //   本番は GAS が getOperatorBoard.timeline として返す（§3）。ここの純関数は
@@ -1211,12 +1270,18 @@
   function moveToItem_(m) {
     var cls = classifyMovementKind_(m.kind);
     var id = String(m.moveId || '').trim();
+    var mk = String(m.kind || '').trim();
+    var prop = String(m.propertyCode || '').trim();
+    // タスクの出発地・到着地（契約 §1）：リネン搬入＝物件へ（倉庫で取る前置き時は倉庫発）、倉庫に戻る＝倉庫着
+    var toPlace = (mk === '倉庫に戻る') ? '倉庫' : prop;
+    var fromPlace = '';
     var item = {
       key: 'move:' + id, kind: 'move', ref: id,
       taskType: cls.taskType, preface: cls.preface,
       cardText: movementCardText_(m.kind, m.propertyCode, m.memo),
-      status: String(m.status || '').trim(), propertyName: String(m.propertyCode || '').trim(),
-      cleaner: '', returnReason: '', returnReasonMemo: '',
+      status: String(m.status || '').trim(), propertyName: prop,
+      cleaner: '', fromPlace: fromPlace, toPlace: toPlace, waiting: false,
+      returnReason: '', returnReasonMemo: '',
       anchor: readAnchor_(m), source: String(m.source || '').trim() || 'auto', updatedAt: m.updatedAt || ''
     };
     // 倉庫に戻る（理由つき）は、分類のあとに cardText/preface を上書き（§2）。本番は GAS が返すが
@@ -1229,12 +1294,14 @@
   // レッグ→アイテム
   function legToItem_(l) {
     var id = String(l.legId || '').trim();
+    var waiting = !!String(l.dependsOn == null ? '' : l.dependsOn).trim();
     return {
       key: 'leg:' + id, kind: 'leg', ref: id,
-      taskType: '移動', preface: l.dependsOn ? '待機' : '',
+      taskType: '移動', preface: waiting ? '待機' : '',
       cardText: legCardText_(l.cleaner, l.fromPlace, l.toPlace, l.dependsOn),
       status: String(l.status || '').trim(), propertyName: String(l.toPlace || '').trim(),
       cleaner: String(l.cleaner || '').trim(),
+      fromPlace: String(l.fromPlace || '').trim(), toPlace: String(l.toPlace || '').trim(), waiting: waiting,
       anchor: readAnchor_(l), source: String(l.source || '').trim() || 'auto', updatedAt: l.updatedAt || ''
     };
   }
@@ -1272,7 +1339,9 @@
         .filter(function (l) { return driver && String(l.driver || '').trim() === driver; })
         .map(legToItem_);
 
-      var items = mergeTimelineItems_(stops, moves.concat(legs));
+      // 停車は背骨（内部アンカー）として併合に使うが、出力の items は「タスクだけ」にする（契約 §1）。
+      var merged = mergeTimelineItems_(stops, moves.concat(legs));
+      var items = merged.filter(function (it) { return it.kind !== 'stop'; });
       return { vehicleId: vid, driver: driver, items: items };
     });
   }
@@ -1333,6 +1402,7 @@
             taskType: String(it.taskType || ''), preface: String(it.preface || ''),
             cardText: String(it.cardText || ''), status: String(it.status || '').trim(),
             propertyName: String(it.propertyName || ''), cleaner: String(it.cleaner || ''),
+            fromPlace: String(it.fromPlace || ''), toPlace: String(it.toPlace || ''), waiting: it.waiting === true,
             returnReason: String(it.returnReason || ''), returnReasonMemo: String(it.returnReasonMemo || ''),
             source: String(it.source || ''), updatedAt: it.updatedAt || '',
             anchor: { type: String(a.type || ''), ref: String(a.ref || ''), sub: Number(a.sub) || 0 }
@@ -1350,6 +1420,14 @@
   function anchorAfterItem_(prev, sub) {
     if (!prev) return { type: 'head', ref: '', sub: sub || 1 };
     return { type: prev.kind, ref: prev.ref, sub: sub || 1 };
+  }
+
+  // タスクを追加してよい車か（軽①）。ドライバー未定の車に移動/リネン搬入を足すと、併合条件
+  // （driver 一致）から外れて画面に出ないため、追加前に弾いて担当を先に決めさせる。
+  function canAddTask_(col) {
+    var driver = String((col && col.driver) == null ? '' : col.driver).trim();
+    if (driver) return { ok: true, message: '' };
+    return { ok: false, message: '先にこの車のドライバーを決めてください' };
   }
   // 列 items の中で key を dir（up/down）に1つ動かしたときの新しいアンカー。動けないなら null。
   function reorderAnchor_(items, key, dir) {
@@ -1624,38 +1702,66 @@
       var e = document.createElement('div'); e.className = 'lane-empty'; e.textContent = '予定はまだありません';
       list.appendChild(e);
     }
-    items.forEach(function (it, idx) { list.appendChild(renderTimelineItem(col, it, idx, items.length, refMap)); });
-    attachColumnDrop_(list, col);   // 列の末尾に落とす
+    // ギャップ（＝挿入位置）ごとに「＋ここに追加」を置く。押した位置の直前タスク（先頭は head）へアンカーする（契約 §5）。
+    // 隣接タスクの 到着地→出発地（空の移動）は、同じギャップに控えめな矢印/線で示す（§0-7）。
+    list.appendChild(renderGap_(col, null, items[0] || null));   // 先頭（head）に追加
+    items.forEach(function (it, idx) {
+      list.appendChild(renderTimelineItem(col, it, idx, items.length, refMap));
+      list.appendChild(renderGap_(col, it, items[idx + 1] || null));   // このタスクの後ろに追加
+    });
+    attachColumnDrop_(list, col);   // ドラッグで列の末尾に落とす
     wrap.appendChild(list);
-
-    var add = document.createElement('button');
-    add.type = 'button'; add.className = 'tl-add'; add.textContent = '＋ ここに追加';
-    add.addEventListener('click', function () { openAddTaskSheet(col); });
-    wrap.appendChild(add);
     return wrap;
   }
 
+  // ギャップ（挿入位置）：直前タスク prev の後ろに追加する「＋」。prev が null なら列の先頭（head）。
+  // prev と next の 到着地→出発地 が違えば、ドライバーだけの移動を控えめに示す（カードにはしない）。
+  function renderGap_(col, prev, next) {
+    var g = document.createElement('div');
+    g.className = 'tl-gap';
+    var from = prev ? String(prev.toPlace || '') : '';
+    var to = next ? String(next.fromPlace || '') : '';
+    if (from && to && from !== to) {
+      var mv = document.createElement('span');
+      mv.className = 'tl-conn-move';
+      mv.textContent = '🚐 ' + from + ' → ' + to;
+      g.appendChild(mv);
+    }
+    var add = document.createElement('button');
+    add.type = 'button'; add.className = 'tl-add-gap';
+    add.textContent = '＋ ここに追加';
+    var anchor = anchorAfterItem_(prev);   // 直前タスクの後ろ（head/kind:ref, sub:1）
+    add.addEventListener('click', function () { openAddTaskSheet(col, anchor); });
+    g.appendChild(add);
+    return g;
+  }
+
   function renderTimelineItem(col, it, idx, total, refMap) {
-    var row = document.createElement('div');
-    row.className = 'tl-item kind-' + it.kind + (it.source === 'manual' ? ' is-manual' : '');
-    row.dataset.key = it.key;
     var sm = statusMeta(it.status);
+    var row = document.createElement('div');
+    row.className = 'tl-item kind-' + it.kind + ' st-' + sm.cls + (it.source === 'manual' ? ' is-manual' : '');
+    row.dataset.key = it.key;
+
+    // 本文：移動タスクは「誰の移動か／出発→到着」を常に表示。それ以外は cardText。
+    var mainHtml;
+    if (it.kind === 'leg') {
+      mainHtml = '<div class="tl-cleaner">' + esc(it.cleaner || '清掃員') + '</div>' +
+        '<div class="tl-route">' + esc(it.fromPlace || '—') + ' <span class="tl-arrow">→</span> ' + esc(it.toPlace || '—') + '</div>';
+    } else {
+      mainHtml = '<div class="tl-route">' + esc(it.cardText || '') + '</div>';
+    }
     var body = document.createElement('div');
     body.className = 'tl-body';
-    body.innerHTML =
-      (it.preface ? '<div class="tl-preface">' + esc(it.preface) + '</div>' : '') +
-      '<div class="tl-main">' + esc(it.cardText || '') +
-        ' <span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>' +
-        (it.source === 'manual' ? ' <span class="manual-mark">手動</span>' : '') + '</div>';
+    body.innerHTML = mainHtml +
+      '<div class="tl-meta">' +
+        '<span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>' +
+        (it.waiting ? '<span class="tl-wait">待機</span>' : '') +
+        (it.source === 'manual' ? '<span class="manual-mark">手動</span>' : '') +
+      '</div>';
     body.addEventListener('click', function () { openTimelineItem(col, it, refMap); });
 
-    var actions = document.createElement('div');
-    actions.className = 'tl-actions';
-    actions.appendChild(mkReorderBtn('▲', idx === 0, function () { tlReorder(col, it, 'up'); }));
-    actions.appendChild(mkReorderBtn('▼', idx === total - 1, function () { tlReorder(col, it, 'down'); }));
-
-    row.appendChild(body); row.appendChild(actions);
-    if (it.kind !== 'stop') attachItemDrag_(row, col, it);   // 停車は spine（StopSeq）なのでドラッグ対象外
+    row.appendChild(body);
+    attachItemDrag_(row, col, it);   // ドラッグで並べ替え／別の車へ（▲▼ は作らない）
     return row;
   }
 
@@ -1730,22 +1836,6 @@
     S.drag = null;
   }
 
-  // ↑↓ で同じ列内の動き・レッグを1つ動かす（アンカーを付け替えて保存）。
-  function tlReorder(col, it, dir) {
-    var anchor = reorderAnchor_(col.items || [], it.key, dir);
-    if (!anchor) return;   // 端
-    if (it.kind === 'move') {
-      saveBoard(S.real.route || [], applyMoveAnchor_(S.real.movements || [], it.ref, anchor, null), null);
-    } else if (it.kind === 'leg') {
-      saveLegs(applyLegAnchor_(S.real.legs || [], it.ref, anchor, null));
-    } else if (it.kind === 'stop') {
-      // 停車は spine（StopSeq）なので従来の並び替えで（アンカーではない）
-      var hit = (S.real.route || []).filter(function (s) {
-        return (String(s.vehicleId) + '|' + String(s.slot) + '|' + String(s.stopSeq)) === it.ref; })[0];
-      if (hit) moveStop({ _ref: { vehicleId: hit.vehicleId, slot: hit.slot, stopSeq: hit.stopSeq } }, dir, null);
-    }
-  }
-
   // レッグ（清掃員の移動）アイテムの編集シート：担当ドライバー・この移動を消す。
   function openLegItemSheet(col, it) {
     var drivers = (S.model.driverCandidates || []).slice();
@@ -1774,16 +1864,19 @@
     });
   }
 
-  // 「＋ここに追加」：移動タスク／搬入タスクのピッカー（挿入位置＝その列の末尾）。
-  function openAddTaskSheet(col) {
-    var anchor = anchorForInsert_(col.items || [], (col.items || []).length, '');
+  // 「＋ここに追加」：移動／リネン搬入／倉庫に戻る のピッカー。挿入位置（anchor）は押したギャップから渡す（契約 §5）。
+  function openAddTaskSheet(col, anchor) {
+    // 軽①：ドライバー未定の車は、足しても併合（driver 一致）から外れて出ないので、追加させず先に担当を決めてもらう。
+    var guard = canAddTask_(col);
+    if (!guard.ok) { toast(guard.message); return; }
+    anchor = anchor || anchorAfterItem_(null);   // 保険：先頭（head）
     var html =
       '<div class="sheet-head"><div class="sheet-title">＋ ' + esc(col.vehicleId) + ' に追加</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
-      '<div class="sheet-sub">追加するタスクを選びます（' + esc(col.driver || '未定') + ' の列の末尾に入ります）。</div>' +
+      '<div class="sheet-sub">追加するタスクを選びます（' + esc(col.driver || '未定') + ' の押した位置に入ります）。</div>' +
       '<div class="opt-grid">' +
       '<button class="opt-btn" id="pick-move">🧭 移動タスク</button>' +
-      '<button class="opt-btn" id="pick-supply">🧺 搬入タスク</button>' +
+      '<button class="opt-btn" id="pick-supply">🧺 リネン搬入</button>' +
       '<button class="opt-btn wide" id="pick-return">🏭 倉庫に戻る</button>' +
       '</div>';
     openSheet(html);
@@ -1810,10 +1903,15 @@
       '<div class="field-label" id="wr-memo-label"' + (curReason === 'その他' ? '' : ' hidden') + '>自由記述（その他の内容）</div>' +
       '<textarea class="full" id="wr-memo"' + (curReason === 'その他' ? '' : ' hidden') + ' placeholder="例：工具を取りにいく">' + esc(curMemo) + '</textarea>' +
       '<div class="conflict" id="conflict" hidden></div>' +
-      '<button class="save-btn" id="wr-save"' + (curReason ? '' : ' disabled') + '>' + (isEdit ? '理由を更新' : '追加する') + '</button>';
+      '<button class="save-btn" id="wr-save"' + (curReason ? '' : ' disabled') + '>' + (isEdit ? '理由を更新' : '追加する') + '</button>' +
+      (isEdit ? '<button class="sheet-close" id="wr-del" style="width:100%;margin-top:0.5rem;padding:0.7rem;color:var(--red)">このタスクを消す（候補に戻す）</button>' : '');
     openSheet(html);
     var draft = { reason: curReason, memo: curMemo };
     $('x').addEventListener('click', closeSheet);
+    if (isEdit) $('wr-del').addEventListener('click', function () {
+      var movements = (S.real.movements || []).filter(function (m) { return String(m.moveId || '') !== editItem.ref; });
+      saveBoard(S.real.route || [], movements, $('wr-del'));
+    });
     bindToggleGrid('wr-reasons', 'reason', function (val) {
       draft.reason = val;
       var other = (val === 'その他');
@@ -1836,60 +1934,55 @@
     });
   }
 
-  // 移動タスク：候補（〇〇の移動（IKS→SGM））から選ぶ／手入力。待機は自動（待機なしスイッチで解除）。
+  // 移動タスク：未配置の候補（「〇〇：A → B」）から選んで入れる（手入力は無し。待機は自動）。
   function openMoveTaskForm(col, anchor) {
-    OperatorApi.getLegReorderCandidates(S.today, null).then(function (res) {
-      var cands = (res && res.ok && res.candidates) ? res.candidates : [];
-      var html =
-        '<div class="sheet-head"><div class="sheet-title">🧭 移動タスクを追加</div>' +
+    OperatorApi.getAddCandidates(S.today, col.vehicleId).then(function (res) {
+      var cands = (res && res.ok && res.move) ? res.move : [];
+      var listHtml = cands.length
+        ? '<div class="cand-list">' + cands.map(function (c, i) {
+            return '<button class="cand-item cand-pick" data-i="' + i + '">' +
+              '<div class="cand-route">' + esc(c.cleaner || '清掃員') + '：' + esc(c.fromPlace || '—') + ' → ' + esc(c.toPlace || '—') + '</div>' +
+              (c.dependsOn ? '<div class="cand-note">待機（清掃が終わりしだい出発）</div>' : '') +
+            '</button>'; }).join('') + '</div>'
+        : '<div class="lane-empty">追加できる移動の候補はありません</div>';
+      openSheet('<div class="sheet-head"><div class="sheet-title">🧭 移動タスクを追加</div>' +
         '<button class="sheet-close" id="x">閉じる</button></div>' +
-        '<div class="field-label">候補から選ぶ</div>' +
-        '<select class="full" id="mt-cand"><option value="">（手入力する）</option>' +
-        cands.map(function (c, i) {
-          return '<option value="' + i + '">' + esc(c.cleaner) + 'の移動（' + esc(c.fromPlace) + '→' + esc(c.toPlace) + '）</option>';
-        }).join('') + '</select>' +
-        '<div class="field-label">清掃員</div><input class="full" id="mt-cleaner" placeholder="例：清掃員Y">' +
-        '<div class="field-label">出発（物件）</div><input class="full" id="mt-from" placeholder="例：A02">' +
-        '<div class="field-label">到着（物件）</div><input class="full" id="mt-to" placeholder="例：C01">' +
-        '<label class="sw-row"><input type="checkbox" id="mt-nowait"> 待機なし（清掃の終わりを待たず出発）</label>' +
-        '<button class="save-btn" id="mt-save">追加する</button>';
-      openSheet(html);
+        '<div class="sheet-sub">未配置の候補から選びます。待機は自動で付きます。</div>' + listHtml);
       $('x').addEventListener('click', closeSheet);
-      $('mt-cand').addEventListener('change', function () {
-        var c = cands[Number(this.value)];
-        if (c) { $('mt-cleaner').value = c.cleaner || ''; $('mt-from').value = c.fromPlace || ''; $('mt-to').value = c.toPlace || ''; }
-      });
-      $('mt-save').addEventListener('click', function () {
-        var cleaner = $('mt-cleaner').value.trim(), from = $('mt-from').value.trim(), to = $('mt-to').value.trim();
-        if (!cleaner || !from || !to) { toast('清掃員・出発・到着を入れてください'); return; }
-        var legs = buildMoveTaskLegs_(S.real.legs || [],
-          { cleaner: cleaner, fromPlace: from, toPlace: to, driver: col.driver || '', wait: !$('mt-nowait').checked }, anchor);
-        saveLegs(legs);
+      Array.prototype.forEach.call($('sheet').querySelectorAll('.cand-pick'), function (btn) {
+        btn.addEventListener('click', function () {
+          var c = cands[Number(btn.dataset.i)]; if (!c) return;
+          var legs = buildMoveTaskLegs_(S.real.legs || [],
+            { cleaner: c.cleaner, fromPlace: c.fromPlace, toPlace: c.toPlace, driver: col.driver || '',
+              wait: !!c.dependsOn || c.dependsOn === undefined }, anchor);
+          saveLegs(legs);
+        });
       });
     }).catch(function () { toast('候補を取得できませんでした'); });
   }
 
-  // 搬入タスク：物件＋リネンの出どころ（倉庫で取る）＋前置き（チェック／ごみ下ろし）のスイッチ。
+  // リネン搬入：候補は「まだ清掃が終わっていない・未配置の物件」だけ。選んで入れる。
   function openSupplyTaskForm(col, anchor) {
-    var html =
-      '<div class="sheet-head"><div class="sheet-title">🧺 搬入タスクを追加</div>' +
-      '<button class="sheet-close" id="x">閉じる</button></div>' +
-      '<div class="field-label">物件コード</div><input class="full" id="sp-prop" placeholder="例：A01">' +
-      '<label class="sw-row"><input type="checkbox" id="sp-depot"> 倉庫でリネンを取る（前にリネン積込を入れる）</label>' +
-      '<label class="sw-row"><input type="checkbox" id="sp-check"> チェックの前置きを入れる</label>' +
-      '<label class="sw-row"><input type="checkbox" id="sp-trash"> ごみ下ろしの前置きを入れる</label>' +
-      '<button class="save-btn" id="sp-save">追加する</button>';
-    openSheet(html);
-    $('x').addEventListener('click', closeSheet);
-    $('sp-save').addEventListener('click', function () {
-      var prop = $('sp-prop').value.trim();
-      if (!prop) { toast('物件コードを入れてください'); return; }
-      var movements = buildSupplyTaskMovements_(S.real.movements || [], {
-        propertyCode: prop, vehicleOrDriver: col.driver || col.vehicleId,
-        linenFromDepot: $('sp-depot').checked, prefaceCheck: $('sp-check').checked, prefaceTrash: $('sp-trash').checked
-      }, anchor);
-      saveBoard(S.real.route || [], movements, $('sp-save'));
-    });
+    OperatorApi.getAddCandidates(S.today, col.vehicleId).then(function (res) {
+      var cands = (res && res.ok && res.linen) ? res.linen : [];
+      var listHtml = cands.length
+        ? '<div class="cand-list">' + cands.map(function (c, i) {
+            return '<button class="cand-item cand-pick" data-i="' + i + '">' +
+              '<div class="cand-route">「' + esc(c.propertyCode || '') + '」へリネンを搬入</div></button>'; }).join('') + '</div>'
+        : '<div class="lane-empty">搬入できる物件の候補はありません（清掃が終わった物件は出ません）</div>';
+      openSheet('<div class="sheet-head"><div class="sheet-title">🧺 リネン搬入を追加</div>' +
+        '<button class="sheet-close" id="x">閉じる</button></div>' +
+        '<div class="sheet-sub">まだ清掃が終わっていない物件だけ出ます。</div>' + listHtml);
+      $('x').addEventListener('click', closeSheet);
+      Array.prototype.forEach.call($('sheet').querySelectorAll('.cand-pick'), function (btn) {
+        btn.addEventListener('click', function () {
+          var c = cands[Number(btn.dataset.i)]; if (!c) return;
+          var movements = buildSupplyTaskMovements_(S.real.movements || [],
+            { propertyCode: c.propertyCode, vehicleOrDriver: col.driver || col.vehicleId }, anchor);
+          saveBoard(S.real.route || [], movements, null);
+        });
+      });
+    }).catch(function () { toast('候補を取得できませんでした'); });
   }
 
   // 1タップで停車を「指示済み」に（メモは既存のまま）。保存は saveTaskLink（楽観ロック・競合は既存どおり）。
@@ -2240,10 +2333,16 @@
       '<textarea class="full" id="memo" placeholder="例：先に向かって待機">' + esc(draft.memo) + '</textarea>' +
 
       '<div class="conflict" id="conflict" hidden></div>' +
-      '<button class="save-btn" id="save" ' + (draft.kind ? '' : 'disabled') + '>保存</button>';
+      '<button class="save-btn" id="save" ' + (draft.kind ? '' : 'disabled') + '>保存</button>' +
+      (isEdit ? '<button class="sheet-close" id="mv-del" style="width:100%;margin-top:0.5rem;padding:0.7rem;color:var(--red)">このタスクを消す（候補に戻す）</button>' : '');
     openSheet(html);
 
     $('x').addEventListener('click', closeSheet);
+    if (isEdit) $('mv-del').addEventListener('click', function () {
+      var i = draft.index;
+      var movements = (S.real.movements || []).filter(function (m, k) { return k !== i; });
+      saveBoard(S.real.route || [], movements, $('mv-del'));
+    });
     $('target').addEventListener('change', function () { draft.vehicleOrDriver = this.value; });
     $('prop').addEventListener('input', function () { draft.propCode = this.value; });
     $('memo').addEventListener('input', function () { draft.memo = this.value; });
@@ -2692,6 +2791,12 @@
         return resolve({ ok: true, date: date, timeline: buildVehicleTimeline_(s),
                          note: 'モック：前日ボードから生成（manual はそのまま）' });
       },
+      getOperatorAddCandidates: function (date, vehicleId, asgArg) {
+        var s = ensure();
+        var real = { assignments: asgArg || assignments, legs: legs, route: s.route, movements: s.movements };
+        var c = buildAddCandidates_(real);   // 未清掃は停車 status が完了でないもの（モック）
+        return resolve({ ok: true, date: date, move: c.move, linen: c.linen, warehouseReturn: c.warehouseReturn });
+      },
       getHistory: function () {
         return resolve({ ok: true, items: [
           { actor: 'オペレーターP', target: '車A / 物件〔A01〕', action: '状態＝移動中 に変更', at: '08:12:40' },
@@ -2724,6 +2829,8 @@
       reorderLegInLane_: reorderLegInLane_,
       buildLegCandidatesFromAssignments_: buildLegCandidatesFromAssignments_,
       mergeLegsForSave_: mergeLegsForSave_,
+      buildAddCandidates_: buildAddCandidates_,
+      canAddTask_: canAddTask_,
       classifyMovementKind_: classifyMovementKind_,
       buildVehicleTimeline_: buildVehicleTimeline_,
       mergeTimelineItems_: mergeTimelineItems_,
