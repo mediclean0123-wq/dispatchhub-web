@@ -175,11 +175,21 @@
   function normalizeBoard_(board) {
     board = board || {};
     var cars = board.cars || [];
-    var stops = [], movements = [], stopByProp = {};
+    var stops = [], movements = [], stopByProp = {}, seenMove = {};
+    // 動き（movement・レッグ）を集める。taskKey で重複を防ぐ（モックの cars[].movements と
+    // 実 API のトップレベル board.movements の両方を読むため、同じ taskKey を二重に入れない）。
+    function pushMove_(m) {
+      var key = (m && m.taskKey != null) ? String(m.taskKey) : '';
+      if (key) { if (seenMove[key]) return; seenMove[key] = true; }
+      movements.push(m);
+    }
     cars.forEach(function (car) {
       (car.stops || []).forEach(function (s) { stops.push(s); if (s.propertyName) stopByProp[s.propertyName] = s; });
-      (car.movements || []).forEach(function (m) { movements.push(m); });
+      (car.movements || []).forEach(pushMove_);   // モック（cars[].movements に動きを持つ）互換
     });
+    // 実 API（GAS getMyDriverOps）は動き・清掃員レッグを応答のトップレベル movements に入れて返す。
+    // ここを読まないと、オペレーター画面で作った移動タスクが1件も反映されない（契約不一致の修正）。
+    (board.movements || []).forEach(pushMove_);
 
     function actionable(st) { return ACTIONABLE[stateKeyFromWire_(st.status)]; }
     var curMove = movements.filter(actionable)[0] || null;
