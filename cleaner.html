@@ -354,6 +354,28 @@
     .registered-item:last-child { border-bottom: none; }
     .registered-no-item { font-size: 0.9rem; color: var(--muted); }
 
+    /* 登録済みの備品（取り消しボタン付き） */
+    .prepared-item {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-size: 0.9rem; padding: 0.4rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .prepared-item:last-child { border-bottom: none; }
+    .prepared-item-main { flex: 1; min-width: 0; }
+    .prepared-item-name { word-break: break-word; }
+    .prepared-item-memo { color: var(--muted); }
+    .btn-cancel-supply {
+      flex-shrink: 0; padding: 0.35rem 0.7rem; border-radius: 8px;
+      border: 1px solid var(--border); background: #fff; color: var(--red);
+      font-family: inherit; font-size: 0.85rem; cursor: pointer;
+    }
+    .btn-cancel-supply:disabled { opacity: 0.5; cursor: default; }
+    .prepared-reason { flex-shrink: 0; font-size: 0.8rem; color: var(--muted); }
+    .prepared-busy { flex-shrink: 0; font-size: 0.85rem; color: var(--muted); }
+    .prepared-row-err { color: var(--red); font-size: 0.8rem; margin-top: 0.2rem; }
+    .prepared-loading { font-size: 0.9rem; color: var(--muted); }
+    .prepared-load-err { font-size: 0.9rem; color: var(--red); }
+
     /* ── 引き継ぎメモ ── */
     .btn-almost { background: var(--amber); color: #fff; }
     .handover-prev-card {
@@ -573,8 +595,18 @@
       supplyNoItems:       '品目がありません。',
       supplyMemoLabel:     'メモ（任意、90文字以内）',
       supplyRegister:      '登録する',
-      supplyRegistered:    '✅ 登録済みの備品（今回追加分）',
-      supplyNoRegistered:  'まだ追加していません。',
+      supplyRegistered:    '✅ 登録済みの備品',
+      supplyNoRegistered:  '登録済みなし',
+      supplyPreparedLoading: '登録済みを読み込み中...',
+      supplyPreparedErr:   '登録済みの備品を読み込めませんでした。',
+      supplyCancelBtn:     '取り消す',
+      supplyCancelBusy:    '取り消し中...',
+      supplyCancelConfirm: function(item) { return '「' + item + '」を取り消しますか？'; },
+      supplyCancelOk:      '✓ 取り消しました',
+      supplyCancelReasonCarried:   '繰り越し済みのため取り消せません',
+      supplyCancelReasonDelivered: '持参済みのため取り消せません',
+      supplyCancelReasonGeneric:   '取り消せません',
+      supplyCancelNotFound: '対象が見つかりません。一覧を更新します。',
       supplySelectFirst:   '品目を選んでください。',
       supplyRegOk:         '✓ 登録しました',
       supplyRegOkN:        function(n) { return '✓ ' + n + '件 登録しました'; },
@@ -723,8 +755,18 @@
       supplyNoItems:       'No items available.',
       supplyMemoLabel:     'Note (optional, 90 chars max)',
       supplyRegister:      'Register',
-      supplyRegistered:    '✅ Registered supplies (this session)',
-      supplyNoRegistered:  'Nothing added yet.',
+      supplyRegistered:    '✅ Registered supplies',
+      supplyNoRegistered:  'None registered.',
+      supplyPreparedLoading: 'Loading registered supplies...',
+      supplyPreparedErr:   'Could not load registered supplies.',
+      supplyCancelBtn:     'Cancel',
+      supplyCancelBusy:    'Cancelling...',
+      supplyCancelConfirm: function(item) { return 'Cancel "' + item + '"?'; },
+      supplyCancelOk:      '✓ Cancelled',
+      supplyCancelReasonCarried:   'Carried over — cannot cancel',
+      supplyCancelReasonDelivered: 'Already brought — cannot cancel',
+      supplyCancelReasonGeneric:   'Cannot cancel',
+      supplyCancelNotFound: 'Item not found. Refreshing the list.',
       supplySelectFirst:   'Please select an item.',
       supplyRegOk:         '✓ Registered',
       supplyRegOkN:        function(n) { return '✓ Registered ' + n; },
@@ -1024,6 +1066,38 @@
     return !!hasPending && !!isViewingToday && (status === 'DOING' || status === 'TODO');
   }
 
+  // 取り消せない行の理由コードを返す（取り消せるなら ''）。
+  // getPreparedSupplyRequests の仕様では一覧にフラグは載らないが、将来 GAS が
+  // フラグを足しても壊れないよう、任意のフィールドを広く見る（繰り越し済み・納品済み）。
+  function supplyNonCancelableReason(r) {
+    r = r || {};
+    if (r.cancelable === false) return String(r.reason || r.reasonCode || 'carried_over');
+    if (r.carriedOver === true) return 'carried_over';
+    if (typeof r.skipCount === 'number' && r.skipCount > 0) return 'carried_over';
+    if (r.skippedAt) return 'carried_over';
+    if (r.status && r.status !== 'PENDING') {
+      return r.status === 'DELIVERED' ? 'not_pending' : 'carried_over';
+    }
+    return '';
+  }
+
+  // getPreparedSupplyRequests の requests を画面用の表示モデルに正規化する。
+  // サーバの並び順を保ち、requestId と品目がある行だけ残す。
+  // cancelable=false の行には reason（理由コード）を付ける。
+  function buildPreparedList(requests) {
+    return (requests || []).map(function(r) {
+      r = r || {};
+      var reason = supplyNonCancelableReason(r);
+      return {
+        requestId:  r.requestId != null ? String(r.requestId) : '',
+        item:       r.item != null ? String(r.item) : '',
+        memo:       r.memo != null ? String(r.memo) : '',
+        cancelable: !reason,
+        reason:     reason
+      };
+    }).filter(function(r) { return r.requestId && r.item; });
+  }
+
   // ── 状態 ────────────────────────────────────────────────────────────
   var S = {
     idToken:         null,
@@ -1036,10 +1110,15 @@
     vehicleBoard:    null,     // 車割りバナー用（C4 で使用）
     // 次回の準備
     supplyItems:     [],       // getSupplyMasterItems の結果
-    prepRegistered:  [],       // 今セッションで登録した備品（表示用）
     prepBusy:        false,
     prepCatFilter:   null,     // カテゴリフィルター（null = すべて）
     prepSelectedNames:[],      // 選択中の品目名（複数可。一括登録する）
+    // 登録済みの備品（getPreparedSupplyRequests。取り消し可能）
+    prepPrepared:     [],      // buildPreparedList の結果（表示モデルの配列）
+    prepPreparedState:'loading', // 'loading' | 'loaded' | 'error'
+    prepPreparedErr:  '',      // 読み込み失敗時のメッセージ
+    prepCancelBusyIds:{},      // 取り消し中の requestId → true
+    prepRowErrs:      {},       // requestId → 行の一時エラー文（ボタンは残す）
     // スキップフォーム
     skipTargetId:    null,     // スキップフォームを開いている SR の requestId
     skipReason:      null,     // 選択中の理由 ID
@@ -2074,10 +2153,14 @@
 
   // ── 次回の準備ビュー ─────────────────────────────────────────────────
   function openPrepView() {
-    S.prepRegistered    = [];
-    S.prepCatFilter     = null;
-    S.prepSelectedNames = [];
-    S.prepBusy          = false;
+    S.prepCatFilter       = null;
+    S.prepSelectedNames   = [];
+    S.prepBusy            = false;
+    S.prepPrepared        = [];
+    S.prepPreparedState   = 'loading';
+    S.prepPreparedErr     = '';
+    S.prepCancelBusyIds   = {};
+    S.prepRowErrs         = {};
 
     document.getElementById('detail-view').hidden   = true;
     document.getElementById('list-view').hidden     = true;
@@ -2090,6 +2173,7 @@
 
     if (S.supplyItems.length) {
       renderPrepView();
+      loadPreparedSupplies();
       return;
     }
     // 品目を初回ロード
@@ -2102,11 +2186,41 @@
           S.supplyItems = [];
         }
         renderPrepView();
+        loadPreparedSupplies();
       })
       .catch(function() {
         S.supplyItems = [];
         renderPrepView();
+        loadPreparedSupplies();
       });
+  }
+
+  // 登録済みの備品（次回清掃日の PENDING）を読み込む。失敗しても他の機能は壊さない。
+  function loadPreparedSupplies() {
+    S.prepPreparedState = 'loading';
+    S.prepPreparedErr   = '';
+    renderPrepView();
+    callApi({
+      action:       'getPreparedSupplyRequests',
+      propertyName: S.row.propertyName,
+      date:         S.viewDate
+    }).then(function(data) {
+      if (data && data.ok && Array.isArray(data.requests)) {
+        S.prepPrepared      = buildPreparedList(data.requests);
+        S.prepRowErrs       = {};
+        S.prepPreparedState = 'loaded';
+      } else {
+        S.prepPrepared      = [];
+        S.prepPreparedState = 'error';
+        S.prepPreparedErr   = apiErrorMsg(null, data && data.error);
+      }
+      renderPrepView();
+    }).catch(function(err) {
+      S.prepPrepared      = [];
+      S.prepPreparedState = 'error';
+      S.prepPreparedErr   = apiErrorMsg(err, '');
+      renderPrepView();
+    });
   }
 
   function renderPrepViewLoading() {
@@ -2163,15 +2277,8 @@
         escHtml(t('supplyRegister')) +
       '</button>';
 
-    // 登録済みリスト（各品目は1個・単位表示なし。品目名とメモだけ出す）
-    var registeredHtml = S.prepRegistered.length
-      ? S.prepRegistered.map(function(r) {
-          return '<div class="registered-item"><span>📦</span><span>' +
-            escHtml(r.item) +
-            (r.memo ? '<span style="color:var(--muted)"> — ' + escHtml(r.memo) + '</span>' : '') +
-          '</span></div>';
-        }).join('')
-      : '<div class="registered-no-item">' + escHtml(t('supplyNoRegistered')) + '</div>';
+    // 登録済みリスト（getPreparedSupplyRequests。取り消しボタン付き）
+    var registeredHtml = renderPreparedListHtml();
 
     el.innerHTML =
       '<button class="back-btn" id="prep-btn-back">' + escHtml(t('backToDetail')) + '</button>' +
@@ -2216,6 +2323,105 @@
     if (addBtn) {
       addBtn.addEventListener('click', function() { doAddSupplyRequest(); });
     }
+
+    document.getElementById('registered-list').querySelectorAll('.btn-cancel-supply')
+      .forEach(function(btn) {
+        btn.addEventListener('click', function() { doCancelSupplyRequest(btn.dataset.rid); });
+      });
+  }
+
+  // 登録済みの備品カードの中身（状態に応じて）。
+  function renderPreparedListHtml() {
+    if (S.prepPreparedState === 'loading') {
+      return '<div class="prepared-loading"><span class="spin">⏳</span> ' +
+        escHtml(t('supplyPreparedLoading')) + '</div>';
+    }
+    if (S.prepPreparedState === 'error') {
+      return '<div class="prepared-load-err">' +
+        escHtml(S.prepPreparedErr || t('supplyPreparedErr')) + '</div>';
+    }
+    if (!S.prepPrepared.length) {
+      return '<div class="registered-no-item">' + escHtml(t('supplyNoRegistered')) + '</div>';
+    }
+    return S.prepPrepared.map(function(r) {
+      var actionHtml;
+      if (!r.cancelable) {
+        actionHtml = '<span class="prepared-reason">' + escHtml(preparedReasonText(r.reason)) + '</span>';
+      } else if (S.prepCancelBusyIds[r.requestId]) {
+        actionHtml = '<span class="prepared-busy">' + escHtml(t('supplyCancelBusy')) + '</span>';
+      } else {
+        actionHtml = '<button class="btn-cancel-supply" data-rid="' + escHtml(r.requestId) + '">' +
+          escHtml(t('supplyCancelBtn')) + '</button>';
+      }
+      var rowErr = S.prepRowErrs[r.requestId];
+      return '<div class="prepared-item" data-rid="' + escHtml(r.requestId) + '">' +
+          '<div class="prepared-item-main">' +
+            '<span>📦 </span>' +
+            '<span class="prepared-item-name">' + escHtml(r.item) +
+              (r.memo ? '<span class="prepared-item-memo"> — ' + escHtml(r.memo) + '</span>' : '') +
+            '</span>' +
+            (rowErr ? '<div class="prepared-row-err">' + escHtml(rowErr) + '</div>' : '') +
+          '</div>' +
+          actionHtml +
+        '</div>';
+    }).join('');
+  }
+
+  // 理由コード → 表示文（ja/en は t() で切り替え）。
+  function preparedReasonText(code) {
+    if (code === 'carried_over') return t('supplyCancelReasonCarried');
+    if (code === 'not_pending')  return t('supplyCancelReasonDelivered');
+    return t('supplyCancelReasonGeneric');
+  }
+
+  // 登録済みの備品を取り消す（確認 → cancelSupplyRequest → 一覧更新）。
+  function doCancelSupplyRequest(requestId) {
+    if (!isViewToday()) return;             // 今日以外は書き込まない（安全ガード）
+    if (!requestId) return;
+    if (S.prepCancelBusyIds[requestId]) return;
+
+    var row = null;
+    for (var i = 0; i < S.prepPrepared.length; i++) {
+      if (S.prepPrepared[i].requestId === requestId) { row = S.prepPrepared[i]; break; }
+    }
+    if (!row || !row.cancelable) return;
+
+    if (typeof confirm === 'function' && !confirm(t('supplyCancelConfirm')(row.item))) return;
+
+    S.prepCancelBusyIds[requestId] = true;
+    delete S.prepRowErrs[requestId];
+    renderPrepView();
+
+    callApi({
+      action:       'cancelSupplyRequest',
+      requestId:    requestId,
+      propertyName: S.row.propertyName,
+      date:         S.viewDate
+    }).then(function(data) {
+      delete S.prepCancelBusyIds[requestId];
+      if (data && data.ok) {
+        loadPreparedSupplies();             // 一覧を更新（取り消し後の最新を取り直す）
+        showToast(t('supplyCancelOk'));
+        return;
+      }
+      var code = data && data.error;
+      if (code === 'carried_over' || code === 'not_pending') {
+        // 取り消せない行：ボタンを消して理由を出す
+        row.cancelable = false;
+        row.reason = code;
+        renderPrepView();
+      } else if (code === 'not_found') {
+        showToast(t('supplyCancelNotFound'));
+        loadPreparedSupplies();
+      } else {
+        S.prepRowErrs[requestId] = apiErrorMsg(null, code);
+        renderPrepView();
+      }
+    }).catch(function(err) {
+      delete S.prepCancelBusyIds[requestId];
+      S.prepRowErrs[requestId] = apiErrorMsg(err, '');
+      renderPrepView();
+    });
   }
 
   function doAddSupplyRequest() {
@@ -2255,7 +2461,6 @@
       return callApi(p).then(function(data) {
         if (data && data.ok) {
           okCount++;
-          S.prepRegistered.push({ item: p.item, memo: p.memo });
         } else if (!firstErr) {
           firstErr = apiErrorMsg(null, data && data.error);
         }
@@ -2267,7 +2472,10 @@
       S.prepBusy = false;
       S.prepSelectedNames = [];
       renderPrepView();
-      if (okCount > 0) showToast(t('supplyRegOkN')(okCount));
+      if (okCount > 0) {
+        showToast(t('supplyRegOkN')(okCount));
+        loadPreparedSupplies();   // 登録済みの備品一覧を更新
+      }
       if (firstErr) {
         var eEl = document.getElementById('prep-form-err');
         if (eEl) { eEl.textContent = firstErr; eEl.hidden = false; }
@@ -2276,7 +2484,10 @@
       S.prepBusy = false;
       S.prepSelectedNames = [];
       renderPrepView();
-      if (okCount > 0) showToast(t('supplyRegOkN')(okCount));
+      if (okCount > 0) {
+        showToast(t('supplyRegOkN')(okCount));
+        loadPreparedSupplies();
+      }
       var eEl = document.getElementById('prep-form-err');
       if (eEl) { eEl.textContent = apiErrorMsg(err, ''); eEl.hidden = false; }
     });
@@ -2366,7 +2577,9 @@
       buildSupplySummary: buildSupplySummary,
       buildSupplyByProperty: buildSupplyByProperty,
       countPendingSupplies: countPendingSupplies,
-      shouldShowPendingBlock: shouldShowPendingBlock
+      shouldShowPendingBlock: shouldShowPendingBlock,
+      buildPreparedList: buildPreparedList,
+      supplyNonCancelableReason: supplyNonCancelableReason
     };
   }
 </script>
