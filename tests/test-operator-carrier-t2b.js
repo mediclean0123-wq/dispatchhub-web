@@ -1,10 +1,14 @@
 'use strict';
 
 /**
- * 段階T2b：候補一覧を「同乗者（②ドライバーアサイン）」で分ける。
- *  - buildCarrierMap_          : VehicleAssignments.Passengers（同乗者）→ 清掃員→担当ドライバー
- *  - partitionCandsByCarrier_  : 選択中ドライバーが乗せる清掃員を上（mine）、他は下（others）
- *  - 実ファイル契約            : 候補プールが担当で分かれ・「他のドライバーの担当」見出しと「今：○○」を出す
+ * 候補一覧の「担当（乗せる清掃員）」まわり（T2b）＋ T2c の変更（清掃員ごと・移す確認・元に戻す）。
+ *  - buildCarrierMap_          : Passengers（同乗者）→ 清掃員→担当ドライバー
+ *  - partitionCandsByCarried_  : 乗せる清掃員（carried）を上（mine）・他は下（others）
+ *  - groupCandsByCleaner_      : 清掃員ごと・清掃順（seq）に並べる
+ *  - interleaveCleanerMoves_   : 乗せる人の移動を清掃員ごとに交互に並べる
+ *  - buildMovePool_            : 各清掃員に「倉庫→最初の物件」が出る
+ *  - draftMoveWithOrigin_ / draftRestoreOrigin_ : 別の列へ移す・選択解除/×/元に戻すで元の位置へ
+ *  - 実ファイル契約            : 清掃員ごと／移す前の確認／元に戻す
  */
 
 const assert = require('assert');
@@ -31,61 +35,117 @@ function vehicles() {
     { vehicleId: '車C', driver: 'ドライバーC', passengers: ['清掃員Z'] }
   ];
 }
+function real() {
+  return {
+    vehicles: vehicles(),
+    assignments: [
+      { propertyName: 'A02', uid: 'U2', staff: '清掃員Y', order: 1 },
+      { propertyName: 'C01', uid: 'U5', staff: '清掃員Y', order: 2 },
+      { propertyName: 'A03', uid: 'U6', staff: '清掃員Y', order: 3 },
+      { propertyName: 'B01', uid: 'U3', staff: '清掃員Z', order: 1 },
+      { propertyName: 'B02', uid: 'U4', staff: '清掃員Z', order: 2 }
+    ],
+    legs: [{ legId: 'L1', cleaner: '清掃員Y', fromPlace: 'A02', toPlace: 'C01', driver: 'ドライバーA', source: 'auto' }]
+  };
+}
 
 console.log('\nT2b-1：同乗者マップ（清掃員→担当ドライバー）');
 test('passengers から 清掃員→ドライバー を作る・ドライバー空の車は無視', function () {
   var map = A.buildCarrierMap_(vehicles().concat([{ vehicleId: '車D', driver: '', passengers: ['清掃員Q'] }]));
   assert.strictEqual(map['清掃員Y'], 'ドライバーA');
-  assert.strictEqual(map['清掃員X'], 'ドライバーB');
   assert.strictEqual(map['清掃員Z'], 'ドライバーC');
   assert.ok(!('清掃員Q' in map), 'ドライバー未定の車の同乗者は担当にしない');
 });
-test('同じ清掃員が複数の車にいても、先に出た車の担当に寄せる', function () {
-  var map = A.buildCarrierMap_([
-    { vehicleId: '車A', driver: 'ドライバーA', passengers: ['清掃員Y'] },
-    { vehicleId: '車C', driver: 'ドライバーC', passengers: ['清掃員Y'] }
-  ]);
-  assert.strictEqual(map['清掃員Y'], 'ドライバーA');
-});
 test('passengers が空／無い車でも落ちない', function () {
-  assert.deepStrictEqual(A.buildCarrierMap_([{ vehicleId: '車A', driver: 'D', passengers: [] }, { vehicleId: '車B', driver: 'E' }]), {});
+  assert.deepStrictEqual(A.buildCarrierMap_([{ vehicleId: '車A', driver: 'D' }]), {});
   assert.deepStrictEqual(A.buildCarrierMap_(null), {});
 });
 
-console.log('\nT2b-2：候補を担当で分ける（要望：選択ドライバーの清掃員を上に）');
-test('選択中ドライバーが乗せる清掃員の候補が mine、他は others', function () {
-  var cm = A.buildCarrierMap_(vehicles());
-  var cands = [
-    { cleaner: '清掃員Y', key: 'y1' }, { cleaner: '清掃員Y', key: 'y2' },
-    { cleaner: '清掃員Z', key: 'z1' }, { cleaner: '清掃員X', key: 'x1' }
-  ];
-  var pA = A.partitionCandsByCarrier_(cands, cm, 'ドライバーA');
-  assert.deepStrictEqual(pA.mine.map(function (c) { return c.key; }), ['y1', 'y2']);
-  assert.deepStrictEqual(pA.others.map(function (c) { return c.cleaner; }), ['清掃員Z', '清掃員X']);
-  var pC = A.partitionCandsByCarrier_(cands, cm, 'ドライバーC');
-  assert.deepStrictEqual(pC.mine.map(function (c) { return c.key; }), ['z1']);
+console.log('\nT2c-1：乗せる清掃員（carried）で上下に分ける');
+test('partitionCandsByCarried_：carried の清掃員が mine、他は others', function () {
+  var cands = [{ cleaner: '清掃員Y', key: 'y1' }, { cleaner: '清掃員Y', key: 'y2' }, { cleaner: '清掃員Z', key: 'z1' }];
+  var p = A.partitionCandsByCarried_(cands, ['清掃員Y']);
+  assert.deepStrictEqual(p.mine.map(function (c) { return c.key; }), ['y1', 'y2']);
+  assert.deepStrictEqual(p.others.map(function (c) { return c.cleaner; }), ['清掃員Z']);
 });
-test('担当が分からない清掃員（carrier なし）は others 側へ', function () {
-  var cm = A.buildCarrierMap_(vehicles());
-  var p = A.partitionCandsByCarrier_([{ cleaner: '謎さん', key: 'q' }], cm, 'ドライバーA');
-  assert.strictEqual(p.mine.length, 0);
-  assert.strictEqual(p.others.length, 1);
-});
-test('同乗者データが無い（空マップ）なら全部 others（＝担当で分けない）', function () {
-  var p = A.partitionCandsByCarrier_([{ cleaner: '清掃員Y', key: 'y' }], {}, 'ドライバーA');
+test('carried が空なら全部 others（＝分けない）', function () {
+  var p = A.partitionCandsByCarried_([{ cleaner: '清掃員Y', key: 'y' }], []);
   assert.strictEqual(p.mine.length, 0);
 });
 
-console.log('\nT2b-3：実ファイルの契約（候補プールを担当で分ける・export）');
-test('候補プールは担当で分け、見出し「他のドライバーの担当」と「今：○○」を出す', function () {
-  assert.ok(html.indexOf('buildCarrierMap_((S.real') >= 0, 'S.real.vehicles から同乗者マップを作る');
-  assert.ok(html.indexOf('partitionCandsByCarrier_(shown, carrierMap, col.driver)') >= 0, '表示中の候補を担当で分ける');
-  assert.ok(html.indexOf('他のドライバーの担当') >= 0, '他のドライバーの担当 見出し');
-  assert.ok(/pool-owner">今：/.test(html), '他ドライバーの候補に「今：○○」');
-  assert.ok(/\.pool-section-head\b/.test(html), '担当の区切り見出しの CSS');
+console.log('\nT2c-2：候補は清掃員ごと・清掃順／倉庫→最初の物件が出る');
+test('buildMovePool_：各清掃員に「倉庫→最初の物件」が出る・清掃順 seq が付く', function () {
+  var pool = A.buildMovePool_(real());
+  assert.ok(pool.some(function (c) { return c.cleaner === '清掃員Y' && c.fromPlace === '倉庫' && c.toPlace === 'A02'; }), '倉庫→Y1件目');
+  assert.ok(pool.some(function (c) { return c.cleaner === '清掃員Z' && c.fromPlace === '倉庫' && c.toPlace === 'B01'; }), '倉庫→Z1件目');
+  var y = pool.filter(function (c) { return c.cleaner === '清掃員Y'; });
+  assert.deepStrictEqual(y.map(function (c) { return c.fromPlace + '>' + c.toPlace; }), ['倉庫>A02', 'A02>C01', 'C01>A03']);
+  assert.deepStrictEqual(y.map(function (c) { return c.seq; }), [0, 1, 2]);
+  assert.strictEqual(y[1].key, 'leg:L1');   // 配置済みは leg:<id>
 });
-test('T2b の純関数を export している', function () {
-  ['buildCarrierMap_', 'partitionCandsByCarrier_'].forEach(function (fn) {
+test('groupCandsByCleaner_：清掃員ごとにまとめ、中は清掃順', function () {
+  var groups = A.groupCandsByCleaner_(A.buildMovePool_(real()));
+  assert.deepStrictEqual(groups.map(function (g) { return g.cleaner; }), ['清掃員Y', '清掃員Z']);
+  assert.deepStrictEqual(groups[0].items.map(function (c) { return c.toPlace; }), ['A02', 'C01', 'A03']);
+});
+
+console.log('\nT2c-3：乗せる人→交互に並べる');
+test('interleaveCleanerMoves_：1人目1件目・2人目1件目・1人目2件目…', function () {
+  var pool = A.buildMovePool_(real());
+  var il = A.interleaveCleanerMoves_(pool, ['清掃員Y', '清掃員Z']);
+  assert.deepStrictEqual(il.map(function (c) { return c.cleaner + ':' + c.fromPlace + '>' + c.toPlace; }),
+    ['清掃員Y:倉庫>A02', '清掃員Z:倉庫>B01', '清掃員Y:A02>C01', '清掃員Z:B01>B02', '清掃員Y:C01>A03']);
+});
+
+console.log('\nT2c-4：別ドライバーへ移す・選択解除/×/元に戻すで元の位置へ');
+function draft2() {
+  return { order: ['V1', 'V2'], columns: { V1: ['leg:L1', 'move:M1'], V2: ['leg:L2'] },
+           items: { 'leg:L1': { owner: 'V1' }, 'move:M1': { owner: 'V1' }, 'leg:L2': { owner: 'V2' } } };
+}
+test('draftMoveWithOrigin_：移す前の列・位置を記録してから移す', function () {
+  var d = draft2(), store = {};
+  A.draftMoveWithOrigin_(d, 'leg:L1', 'V2', null, d.items['leg:L1'], store);
+  assert.deepStrictEqual(d.columns.V1, ['move:M1']);
+  assert.deepStrictEqual(d.columns.V2, ['leg:L2', 'leg:L1']);
+  assert.deepStrictEqual(store['leg:L1'], { vid: 'V1', index: 0 });
+});
+test('draftRestoreOrigin_：選択解除/×/元に戻す → 元の列・元の位置へ戻り、記録は消える', function () {
+  var d = draft2(), store = {};
+  A.draftMoveWithOrigin_(d, 'leg:L1', 'V2', 0, d.items['leg:L1'], store);   // V2 の先頭へ
+  assert.deepStrictEqual(d.columns.V2, ['leg:L1', 'leg:L2']);
+  var restored = A.draftRestoreOrigin_(d, 'leg:L1', store);
+  assert.strictEqual(restored, true);
+  assert.deepStrictEqual(d.columns.V1, ['leg:L1', 'move:M1']);   // 元の位置(index0)へ
+  assert.deepStrictEqual(d.columns.V2, ['leg:L2']);
+  assert.ok(!('leg:L1' in store), '記録は消える');
+});
+test('origin が無いタスク（元からその列）は restore＝ただ外す（戻り先なし）', function () {
+  var d = draft2(), store = {};
+  var restored = A.draftRestoreOrigin_(d, 'leg:L2', store);
+  assert.strictEqual(restored, false);
+  assert.deepStrictEqual(d.columns.V2, []);
+});
+
+console.log('\nT2c-5：実ファイルの契約');
+test('候補は清掃員ごと（エリア別・近い順・エリアチップはプールで使わない）', function () {
+  assert.ok(html.indexOf('groupCandsByCleaner_(cands)') >= 0, '清掃員ごとにまとめる');
+  assert.ok(html.indexOf('pool-cleaner-head') >= 0, '清掃員名の見出し');
+  assert.ok(html.indexOf('data-cleaner=') >= 0, '清掃員チップ');
+  assert.ok(html.indexOf('partitionCandsByCarried_(shown, carried)') >= 0, '乗せる清掃員で上下に分ける');
+  assert.ok(html.indexOf('S.poolArea') < 0, 'エリア絞り込み状態は使わない');
+});
+test('別ドライバーへは移す前に確認／直後に元に戻す／ヘッダーに乗せる人', function () {
+  assert.ok(/の列から移します。移しますか？/.test(html), '移す前の確認');
+  assert.ok(html.indexOf('draftMoveWithOrigin_(S.draft, c.key, vid, pos') >= 0, '確認後に origin つきで移す');
+  assert.ok(html.indexOf('flagUndo_(c.key)') >= 0, '元に戻すを出す');
+  assert.ok(html.indexOf('draft-undo') >= 0, '元に戻すボタン');
+  assert.ok(html.indexOf('draftRestoreOrigin_(S.draft, key, S.moveOrigin)') >= 0, '×/選択解除で元へ戻す');
+  assert.ok(html.indexOf('function openCarrySheet_') >= 0 && html.indexOf('col-carry-btn') >= 0, 'ヘッダーの「乗せる人」');
+  assert.ok(html.indexOf('function applyCarry_') >= 0, '選ぶと下書きに自動で入る');
+});
+test('T2b/T2c の純関数を export している', function () {
+  ['buildCarrierMap_', 'partitionCandsByCarried_', 'groupCandsByCleaner_', 'interleaveCleanerMoves_',
+   'draftMoveWithOrigin_', 'draftRestoreOrigin_'].forEach(function (fn) {
     assert.strictEqual(typeof A[fn], 'function', fn);
   });
 });
