@@ -509,6 +509,73 @@ test('applyInitAnchors_：ref 一致の行にアンカーを当て、source は�
   assert.strictEqual(out[1].anchorType, undefined); // 初期値に無い行は触らない
 });
 
+console.log('\n倉庫に戻る（理由つき・契約 2026-12-09）');
+test('理由は5択（その他を含む）', function () {
+  assert.deepStrictEqual(A.WAREHOUSE_RETURN_REASONS,
+    ['ごみがいっぱい', 'リネンを取りにいく', '備品を取りにいく', '清掃員を下ろしにいく', 'その他']);
+  assert.strictEqual(A.isWarehouseReturnReason_('ごみがいっぱい'), true);
+  assert.strictEqual(A.isWarehouseReturnReason_('なにか'), false);
+  assert.strictEqual(A.isWarehouseReturnReason_(''), false);
+});
+test('warehouseReturnCardText_：理由あり／その他＋メモ／理由なしは従来', function () {
+  assert.strictEqual(A.warehouseReturnCardText_('リネンを取りにいく', ''), '倉庫に戻る（リネンを取りにいく）');
+  assert.strictEqual(A.warehouseReturnCardText_('その他', '工具'), '倉庫に戻る（その他：工具）');
+  assert.strictEqual(A.warehouseReturnCardText_('その他', ''), '倉庫に戻る（その他）');
+  assert.strictEqual(A.warehouseReturnCardText_('', ''), '倉庫へ戻る（荷下ろし）');
+});
+test('applyWarehouseReturn_：理由あり→cardText 差し替え・preface 空・理由なしは不変', function () {
+  var base = { kind: 'move', taskType: '移動', preface: 'ごみ下ろし', cardText: '倉庫へ戻る（荷下ろし）' };
+  var out = A.applyWarehouseReturn_(base, 'ごみがいっぱい', '');
+  assert.strictEqual(out.cardText, '倉庫に戻る（ごみがいっぱい）');
+  assert.strictEqual(out.preface, '');
+  assert.strictEqual(out.returnReason, 'ごみがいっぱい');
+  assert.strictEqual(out.returnReasonMemo, '');
+  // その他はメモを returnReasonMemo に
+  var other = A.applyWarehouseReturn_(base, 'その他', '工具');
+  assert.strictEqual(other.returnReasonMemo, '工具');
+  // 理由なしは素通し（従来表示）
+  assert.strictEqual(A.applyWarehouseReturn_(base, '', ''), base);
+});
+test('buildWarehouseReturnMovements_：Kind=倉庫に戻る・returnReason・その他は memo・source=manual', function () {
+  var a = A.buildWarehouseReturnMovements_([], { returnReason: 'ごみがいっぱい', memo: 'x', vehicleOrDriver: 'ドライバーB' },
+    { type: 'stop', ref: '車B|AM|1', sub: 2 });
+  assert.strictEqual(a[0].kind, '倉庫に戻る');
+  assert.strictEqual(a[0].returnReason, 'ごみがいっぱい');
+  assert.strictEqual(a[0].memo, '');                 // その他以外はメモを入れない
+  assert.strictEqual(a[0].vehicleOrDriver, 'ドライバーB');
+  assert.strictEqual(a[0].anchorRef, '車B|AM|1');
+  assert.strictEqual(a[0].source, 'manual');
+  var b = A.buildWarehouseReturnMovements_([], { returnReason: 'その他', memo: '工具', vehicleOrDriver: 'D' }, { type: 'head', ref: '', sub: 1 });
+  assert.strictEqual(b[0].returnReason, 'その他');
+  assert.strictEqual(b[0].memo, '工具');             // その他はメモを入れる
+});
+test('applyReturnReason_：ref 一致の動きの理由を差し替え（その他以外はメモ空）', function () {
+  var mv = [{ moveId: 'M9', kind: '倉庫に戻る', returnReason: 'ごみがいっぱい', memo: '', source: 'auto' }];
+  var out = A.applyReturnReason_(mv, 'M9', 'その他', '買い出し');
+  assert.strictEqual(out[0].returnReason, 'その他');
+  assert.strictEqual(out[0].memo, '買い出し');
+  assert.strictEqual(out[0].source, 'manual');
+  var out2 = A.applyReturnReason_(mv, 'M9', 'リネンを取りにいく', '消える');
+  assert.strictEqual(out2[0].memo, '');              // その他以外はメモを空に
+});
+test('buildVehicleTimeline_：倉庫に戻る＋理由 は cardText 上書き・preface 空、理由なしは従来', function () {
+  var tl = A.buildVehicleTimeline_({
+    vehicles: [{ vehicleId: '車B', driver: 'D' }],
+    route: [{ vehicleId: '車B', slot: 'AM', stopSeq: 1, propertyName: 'B01' }],
+    movements: [
+      { moveId: 'R1', vehicleOrDriver: 'D', kind: '倉庫に戻る', returnReason: 'ごみがいっぱい', anchorType: 'stop', anchorRef: '車B|AM|1', anchorSub: 1 },
+      { moveId: 'R2', vehicleOrDriver: 'D', kind: '倉庫に戻る', returnReason: '', memo: 'あとで', anchorType: 'stop', anchorRef: '車B|AM|1', anchorSub: 2 }
+    ], legs: []
+  });
+  var items = tl[0].items;
+  var r1 = items.filter(function (i) { return i.ref === 'R1'; })[0];
+  var r2 = items.filter(function (i) { return i.ref === 'R2'; })[0];
+  assert.strictEqual(r1.cardText, '倉庫に戻る（ごみがいっぱい）');
+  assert.strictEqual(r1.preface, '');
+  assert.strictEqual(r2.cardText, '倉庫へ戻る（荷下ろし）');   // 理由なしは従来
+  assert.strictEqual(r2.preface, 'ごみ下ろし');
+});
+
 // idToken を毎回付ける／action=getOperatorCandidates／URL は <GAS_API_URL>?api=1／応答を解析
 console.log('\nOperatorApi.getCandidates（フェイク fetch）');
 
@@ -589,17 +656,18 @@ function runFetchTests() {
         assert.strictEqual(body.action, 'getOperatorTimelineInit');
         assert.strictEqual(body.date, '2026-12-09');
       });
-      // 保存：saveTaskLink の movements にアンカー・source が素通しで乗る（契約 §6）
-      return A.__test.OperatorApi.saveTaskLink('2026-12-09', [], [], [{ moveId: 'M1', kind: 'リネン搬入', status: '',
-        anchorType: 'stop', anchorRef: '車A|AM|2', anchorSub: 1, source: 'manual' }], 'T1');
+      // 保存：saveTaskLink の movements にアンカー・source・returnReason が素通しで乗る（契約 §6）
+      return A.__test.OperatorApi.saveTaskLink('2026-12-09', [], [], [{ moveId: 'M1', kind: '倉庫に戻る', status: '',
+        anchorType: 'stop', anchorRef: '車A|AM|2', anchorSub: 1, source: 'manual', returnReason: 'ごみがいっぱい' }], 'T1');
     }).then(function () {
-      test('saveTaskLink：movements に anchorType/anchorRef/anchorSub/source が素通しで乗る', function () {
+      test('saveTaskLink：movements に anchorType/anchorRef/anchorSub/source/returnReason が素通しで乗る', function () {
         var body = JSON.parse(cap2.opts.body);
         assert.strictEqual(body.action, 'saveTaskLink');
         assert.strictEqual(body.movements[0].anchorType, 'stop');
         assert.strictEqual(body.movements[0].anchorRef, '車A|AM|2');
         assert.strictEqual(body.movements[0].anchorSub, 1);
         assert.strictEqual(body.movements[0].source, 'manual');
+        assert.strictEqual(body.movements[0].returnReason, 'ごみがいっぱい');
       });
     });
   }).then(function () {
@@ -615,7 +683,20 @@ function runFetchTests() {
   });
 }
 
-runFetchTests().then(function () {
+// モック経由：倉庫に戻る＋不正な理由は invalid_reason（契約 §4）。USE_MOCK 既定 true のうちに行う。
+function mockReturnReasonTest() {
+  return A.__test.OperatorApi.getBoard('2026-12-09').then(function () {
+    return A.__test.OperatorApi.saveTaskLink('2026-12-09', [], [],
+      [{ moveId: '', kind: '倉庫に戻る', status: '', returnReason: 'でたらめ理由' }], null);
+  }).then(function (res) {
+    test('倉庫に戻る＋5択外の理由は invalid_reason（モック）', function () {
+      assert.strictEqual(res.ok, false);
+      assert.strictEqual(res.error, 'invalid_reason');
+    });
+  });
+}
+
+mockReturnReasonTest().then(runFetchTests).then(function () {
   console.log('\n' + passed + ' 件 OK');
 }).catch(function (e) {
   console.error('  ✗ フェイク fetch テストで例外'); console.error('    ' + (e && e.stack ? e.stack : e));

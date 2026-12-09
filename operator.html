@@ -904,6 +904,7 @@
       row.moveId = ex.moveId;
       row.anchorType = ex.anchorType; row.anchorRef = ex.anchorRef; row.anchorSub = ex.anchorSub;
       row.source = ex.source != null ? ex.source : 'manual';
+      row.returnReason = ex.returnReason;   // 倉庫に戻るの理由は編集で失わない
       out[mv.index] = row;
     } else {
       out.push(row);
@@ -1169,6 +1170,32 @@
     return dependsOn ? (base + '（清掃が終わりしだい出発）') : base;
   }
 
+  // ── 倉庫に戻る（理由つき）の契約 2026-12-09 ──
+  // 理由は5択。「その他」のときだけ自由記述メモを付ける。
+  var WAREHOUSE_RETURN_REASONS = ['ごみがいっぱい', 'リネンを取りにいく', '備品を取りにいく', '清掃員を下ろしにいく', 'その他'];
+  function isWarehouseReturnReason_(r) { return WAREHOUSE_RETURN_REASONS.indexOf(String(r == null ? '' : r).trim()) >= 0; }
+  // カード文「倉庫に戻る（理由）」。その他はメモがあれば「倉庫に戻る（その他：<メモ>）」。
+  function warehouseReturnCardText_(reason, memo) {
+    reason = String(reason == null ? '' : reason).trim();
+    if (!reason) return '倉庫へ戻る（荷下ろし）';   // 理由なし＝従来表示
+    if (reason === 'その他') {
+      var m = String(memo == null ? '' : memo).trim();
+      return m ? ('倉庫に戻る（その他：' + m + '）') : '倉庫に戻る（その他）';
+    }
+    return '倉庫に戻る（' + reason + '）';
+  }
+  // 「倉庫に戻る」アイテムに理由をかぶせる（理由があるとき cardText を差し替え・preface を空に）。§2
+  function applyWarehouseReturn_(item, reason, memo) {
+    reason = String(reason == null ? '' : reason).trim();
+    if (!reason) return item;   // 理由なしは従来表示のまま
+    var c = {}; for (var k in item) if (Object.prototype.hasOwnProperty.call(item, k)) c[k] = item[k];
+    c.returnReason = reason;
+    c.returnReasonMemo = (reason === 'その他') ? String(memo == null ? '' : memo).trim() : '';
+    c.cardText = warehouseReturnCardText_(reason, memo);
+    c.preface = '';   // 理由を主役にするので前置き帯は出さない
+    return c;
+  }
+
   // 停車→アイテム
   function stopToItem_(s) {
     var ref = String(s.vehicleId || '') + '|' + String(s.slot || '') + '|' + String(s.stopSeq);
@@ -1184,14 +1211,20 @@
   function moveToItem_(m) {
     var cls = classifyMovementKind_(m.kind);
     var id = String(m.moveId || '').trim();
-    return {
+    var item = {
       key: 'move:' + id, kind: 'move', ref: id,
       taskType: cls.taskType, preface: cls.preface,
       cardText: movementCardText_(m.kind, m.propertyCode, m.memo),
       status: String(m.status || '').trim(), propertyName: String(m.propertyCode || '').trim(),
-      cleaner: '',
+      cleaner: '', returnReason: '', returnReasonMemo: '',
       anchor: readAnchor_(m), source: String(m.source || '').trim() || 'auto', updatedAt: m.updatedAt || ''
     };
+    // 倉庫に戻る（理由つき）は、分類のあとに cardText/preface を上書き（§2）。本番は GAS が返すが
+    // モック／フォールバック併合のためここでも同じ上書きをかける。
+    if (String(m.kind || '').trim() === '倉庫に戻る' && String(m.returnReason || '').trim()) {
+      item = applyWarehouseReturn_(item, m.returnReason, m.memo);
+    }
+    return item;
   }
   // レッグ→アイテム
   function legToItem_(l) {
@@ -1300,6 +1333,7 @@
             taskType: String(it.taskType || ''), preface: String(it.preface || ''),
             cardText: String(it.cardText || ''), status: String(it.status || '').trim(),
             propertyName: String(it.propertyName || ''), cleaner: String(it.cleaner || ''),
+            returnReason: String(it.returnReason || ''), returnReasonMemo: String(it.returnReasonMemo || ''),
             source: String(it.source || ''), updatedAt: it.updatedAt || '',
             anchor: { type: String(a.type || ''), ref: String(a.ref || ''), sub: Number(a.sub) || 0 }
           };
@@ -1381,6 +1415,34 @@
     if (opts.prefaceTrash)   row('ゴミ回収', prop);
     row('リネン搬入', prop);                             // メイン
     return out;
+  }
+
+  // 「倉庫に戻る（理由つき）」の追加：Kind='倉庫に戻る'・returnReason を載せた動きを足す（契約 §4）。
+  // その他の自由記述は memo に入れる（GAS は Memo 列へ）。
+  function buildWarehouseReturnMovements_(movements, opts, anchor) {
+    opts = opts || {}; anchor = anchor || { type: 'head', ref: '', sub: 1 };
+    var reason = String(opts.returnReason == null ? '' : opts.returnReason).trim();
+    var memo = (reason === 'その他') ? String(opts.memo == null ? '' : opts.memo).trim() : '';
+    var out = (movements || []).slice();
+    out.push({
+      moveId: '', vehicleOrDriver: String(opts.vehicleOrDriver || '').trim(),
+      kind: '倉庫に戻る', propertyCode: '', status: '', memo: memo,
+      returnReason: reason, source: 'manual',
+      anchorType: anchor.type, anchorRef: anchor.ref, anchorSub: Number(anchor.sub) || 1
+    });
+    return out;
+  }
+  // 既存の「倉庫に戻る」動きの理由を選び直す（ref 一致の行の returnReason/memo を差し替え。source=manual）。
+  function applyReturnReason_(movements, moveId, reason, memo) {
+    var id = String(moveId == null ? '' : moveId).trim();
+    reason = String(reason == null ? '' : reason).trim();
+    var m2 = (reason === 'その他') ? String(memo == null ? '' : memo).trim() : '';
+    return (movements || []).map(function (m) {
+      if (String(m.moveId == null ? '' : m.moveId).trim() !== id) return m;
+      var c = {}; for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) c[k] = m[k];
+      c.returnReason = reason; c.memo = m2; c.source = 'manual';
+      return c;
+    });
   }
 
   // 移動タスク（レッグ）の追加：1本のレッグを legs へ足す（待機は dependsOn で表す）。
@@ -1601,7 +1663,13 @@
     if (it.kind === 'stop') { var hit = refMap[it.ref]; if (hit) openStopSheet(hit.v, hit.st); return; }
     if (it.kind === 'move') {
       var m = (S.real.movements || []).filter(function (x) { return String(x.moveId || '') === it.ref; })[0];
-      if (m) openMovementSheet({ index: (S.real.movements || []).indexOf(m), vehicleOrDriver: m.vehicleOrDriver,
+      if (!m) return;
+      // 「倉庫に戻る」は理由の選び直しシートを開く（§4：理由の編集）
+      if (String(m.kind || '').trim() === '倉庫に戻る') {
+        openWarehouseReturnForm(col, null, { ref: it.ref, returnReason: m.returnReason || '', returnReasonMemo: m.memo || '' });
+        return;
+      }
+      openMovementSheet({ index: (S.real.movements || []).indexOf(m), vehicleOrDriver: m.vehicleOrDriver,
         kind: m.kind, propCode: m.propertyCode, status: m.status, memo: m.memo });
       return;
     }
@@ -1716,11 +1784,56 @@
       '<div class="opt-grid">' +
       '<button class="opt-btn" id="pick-move">🧭 移動タスク</button>' +
       '<button class="opt-btn" id="pick-supply">🧺 搬入タスク</button>' +
+      '<button class="opt-btn wide" id="pick-return">🏭 倉庫に戻る</button>' +
       '</div>';
     openSheet(html);
     $('x').addEventListener('click', closeSheet);
     $('pick-move').addEventListener('click', function () { openMoveTaskForm(col, anchor); });
     $('pick-supply').addEventListener('click', function () { openSupplyTaskForm(col, anchor); });
+    $('pick-return').addEventListener('click', function () { openWarehouseReturnForm(col, anchor, null); });
+  }
+
+  // 倉庫に戻る：理由（5択）を選ぶ。その他のときだけ自由記述欄。理由を選ぶまで追加できない。
+  // editItem を渡すと「選び直し」（既存の動きの理由を差し替える）。
+  function openWarehouseReturnForm(col, anchor, editItem) {
+    var isEdit = !!editItem;
+    var curReason = isEdit ? String(editItem.returnReason || '') : '';
+    var curMemo   = isEdit ? String(editItem.returnReasonMemo || '') : '';
+    var html =
+      '<div class="sheet-head"><div class="sheet-title">🏭 倉庫に戻る' + (isEdit ? '（理由を選び直す）' : '') + '</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div>' +
+      '<div class="sheet-sub">戻る理由を1つ選びます。</div>' +
+      '<div class="sheet-sec-title">理由</div><div class="opt-grid" id="wr-reasons">' +
+      WAREHOUSE_RETURN_REASONS.map(function (r) {
+        return '<button class="opt-btn' + (r === curReason ? ' selected' : '') + '" data-reason="' + esc(r) + '">' + esc(r) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="field-label" id="wr-memo-label"' + (curReason === 'その他' ? '' : ' hidden') + '>自由記述（その他の内容）</div>' +
+      '<textarea class="full" id="wr-memo"' + (curReason === 'その他' ? '' : ' hidden') + ' placeholder="例：工具を取りにいく">' + esc(curMemo) + '</textarea>' +
+      '<div class="conflict" id="conflict" hidden></div>' +
+      '<button class="save-btn" id="wr-save"' + (curReason ? '' : ' disabled') + '>' + (isEdit ? '理由を更新' : '追加する') + '</button>';
+    openSheet(html);
+    var draft = { reason: curReason, memo: curMemo };
+    $('x').addEventListener('click', closeSheet);
+    bindToggleGrid('wr-reasons', 'reason', function (val) {
+      draft.reason = val;
+      var other = (val === 'その他');
+      $('wr-memo-label').hidden = !other;
+      $('wr-memo').hidden = !other;
+      $('wr-save').disabled = !draft.reason;   // 理由を選ぶまで追加できない
+    }, true);
+    $('wr-memo').addEventListener('input', function () { draft.memo = this.value; });
+    $('wr-save').addEventListener('click', function () {
+      if (!draft.reason) { toast('理由を選んでください'); return; }
+      if (isEdit) {
+        saveBoard(S.real.route || [],
+          applyReturnReason_(S.real.movements || [], editItem.ref, draft.reason, draft.memo), $('wr-save'));
+      } else {
+        saveBoard(S.real.route || [],
+          buildWarehouseReturnMovements_(S.real.movements || [],
+            { returnReason: draft.reason, memo: draft.memo, vehicleOrDriver: col.driver || col.vehicleId }, anchor),
+          $('wr-save'));
+      }
+    });
   }
 
   // 移動タスク：候補（〇〇の移動（IKS→SGM））から選ぶ／手入力。待機は自動（待機なしスイッチで解除）。
@@ -2211,6 +2324,7 @@
           return;
         }
         if (res && res.error === 'unauthorized') { toast('管理者のみ保存できます'); if (btn) btn.disabled = false; return; }
+        if (res && res.error === 'invalid_reason') { toast('戻る理由が不正です。選び直してください'); if (btn) btn.disabled = false; return; }
         if (res && (res.error === 'invalid_status' || res.error === 'invalid_kind')) { toast('値が不正です（' + res.error + '）'); if (btn) btn.disabled = false; return; }
         if (res && res.error === 'lead_mismatch') { toast('担当が合いません。最新を読み込みます'); load(true).then(closeSheet); return; }
         toast('保存できませんでした'); if (btn) btn.disabled = false;
@@ -2408,8 +2522,8 @@
         movements: [
           { moveId: 'MV1', vehicleOrDriver: 'ドライバーA', kind: 'リネン積込', propertyCode: 'A01', status: '完了',   memo: '', orderedBy: '', orderedAt: '', doneAt: '',
             anchorType: 'head', anchorRef: '', anchorSub: 1, source: 'auto' },
-          { moveId: 'MV2', vehicleOrDriver: 'ドライバーB', kind: '倉庫に戻る', propertyCode: '',    status: '移動中', memo: '荷下ろし', orderedBy: '', orderedAt: '', doneAt: '',
-            anchorType: 'stop', anchorRef: '車B|AM|2', anchorSub: 1, source: 'auto' }
+          { moveId: 'MV2', vehicleOrDriver: 'ドライバーB', kind: '倉庫に戻る', propertyCode: '',    status: '移動中', memo: '', orderedBy: '', orderedAt: '', doneAt: '',
+            returnReason: 'ごみがいっぱい', anchorType: 'stop', anchorRef: '車B|AM|2', anchorSub: 1, source: 'auto' }
         ],
         linenTasks: [],
         loadByVehicle: {}
@@ -2503,10 +2617,14 @@
         if (expectedUpdatedAt != null && String(expectedUpdatedAt) !== String(s.updatedAt)) {
           return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(s.updatedAt) });
         }
-        // Kind / Status の検証（GAS と同じ）
+        // Kind / Status / ReturnReason の検証（GAS と同じ）
         for (var m = 0; m < (movements || []).length; m++) {
           if (STOP_STATUS.map(function (x) { return x.id; }).indexOf(String(movements[m].status || '').trim()) < 0) return resolve({ ok: false, error: 'invalid_status' });
-          if (MOVEMENT_KINDS.indexOf(String(movements[m].kind || '').trim()) < 0) return resolve({ ok: false, error: 'invalid_kind' });
+          var mKind = String(movements[m].kind || '').trim();
+          if (MOVEMENT_KINDS.indexOf(mKind) < 0) return resolve({ ok: false, error: 'invalid_kind' });
+          // 倉庫に戻る＋理由が非空なら 5択のどれかでなければ invalid_reason（空は許す）。他 Kind の理由は無視。
+          var rr = String(movements[m].returnReason || '').trim();
+          if (mKind === '倉庫に戻る' && rr && !isWarehouseReturnReason_(rr)) return resolve({ ok: false, error: 'invalid_reason' });
         }
         // 新しい動き（moveId 空）には採番する（本番 GAS 相当）。アンカー・source はそのまま保つ。
         var mvCtr = 0;
@@ -2514,6 +2632,7 @@
         s.movements = (movements || []).map(function (m) {
           var c = {}; for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) c[k] = m[k];
           if (!String(c.moveId || '').trim()) c.moveId = 'MVN' + (++mvCtr) + '-' + Date.now();
+          if (String(c.kind || '').trim() !== '倉庫に戻る') c.returnReason = '';   // §4：他 Kind の理由は保存しない
           return c;
         });
         if (crew) s.crew = crew;
@@ -2617,6 +2736,12 @@
       buildSupplyTaskMovements_: buildSupplyTaskMovements_,
       buildMoveTaskLegs_: buildMoveTaskLegs_,
       applyInitAnchors_: applyInitAnchors_,
+      WAREHOUSE_RETURN_REASONS: WAREHOUSE_RETURN_REASONS,
+      isWarehouseReturnReason_: isWarehouseReturnReason_,
+      warehouseReturnCardText_: warehouseReturnCardText_,
+      applyWarehouseReturn_: applyWarehouseReturn_,
+      buildWarehouseReturnMovements_: buildWarehouseReturnMovements_,
+      applyReturnReason_: applyReturnReason_,
       STOP_STATUS: STOP_STATUS,
       MOVEMENT_KINDS: MOVEMENT_KINDS,
       // フェイク fetch で OperatorApi の本番経路（idToken 付与・action・解析）を確かめるためのフック
