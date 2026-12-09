@@ -269,6 +269,137 @@ test('15種・順序（リネン回収/駐車対応を業務終了の前に追�
 });
 
 // ── フェイク fetch で OperatorApi.getCandidates の本番経路を確かめる ──
+// ── 当日用（O1〜O4）：割り当て・順番・レッグの純関数 ──────────────────
+function sampleAsg() {
+  return [
+    { propertyName: 'A01', uid: 'U1', staff: '清掃員X', order: 1 },
+    { propertyName: 'A02', uid: 'U2', staff: '清掃員Y', order: 1 },
+    { propertyName: 'C01', uid: 'U5', staff: '清掃員Y', order: 2 },
+    { propertyName: 'B02', uid: 'U4', staff: '',        order: 1 }
+  ];
+}
+
+console.log('\nnormalizeAssignments_ / buildCleanerLanes_');
+test('normalizeAssignments_：型をそろえ、物件も UID も無い行は捨てる', function () {
+  var out = A.normalizeAssignments_([{ propertyName: ' A01 ', uid: 'U1', staff: ' 清掃員X ', order: '2' }, { propertyName: '', uid: '' }]);
+  assert.strictEqual(out.length, 1);
+  assert.deepStrictEqual(out[0], { propertyName: 'A01', uid: 'U1', staff: '清掃員X', order: 2 });
+});
+test('buildCleanerLanes_：担当ごとに order 昇順、未割当は最後', function () {
+  var lanes = A.buildCleanerLanes_(sampleAsg());
+  assert.deepStrictEqual(lanes.map(function (l) { return l.staff; }), ['清掃員X', '清掃員Y', '']);
+  var y = lanes[1];
+  assert.deepStrictEqual(y.items.map(function (i) { return i.propertyName; }), ['A02', 'C01']);
+});
+
+console.log('\nboardFromReal_（当日フィールドを足す）');
+test('assignments・cleanerLanes・cleanerCandidates・legs・トークンを surface する', function () {
+  var real = {
+    ok: true, date: '2026-12-09', updatedAt: 'T1',
+    vehicles: [], route: [], movements: [], linenTasks: [],
+    assignments: sampleAsg(), assignmentsUpdatedAt: 'A5',
+    cleanerCandidates: [{ name: '清掃員X', canReport: true, active: true, canClean: true },
+                        { name: '清掃員W', canReport: false, active: false, canClean: true }],
+    legs: [{ legId: 'L1', cleaner: '清掃員Y', fromPlace: 'A02', toPlace: 'C01', driver: 'ドライバーA', seq: 1, status: '', memo: '', dependsOn: '', source: 'auto' }],
+    legsUpdatedAt: 'G3'
+  };
+  var b = A.boardFromReal_(real);
+  assert.strictEqual(b.assignmentsUpdatedAt, 'A5');
+  assert.strictEqual(b.legsUpdatedAt, 'G3');
+  assert.strictEqual(b.assignments.length, 4);
+  assert.strictEqual(b.cleanerLanes.length, 3);
+  assert.deepStrictEqual(b.cleanerCandidates.map(function (c) { return c.name; }), ['清掃員X', '清掃員W']);
+  assert.strictEqual(b.cleanerCandidates[1].active, false);   // Active=FALSE は一覧に残すが印を付ける
+  assert.strictEqual(b.legs.length, 1);
+});
+test('当日フィールドが無い応答でも落ちない（空配列・空トークン）', function () {
+  var b = A.boardFromReal_({ ok: true, date: 'd', vehicles: [], route: [], movements: [], linenTasks: [] });
+  assert.deepStrictEqual(b.assignments, []);
+  assert.deepStrictEqual(b.legs, []);
+  assert.strictEqual(b.assignmentsUpdatedAt, '');
+  assert.strictEqual(b.legsUpdatedAt, '');
+});
+
+console.log('\napplyAssignmentStaff_ / reorderAssignmentInLane_ / applyLaneOrder_');
+test('applyAssignmentStaff_：uid 一致の担当だけ変える（order は保つ・他は不変）', function () {
+  var out = A.applyAssignmentStaff_(sampleAsg(), { uid: 'U2' }, '清掃員Z');
+  var u2 = out.filter(function (a) { return a.uid === 'U2'; })[0];
+  assert.strictEqual(u2.staff, '清掃員Z');
+  assert.strictEqual(u2.order, 1);
+  assert.strictEqual(out.filter(function (a) { return a.uid === 'U1'; })[0].staff, '清掃員X');
+});
+test('reorderAssignmentInLane_：清掃員Y の C01 を上へ → order が 1..N で振り直る', function () {
+  var out = A.reorderAssignmentInLane_(sampleAsg(), '清掃員Y', { uid: 'U5' }, 'up');
+  var y = out.filter(function (a) { return a.staff === '清掃員Y'; }).sort(function (a, b) { return a.order - b.order; });
+  assert.deepStrictEqual(y.map(function (a) { return a.propertyName; }), ['C01', 'A02']);
+  assert.deepStrictEqual(y.map(function (a) { return a.order; }), [1, 2]);
+  // 他レーンは不変
+  assert.strictEqual(out.filter(function (a) { return a.uid === 'U1'; })[0].order, 1);
+});
+test('reorderAssignmentInLane_：端（先頭で up）は元配列をそのまま返す', function () {
+  var asg = sampleAsg();
+  assert.strictEqual(A.reorderAssignmentInLane_(asg, '清掃員Y', { uid: 'U2' }, 'up'), asg);
+});
+test('applyLaneOrder_：ドラッグ順（uid 配列）で order を振り直す', function () {
+  var out = A.applyLaneOrder_(sampleAsg(), '清掃員Y', ['U5', 'U2']);
+  var y = out.filter(function (a) { return a.staff === '清掃員Y'; });
+  assert.strictEqual(y.filter(function (a) { return a.uid === 'U5'; })[0].order, 1);
+  assert.strictEqual(y.filter(function (a) { return a.uid === 'U2'; })[0].order, 2);
+});
+
+console.log('\nlegs：applyLegDriver_ / reorderLegInLane_');
+function sampleLegs() {
+  return [
+    { legId: 'L1', cleaner: '清掃員Y', fromPlace: 'A02', toPlace: 'C01', driver: 'ドライバーA', seq: 1, status: '', memo: '', dependsOn: '', source: 'auto' },
+    { legId: 'L2', cleaner: '清掃員Y', fromPlace: 'C01', toPlace: 'D01', driver: '',           seq: 2, status: '', memo: '', dependsOn: '', source: 'auto' },
+    { legId: 'L9', cleaner: '清掃員X', fromPlace: '倉庫', toPlace: 'A01', driver: 'ドライバーB', seq: 1, status: '', memo: '直行', dependsOn: '', source: 'manual' }
+  ];
+}
+test('applyLegDriver_：legId 一致のレッグだけドライバーを変える', function () {
+  var out = A.applyLegDriver_(sampleLegs(), 'L2', 'ドライバーB');
+  assert.strictEqual(out.filter(function (l) { return l.legId === 'L2'; })[0].driver, 'ドライバーB');
+  assert.strictEqual(out.filter(function (l) { return l.legId === 'L1'; })[0].driver, 'ドライバーA');
+});
+test('reorderLegInLane_：清掃員Y 内で L2 を上へ → seq が 1..N で振り直る（X レーンは不変）', function () {
+  var out = A.reorderLegInLane_(sampleLegs(), '清掃員Y', 'L2', 'up');
+  var y = out.filter(function (l) { return l.cleaner === '清掃員Y'; }).sort(function (a, b) { return a.seq - b.seq; });
+  assert.deepStrictEqual(y.map(function (l) { return l.legId; }), ['L2', 'L1']);
+  assert.deepStrictEqual(y.map(function (l) { return l.seq; }), [1, 2]);
+  assert.strictEqual(out.filter(function (l) { return l.legId === 'L9'; })[0].seq, 1);
+});
+
+console.log('\nbuildLegCandidatesFromAssignments_（契約 §3）/ mergeLegsForSave_');
+test('清掃員ごとに連続対を auto 候補にし、既存 auto の legId/driver を引き継ぐ', function () {
+  var asg = [
+    { propertyName: 'A02', uid: 'U2', staff: '清掃員Y', order: 1 },
+    { propertyName: 'C01', uid: 'U5', staff: '清掃員Y', order: 2 },
+    { propertyName: 'A01', uid: 'U1', staff: '清掃員X', order: 1 }   // 1件だけ＝対なし
+  ];
+  var res = A.buildLegCandidatesFromAssignments_(asg, sampleLegs());
+  assert.strictEqual(res.candidates.length, 1);                 // Y の A02→C01 のみ（X は1件で対なし）
+  var c = res.candidates[0];
+  assert.strictEqual(c.fromPlace, 'A02'); assert.strictEqual(c.toPlace, 'C01');
+  assert.strictEqual(c.legId, 'L1');                            // 既存 auto を引き継ぐ
+  assert.strictEqual(c.driver, 'ドライバーA');
+  assert.strictEqual(c.source, 'auto');
+  assert.deepStrictEqual(res.excludedManual.map(function (l) { return l.legId; }), ['L9']); // manual は除外
+});
+test('同じ場所への移動（A→A）は候補を作らない', function () {
+  var asg = [
+    { propertyName: 'A01', uid: 'U1', staff: '清掃員X', order: 1 },
+    { propertyName: 'A01', uid: 'U1b', staff: '清掃員X', order: 2 }
+  ];
+  assert.deepStrictEqual(A.buildLegCandidatesFromAssignments_(asg, []).candidates, []);
+});
+test('mergeLegsForSave_：auto 候補＋残す manual を1つの配列にする', function () {
+  var merged = A.mergeLegsForSave_(
+    [{ legId: 'L1', cleaner: '清掃員Y', fromPlace: 'A02', toPlace: 'C01', seq: 1, source: 'auto' }],
+    [{ legId: 'L9', cleaner: '清掃員X', fromPlace: '倉庫', toPlace: 'A01', seq: 1, source: 'manual' }]
+  );
+  assert.strictEqual(merged.length, 2);
+  assert.deepStrictEqual(merged.map(function (l) { return l.source; }), ['auto', 'manual']);
+});
+
 // idToken を毎回付ける／action=getOperatorCandidates／URL は <GAS_API_URL>?api=1／応答を解析
 console.log('\nOperatorApi.getCandidates（フェイク fetch）');
 
@@ -309,6 +440,39 @@ function runFetchTests() {
       assert.deepStrictEqual(c.driverCandidates, ['ドライバーA']);
       assert.deepStrictEqual(c.helperCandidates, ['ドライバーA', '清掃員X']);
       assert.deepStrictEqual(c.operatorCandidates, ['ドライバーA']);
+    });
+  }).then(function () {
+    // 当日用の3保存系 API が、契約どおりの action と引数で POST されることを確かめる
+    var cap2 = null;
+    global.fetch = function (url, opts) {
+      cap2 = { url: url, opts: opts };
+      return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ ok: true }); } });
+    };
+    return A.__test.OperatorApi.saveAssignments('2026-12-09', [{ propertyName: 'A01', uid: 'U1', staff: '清掃員X', order: 1 }], 'A5').then(function () {
+      test('saveAssignments：action/date/rows/knownUpdatedAt/idToken が乗る', function () {
+        var body = JSON.parse(cap2.opts.body);
+        assert.strictEqual(cap2.url, 'https://example.test/exec?api=1');
+        assert.strictEqual(body.action, 'saveAssignments');
+        assert.strictEqual(body.date, '2026-12-09');
+        assert.strictEqual(body.knownUpdatedAt, 'A5');
+        assert.strictEqual(body.rows[0].staff, '清掃員X');
+        assert.strictEqual(body.idToken, 'TOKEN-ABC');
+      });
+      return A.__test.OperatorApi.saveTransportLeg('2026-12-09', [{ legId: 'L1', cleaner: '清掃員Y', source: 'auto' }], 'G3');
+    }).then(function () {
+      test('saveTransportLeg：action/date/legs/knownUpdatedAt が乗る', function () {
+        var body = JSON.parse(cap2.opts.body);
+        assert.strictEqual(body.action, 'saveTransportLeg');
+        assert.strictEqual(body.knownUpdatedAt, 'G3');
+        assert.strictEqual(body.legs[0].legId, 'L1');
+      });
+      return A.__test.OperatorApi.getLegReorderCandidates('2026-12-09', [{ propertyName: 'A02', staff: '清掃員Y', order: 1 }]);
+    }).then(function () {
+      test('getLegReorderCandidates：action/date/assignments が乗る（読み取り）', function () {
+        var body = JSON.parse(cap2.opts.body);
+        assert.strictEqual(body.action, 'getLegReorderCandidates');
+        assert.strictEqual(body.assignments[0].propertyName, 'A02');
+      });
     });
   }).then(function () {
     // fetch が失敗（例外）しても getCandidates は {ok:false} に落として予備（導出）へ回す

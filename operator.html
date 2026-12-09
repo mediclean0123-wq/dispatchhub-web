@@ -91,6 +91,77 @@
       padding: 0.3rem 0.6rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; white-space: nowrap;
     }
 
+    /* ── レーン切り替え（清掃員／車・ドライバー） ── */
+    .lane-switch {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; gap: 0.4rem; padding: 0.45rem 0.6rem;
+      background: var(--bg); border-bottom: 1px solid var(--border);
+    }
+    .lane-switch button {
+      flex: 1 1 0; border: 1px solid var(--border); background: #fff; color: #444;
+      border-radius: 999px; padding: 0.5rem 0.4rem; font-size: 0.85rem; font-weight: bold; cursor: pointer;
+    }
+    .lane-switch button.active { background: var(--green); border-color: var(--green); color: #fff; }
+    .lane[hidden] { display: none; }
+
+    /* ── 清掃員レーン（担当・順番） ── */
+    .clane { padding: 0.7rem 0.6rem; display: flex; flex-direction: column; gap: 0.8rem; }
+    .clane-group {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    }
+    .clane-head {
+      display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.55rem 0.65rem; background: #eef7f0; border-bottom: 1px solid var(--border);
+      font-weight: bold; font-size: 0.9rem;
+    }
+    .clane-head.unassigned { background: #fde8e8; color: var(--red); }
+    .clane-count { font-size: 0.72rem; color: var(--muted); font-weight: normal; }
+    .casg {
+      display: flex; align-items: flex-start; gap: 0.5rem;
+      padding: 0.55rem 0.65rem; border-top: 1px solid #f0f0f0;
+    }
+    .casg:first-child { border-top: none; }
+    .casg.dragging { opacity: 0.4; }
+    .casg.drag-over { border-top: 2px solid var(--blue); }
+    .casg-seq {
+      flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+      background: #eef1f4; color: var(--muted); font-size: 0.8rem; font-weight: bold;
+      display: flex; align-items: center; justify-content: center; cursor: grab;
+    }
+    .casg-body { flex: 1 1 auto; min-width: 0; }
+    .casg-prop { font-size: 0.88rem; font-weight: bold; }
+    .casg-lead { margin-top: 0.3rem; }
+    .casg-lead select {
+      width: 100%; max-width: 12rem; border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.35rem 0.4rem; font-size: 0.82rem; background: #fff;
+    }
+    .casg-lead select.inactive { color: var(--muted); }
+    .casg-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem; }
+
+    /* ── レッグ（清掃員の移動）セクション（車・ドライバー側に表示） ── */
+    .legs-section { padding: 0 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.8rem; }
+    .legs-group { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .legs-group .veh-head { background: #eef4ff; }
+    .leg-row { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.55rem 0.65rem; border-top: 1px solid #f0f0f0; }
+    .leg-row:first-child { border-top: none; }
+    .leg-body { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
+    .leg-route { font-size: 0.88rem; font-weight: bold; }
+    .leg-sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.1rem; }
+    .leg-driver { margin-top: 0.3rem; }
+    .leg-driver select {
+      width: 100%; max-width: 12rem; border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.35rem 0.4rem; font-size: 0.82rem; background: #fff;
+    }
+    .leg-manual { font-size: 0.72rem; color: #8a6d00; font-weight: bold; }
+    .leg-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem; }
+    .lane-empty { color: var(--muted); font-size: 0.85rem; padding: 1.2rem 0.7rem; text-align: center; }
+
+    /* ── レッグ直し候補の確認リスト ── */
+    .cand-list { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.4rem 0; }
+    .cand-item { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.6rem; font-size: 0.84rem; }
+    .cand-item .cand-route { font-weight: bold; }
+    .cand-note { font-size: 0.78rem; color: var(--muted); margin-top: 0.1rem; }
+
     /* ── ボード ── */
     .board { padding: 0.7rem 0.6rem; display: flex; flex-direction: column; gap: 0.8rem; }
     .vehicle {
@@ -328,7 +399,18 @@
       <div class="att-list" id="att-list"></div>
     </div>
 
-    <div class="board" id="board"></div>
+    <!-- レーン切り替え（スマホ：清掃員／車・ドライバー。既定は清掃員。最後に選んだ方を覚える） -->
+    <div class="lane-switch" id="lane-switch">
+      <button type="button" data-lane="cleaners">👷 清掃員</button>
+      <button type="button" data-lane="vehicles">🚗 車・ドライバー</button>
+    </div>
+
+    <div class="lane" id="lane-cleaners"></div>
+    <div class="lane" id="lane-vehicles">
+      <div class="board" id="board"></div>
+      <div class="legs-section" id="legs-section"></div>
+    </div>
+
     <div style="text-align:center;color:var(--muted);font-size:0.75rem;padding:0 0.6rem 1rem">
       最終取得：<span id="last-fetched">—</span>
     </div>
@@ -438,6 +520,21 @@
     completeLinenTask: function (date, propertyCode) {
       if (USE_MOCK) return Mock.completeLinenTask(date, propertyCode);
       return this._call({ action: 'completeLinenTask', date: date, propertyCode: propertyCode });
+    },
+    // 担当（LEAD）・順番の保存（Assignments。契約 §2・board.html と同じ経路）
+    saveAssignments: function (date, rows, knownUpdatedAt) {
+      if (USE_MOCK) return Mock.saveAssignments(date, rows, knownUpdatedAt);
+      return this._call({ action: 'saveAssignments', date: date, rows: rows, knownUpdatedAt: knownUpdatedAt });
+    },
+    // 清掃員の移動（レッグ）の保存（TransportLeg 総入れ替え。契約 §0）
+    saveTransportLeg: function (date, legs, knownUpdatedAt) {
+      if (USE_MOCK) return Mock.saveTransportLeg(date, legs, knownUpdatedAt);
+      return this._call({ action: 'saveTransportLeg', date: date, legs: legs, knownUpdatedAt: knownUpdatedAt });
+    },
+    // 順番変更時のレッグ直し候補（読み取りのみ。保存はしない。契約 §3）
+    getLegReorderCandidates: function (date, assignments) {
+      if (USE_MOCK) return Mock.getLegReorderCandidates(date, assignments);
+      return this._call({ action: 'getLegReorderCandidates', date: date, assignments: assignments });
     }
   };
 
@@ -455,8 +552,21 @@
     ackedAtt:   {},       // 要対応の「確認」（本番に ack API が無いので画面内で隠す）
     refreshSec: 20,
     timer:      null,
-    sample:     'normal'
+    sample:     'normal',
+    lane:       'cleaners'   // 表示中のレーン（'cleaners' | 'vehicles'）。既定は清掃員。
   };
+
+  // 前回開いたレーンを覚える（localStorage。無ければ既定 'cleaners'）。
+  function loadSavedLane_() {
+    try {
+      var v = window.localStorage.getItem('operator.lane');
+      if (v === 'cleaners' || v === 'vehicles') return v;
+    } catch (e) {}
+    return 'cleaners';
+  }
+  function saveLane_(lane) {
+    try { window.localStorage.setItem('operator.lane', lane); } catch (e) {}
+  }
 
   // ═══════════════════════════════════════════════════════════════════
   //  小物
@@ -630,6 +740,16 @@
 
     var ops = (candidates.operatorCandidates || []).slice();
 
+    // 2026-12-09 追加（契約 §1）：清掃員の割り当て・候補・レッグ。既存フィールドは不変。
+    var cleanerCandidates = (real.cleanerCandidates || []).map(function (c) {
+      return {
+        name:      String(c && c.name != null ? c.name : '').trim(),
+        canReport: c && c.canReport === true,
+        active:    c ? (c.active !== false) : true,      // 無指定は有効扱い
+        canClean:  c ? (c.canClean !== false) : true
+      };
+    }).filter(function (c) { return c.name; });
+
     return {
       date:               real.date || '',
       updatedAt:          real.updatedAt || '',
@@ -639,7 +759,15 @@
       attention:          deriveAttention_(real),
       vehicles:           vehicles,
       movements:          movements,
-      linenTasks:         (real.linenTasks || []).slice()
+      linenTasks:         (real.linenTasks || []).slice(),
+      // 当日用（O1〜O4）
+      assignments:          normalizeAssignments_(real.assignments),
+      assignmentsUpdatedAt: real.assignmentsUpdatedAt || '',
+      cleanerLanes:         buildCleanerLanes_(real.assignments),
+      cleanerCandidates:    cleanerCandidates,
+      legs:                 normalizeLegs_(real.legs),
+      legLanes:             buildLegLanes_(real.legs),
+      legsUpdatedAt:        real.legsUpdatedAt || ''
     };
   }
 
@@ -748,6 +876,205 @@
       : esc(memo);
   }
 
+  // ── 当日用：清掃員の割り当て（Assignments）・順番・レッグ（TransportLeg）の純関数（O1〜O4）──
+  //    契約：DispatchHub docs/reports/2026-12-09-operator-board-api-contract.md §1〜§3
+  //    ・担当の正は Assignments（LEAD）。順番の正は Assignments.order（停車 StopSeq とは別）。
+  //    ・保存はすべて既存 API（saveAssignments / saveTransportLeg）の総入れ替え＋楽観ロック。
+
+  // assignments 行を正規化（型をそろえる。物件名も UID も無い行は捨てる）。
+  function normalizeAssignments_(assignments) {
+    return (assignments || []).map(function (a) {
+      return {
+        propertyName: String(a && a.propertyName != null ? a.propertyName : '').trim(),
+        uid:          String(a && a.uid != null ? a.uid : '').trim(),
+        staff:        String(a && a.staff != null ? a.staff : '').trim(),
+        order:        Number(a && a.order) || 0
+      };
+    }).filter(function (a) { return a.propertyName || a.uid; });
+  }
+
+  // 清掃員ごとのレーン（担当＝staff に、その人の物件を order 昇順で）。
+  // staff が空＝未割当は最後のレーンにまとめる。
+  function buildCleanerLanes_(assignments) {
+    var rows = normalizeAssignments_(assignments);
+    var map = {}, order = [];
+    rows.forEach(function (a) {
+      var key = a.staff || '';
+      if (!map[key]) { map[key] = []; order.push(key); }
+      map[key].push(a);
+    });
+    order.sort(function (x, y) {                    // 未割当（''）は最後へ
+      if ((x === '') !== (y === '')) return x === '' ? 1 : -1;
+      return 0;
+    });
+    return order.map(function (key) {
+      return { staff: key, items: map[key].slice().sort(function (a, b) { return a.order - b.order; }) };
+    });
+  }
+
+  // 対象物件（uid 優先・無ければ物件名）の担当（LEAD）を newStaff に変えた新しい行配列。order は保つ。
+  function applyAssignmentStaff_(assignments, target, newStaff) {
+    var uid = String(target && target.uid != null ? target.uid : '').trim();
+    var pn  = String(target && target.propertyName != null ? target.propertyName : '').trim();
+    return normalizeAssignments_(assignments).map(function (a) {
+      var hit = uid ? (a.uid === uid) : (a.propertyName === pn);
+      if (!hit) return a;
+      return { propertyName: a.propertyName, uid: a.uid,
+               staff: String(newStaff == null ? '' : newStaff).trim(), order: a.order };
+    });
+  }
+
+  // 清掃員レーン内で対象を上/下へ1つ動かし、そのレーンの order を 1..N に振り直した新しい行配列。
+  // 他のレーンは不変。端（先頭で up・末尾で down）は元配列をそのまま返す。
+  function reorderAssignmentInLane_(assignments, staff, target, dir) {
+    var rows = normalizeAssignments_(assignments);
+    var key = String(staff == null ? '' : staff).trim();
+    var lane = rows.filter(function (a) { return a.staff === key; })
+                   .sort(function (a, b) { return a.order - b.order; });
+    var uid = String(target && target.uid != null ? target.uid : '').trim();
+    var pn  = String(target && target.propertyName != null ? target.propertyName : '').trim();
+    var pos = -1;
+    for (var i = 0; i < lane.length; i++) {
+      if (uid ? (lane[i].uid === uid) : (lane[i].propertyName === pn)) { pos = i; break; }
+    }
+    if (pos < 0) return assignments;
+    var other = (dir === 'up') ? pos - 1 : pos + 1;
+    if (other < 0 || other >= lane.length) return assignments;   // 端
+    var tmp = lane[pos]; lane[pos] = lane[other]; lane[other] = tmp;
+    var rank = {};
+    lane.forEach(function (a, idx) { rank[a.uid || a.propertyName] = idx + 1; });
+    return rows.map(function (a) {
+      if (a.staff !== key) return a;
+      return { propertyName: a.propertyName, uid: a.uid, staff: a.staff, order: rank[a.uid || a.propertyName] };
+    });
+  }
+
+  // ドラッグで決めた並び（uid か物件名の配列）で、そのレーンの order を 1..N に振り直す。
+  function applyLaneOrder_(assignments, staff, orderedKeys) {
+    var rows = normalizeAssignments_(assignments);
+    var key = String(staff == null ? '' : staff).trim();
+    var rank = {};
+    (orderedKeys || []).forEach(function (k, i) { rank[String(k)] = i + 1; });
+    return rows.map(function (a) {
+      if (a.staff !== key) return a;
+      var r = rank[a.uid] != null ? rank[a.uid] : rank[a.propertyName];
+      return { propertyName: a.propertyName, uid: a.uid, staff: a.staff, order: (r != null ? r : a.order) };
+    });
+  }
+
+  // TransportLeg 行を正規化（清掃員ごとに seq を持つ）。
+  function normalizeLegs_(legs) {
+    return (legs || []).map(function (l) {
+      return {
+        legId:     String(l && l.legId != null ? l.legId : '').trim(),
+        cleaner:   String(l && l.cleaner != null ? l.cleaner : '').trim(),
+        fromPlace: String(l && l.fromPlace != null ? l.fromPlace : '').trim(),
+        toPlace:   String(l && l.toPlace != null ? l.toPlace : '').trim(),
+        driver:    String(l && l.driver != null ? l.driver : '').trim(),
+        seq:       Number(l && l.seq) || 0,
+        status:    String(l && l.status != null ? l.status : '').trim(),
+        memo:      String(l && l.memo != null ? l.memo : '').trim(),
+        dependsOn: String(l && l.dependsOn != null ? l.dependsOn : '').trim(),
+        source:    String(l && l.source != null ? l.source : '').trim()
+      };
+    });
+  }
+
+  // 清掃員ごとにレッグをまとめる（seq 昇順）。
+  function buildLegLanes_(legs) {
+    var rows = normalizeLegs_(legs);
+    var map = {}, order = [];
+    rows.forEach(function (l) {
+      var key = l.cleaner || '';
+      if (!map[key]) { map[key] = []; order.push(key); }
+      map[key].push(l);
+    });
+    return order.map(function (key) {
+      return { cleaner: key, items: map[key].slice().sort(function (a, b) { return a.seq - b.seq; }) };
+    });
+  }
+
+  // レッグの担当ドライバーを変えた新しい legs 配列（legId 一致）。
+  function applyLegDriver_(legs, legId, driver) {
+    var id = String(legId == null ? '' : legId).trim();
+    return normalizeLegs_(legs).map(function (l) {
+      if (l.legId !== id) return l;
+      var copy = {}; for (var k in l) if (Object.prototype.hasOwnProperty.call(l, k)) copy[k] = l[k];
+      copy.driver = String(driver == null ? '' : driver).trim();
+      return copy;
+    });
+  }
+
+  // レッグを清掃員レーン内で上/下へ動かし seq を 1..N に振り直した新しい legs 配列。他レーンは不変。端は元配列。
+  function reorderLegInLane_(legs, cleaner, legId, dir) {
+    var rows = normalizeLegs_(legs);
+    var key = String(cleaner == null ? '' : cleaner).trim();
+    var lane = rows.filter(function (l) { return l.cleaner === key; })
+                   .sort(function (a, b) { return a.seq - b.seq; });
+    var id = String(legId == null ? '' : legId).trim();
+    var pos = -1;
+    for (var i = 0; i < lane.length; i++) if (lane[i].legId === id) { pos = i; break; }
+    if (pos < 0) return legs;
+    var other = (dir === 'up') ? pos - 1 : pos + 1;
+    if (other < 0 || other >= lane.length) return legs;
+    var tmp = lane[pos]; lane[pos] = lane[other]; lane[other] = tmp;
+    var rank = {};
+    lane.forEach(function (l, idx) { rank[l.legId] = idx + 1; });
+    return rows.map(function (l) {
+      if (l.cleaner !== key) return l;
+      var copy = {}; for (var k in l) if (Object.prototype.hasOwnProperty.call(l, k)) copy[k] = l[k];
+      copy.seq = rank[l.legId];
+      return copy;
+    });
+  }
+
+  // 契約 §3：順番（割り当て）からレッグの直し候補を作る純関数（モックの getLegReorderCandidates 用）。
+  // 清掃員ごとに order 昇順で並べ、連続する停車の対（A→B,B→C …）を source:'auto' の候補にする。
+  // A→A（同じ場所）は作らない。既存 auto に同じ(cleaner,from,to)があれば legId/driver/status/dependsOn/memo を引き継ぐ。
+  // manual のレッグは候補に含めず excludedManual に分ける（手で付けたものは差し替えない）。
+  function buildLegCandidatesFromAssignments_(assignments, existingLegs) {
+    var rows = normalizeAssignments_(assignments);
+    var legs = normalizeLegs_(existingLegs);
+    var autoByKey = {};
+    legs.forEach(function (l) {
+      if (l.source === 'auto') autoByKey[l.cleaner + '' + l.fromPlace + '' + l.toPlace] = l;
+    });
+    var manual = legs.filter(function (l) { return l.source === 'manual'; });
+    var byCleaner = {}, cleanerOrder = [];
+    rows.forEach(function (a) {
+      if (!a.staff) return;
+      if (!byCleaner[a.staff]) { byCleaner[a.staff] = []; cleanerOrder.push(a.staff); }
+      byCleaner[a.staff].push(a);
+    });
+    var candidates = [];
+    cleanerOrder.forEach(function (cleaner) {
+      var lane = byCleaner[cleaner].slice().sort(function (a, b) { return a.order - b.order; });
+      var seq = 0;
+      for (var i = 0; i + 1 < lane.length; i++) {
+        var from = lane[i].propertyName, to = lane[i + 1].propertyName;
+        if (!from || !to || from === to) continue;
+        seq++;
+        var ex = autoByKey[cleaner + '' + from + '' + to];
+        candidates.push({
+          legId:     ex ? ex.legId : '',
+          cleaner:   cleaner, fromPlace: from, toPlace: to,
+          driver:    ex ? ex.driver : '',
+          seq:       seq,
+          status:    ex ? ex.status : '',
+          memo:      ex ? ex.memo : '',
+          dependsOn: ex ? ex.dependsOn : '',
+          source:    'auto'
+        });
+      }
+    });
+    return { candidates: candidates, excludedManual: manual };
+  }
+
+  // §4 確定：auto 候補＋残す manual を合わせた保存用 legs 配列。
+  function mergeLegsForSave_(candidates, excludedManual) {
+    return normalizeLegs_(candidates).concat(normalizeLegs_(excludedManual));
+  }
+
   // ╔══════════════════════════════════════════════════════════════════╗
   // ║ TEST-EXPORT END                                                    ║
   // ╚══════════════════════════════════════════════════════════════════╝
@@ -767,9 +1094,28 @@
     $('date-label').textContent = fmtDateLabel(b.date);
 
     renderAttention(b);
-    renderBoard(b);
+    renderCleaners(b);     // O1・O2：清掃員レーン（担当・順番）
+    renderBoard(b);        // 車・ドライバー（停車・動き）
+    renderLegs(b);         // O3：清掃員の移動（レッグ）
+    applyLaneVisibility();
 
     $('last-fetched').textContent = fmtClock(S.boardFetchedAt);
+  }
+
+  // どちらのレーンを見せるか（スマホの切り替え。PC でも同じ）。
+  function applyLaneVisibility() {
+    $('lane-cleaners').hidden = (S.lane !== 'cleaners');
+    $('lane-vehicles').hidden = (S.lane !== 'vehicles');
+    Array.prototype.forEach.call($('lane-switch').querySelectorAll('button'), function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-lane') === S.lane);
+    });
+  }
+
+  function setLane(lane) {
+    if (lane !== 'cleaners' && lane !== 'vehicles') return;
+    S.lane = lane;
+    saveLane_(lane);
+    applyLaneVisibility();
   }
 
   function renderAttention(b) {
@@ -933,6 +1279,252 @@
     var route = reorderStops_(cur, st._ref, dir);
     if (route === cur) return;   // 端：変化なし
     saveBoard(route, S.real.movements || [], btn);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  O1・O2：清掃員レーン（担当プルダウン・順番の並び替え）
+  // ═══════════════════════════════════════════════════════════════════
+  function mkReorderBtn(label, disabled, onClick) {
+    var el = document.createElement('button');
+    el.type = 'button'; el.className = 'reorder-btn'; el.textContent = label;
+    el.disabled = !!disabled;
+    el.addEventListener('click', function (e) { e.stopPropagation(); onClick(); });
+    return el;
+  }
+
+  function renderCleaners(b) {
+    var root = $('lane-cleaners');
+    root.innerHTML = '';
+    var lanes = b.cleanerLanes || [];
+    if (!lanes.length) { root.innerHTML = '<div class="lane-empty">当日の割り当てはありません</div>'; return; }
+    var wrap = document.createElement('div');
+    wrap.className = 'clane';
+    lanes.forEach(function (lane) {
+      var group = document.createElement('div');
+      group.className = 'clane-group';
+      var head = document.createElement('div');
+      head.className = 'clane-head' + (lane.staff ? '' : ' unassigned');
+      head.innerHTML = '<span>' + (lane.staff ? '👷 ' + esc(lane.staff) : '❓ 未割当') + '</span>' +
+        '<span class="clane-count">' + lane.items.length + '件</span>';
+      group.appendChild(head);
+      lane.items.forEach(function (a, idx) { group.appendChild(renderCleanerCard(b, lane, a, idx)); });
+      wrap.appendChild(group);
+    });
+    root.appendChild(wrap);
+  }
+
+  function renderCleanerCard(b, lane, a, idx) {
+    var row = document.createElement('div');
+    row.className = 'casg';
+    row.setAttribute('draggable', 'true');
+    row.dataset.key = a.uid || a.propertyName;
+
+    var seq = document.createElement('div');
+    seq.className = 'casg-seq'; seq.textContent = idx + 1;
+
+    var body = document.createElement('div');
+    body.className = 'casg-body';
+    var opts = '<option value="">（未割当）</option>';
+    var curInRoster = false;
+    (b.cleanerCandidates || []).forEach(function (c) {
+      if (c.name === lane.staff) curInRoster = true;
+      opts += '<option value="' + esc(c.name) + '"' + (c.name === lane.staff ? ' selected' : '') + '>' +
+        esc(c.name) + (c.active ? '' : '（休）') + '</option>';
+    });
+    if (lane.staff && !curInRoster) {   // 名簿に無い担当も選べるよう補う
+      opts += '<option value="' + esc(lane.staff) + '" selected>' + esc(lane.staff) + '</option>';
+    }
+    var inactive = (b.cleanerCandidates || []).some(function (c) { return c.name === lane.staff && !c.active; });
+    body.innerHTML = '<div class="casg-prop">物件〔' + esc(a.propertyName || '—') + '〕</div>' +
+      '<div class="casg-lead"><select class="lead-select' + (inactive ? ' inactive' : '') + '">' + opts + '</select></div>';
+    body.querySelector('.lead-select').addEventListener('change', function () { changeCleanerLead(a, this.value); });
+
+    var actions = document.createElement('div');
+    actions.className = 'casg-actions';
+    actions.appendChild(mkReorderBtn('▲', idx === 0, function () { reorderCleaner(a, lane.staff, 'up'); }));
+    actions.appendChild(mkReorderBtn('▼', idx === lane.items.length - 1, function () { reorderCleaner(a, lane.staff, 'down'); }));
+
+    attachLaneDrag(row, lane.staff);
+    row.appendChild(seq); row.appendChild(body); row.appendChild(actions);
+    return row;
+  }
+
+  // ドラッグ並び替え（補助）。同じ清掃員レーン内のみ入れ替える。
+  function attachLaneDrag(row, staff) {
+    row.addEventListener('dragstart', function (e) {
+      S._dragKey = row.dataset.key; S._dragStaff = staff; row.classList.add('dragging');
+      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', row.dataset.key); } catch (x) {}
+    });
+    row.addEventListener('dragend', function () { row.classList.remove('dragging'); S._dragKey = null; S._dragStaff = null; });
+    row.addEventListener('dragover', function (e) {
+      if (S._dragStaff !== staff || S._dragKey === row.dataset.key) return;
+      e.preventDefault(); row.classList.add('drag-over');
+    });
+    row.addEventListener('dragleave', function () { row.classList.remove('drag-over'); });
+    row.addEventListener('drop', function (e) {
+      e.preventDefault(); row.classList.remove('drag-over');
+      if (S._dragStaff !== staff || !S._dragKey || S._dragKey === row.dataset.key) return;
+      dropCleaner(staff, S._dragKey, row.dataset.key);
+    });
+  }
+
+  function laneKeys_(staff) {
+    var lane = (S.model.cleanerLanes || []).filter(function (l) { return l.staff === staff; })[0];
+    return lane ? lane.items.map(function (a) { return a.uid || a.propertyName; }) : [];
+  }
+  function dropCleaner(staff, movedKey, targetKey) {
+    var keys = laneKeys_(staff);
+    var from = keys.indexOf(movedKey); if (from < 0) return;
+    keys.splice(from, 1);
+    var to = keys.indexOf(targetKey); if (to < 0) to = keys.length;
+    keys.splice(to, 0, movedKey);
+    saveAssignmentsRows(applyLaneOrder_(S.model.assignments, staff, keys), { checkLegs: true });
+  }
+
+  function changeCleanerLead(a, newStaff) {
+    saveAssignmentsRows(
+      applyAssignmentStaff_(S.model.assignments, { uid: a.uid, propertyName: a.propertyName }, newStaff),
+      { checkLegs: true });
+  }
+  function reorderCleaner(a, staff, dir) {
+    var rows = reorderAssignmentInLane_(S.model.assignments, staff, { uid: a.uid, propertyName: a.propertyName }, dir);
+    if (rows === S.model.assignments) return;   // 端
+    saveAssignmentsRows(rows, { checkLegs: true });
+  }
+
+  // 担当・順番の保存（saveAssignments）。成功後、順番が変わってレッグに影響すれば §4 の確認を出す。
+  function saveAssignmentsRows(rows, opts) {
+    opts = opts || {};
+    OperatorApi.saveAssignments(S.today, rows, S.model.assignmentsUpdatedAt).then(function (res) {
+      if (res && res.ok) {
+        toast('担当・順番を保存');
+        if (opts.checkLegs) return proposeLegFix(rows);
+        return load(true);
+      }
+      if (res && res.error === 'conflict') { toast('他の人が先に保存しました。再読込します'); return load(true); }
+      if (res && res.error === 'unauthorized') { toast('管理者のみ操作できます'); return load(true); }
+      toast('保存できませんでした'); return load(true);
+    }).catch(function () { toast('通信エラー'); load(true); });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  O4：順番変更 → レッグ直し候補（getLegReorderCandidates）→ 確認 → saveTransportLeg
+  // ═══════════════════════════════════════════════════════════════════
+  function autoKeySet_(legs) {
+    var s = {};
+    (legs || []).forEach(function (l) {
+      if ((l.source || 'auto') === 'auto') s[l.cleaner + '' + l.fromPlace + '' + l.toPlace] = true;
+    });
+    return s;
+  }
+  function legsDiffer_(cands, curLegs) {
+    var a = autoKeySet_(cands), b = autoKeySet_(curLegs);
+    var ka = Object.keys(a), kb = Object.keys(b);
+    if (ka.length !== kb.length) return true;
+    for (var i = 0; i < ka.length; i++) if (!b[ka[i]]) return true;
+    return false;
+  }
+  function proposeLegFix(rows) {
+    return OperatorApi.getLegReorderCandidates(S.today, rows).then(function (c) {
+      if (c && c.ok && Array.isArray(c.candidates) && legsDiffer_(c.candidates, S.model.legs)) openLegConfirmSheet(c);
+      else load(true);
+    }).catch(function () { load(true); });
+  }
+
+  function openLegConfirmSheet(c) {
+    var cands = c.candidates || [];
+    var html = '<div class="sheet-head"><div class="sheet-title">🔁 清掃員の移動を直しますか？</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div>' +
+      '<div class="sheet-sub">順番が変わりました。清掃員の移動（レッグ）の新しい案です。手で付けた移動は変えません。</div>' +
+      '<div class="cand-list">' +
+      (cands.length ? cands.map(function (lg) {
+        return '<div class="cand-item"><div class="cand-route">' + esc(lg.cleaner) + '：' +
+          esc(lg.fromPlace) + ' → ' + esc(lg.toPlace) + '</div>' +
+          '<div class="cand-note">担当ドライバー：' + esc(lg.driver || '未定') + '</div></div>';
+      }).join('') : '<div class="lane-empty">移動はありません（すべての移動を取り消します）</div>') +
+      '</div>' +
+      ((c.excludedManual && c.excludedManual.length)
+        ? '<div class="deferred-note">手で付けた移動 ' + c.excludedManual.length + ' 件はそのまま残します。</div>' : '') +
+      '<button class="save-btn" id="cand-apply">この通りに直す</button>' +
+      '<button class="sheet-close" id="cand-skip" style="width:100%;margin-top:0.5rem;padding:0.7rem">手で直す（今は変えない）</button>';
+    openSheet(html);
+    $('x').addEventListener('click', function () { closeSheet(); load(true); });
+    $('cand-skip').addEventListener('click', function () { closeSheet(); load(true); });
+    $('cand-apply').addEventListener('click', function (e) {
+      var btn = e.target; btn.disabled = true;
+      var merged = mergeLegsForSave_(cands, c.excludedManual || []);
+      OperatorApi.saveTransportLeg(S.today, merged, S.model.legsUpdatedAt).then(function (res) {
+        if (res && res.ok) { toast('移動を直しました'); load(true).then(closeSheet); return; }
+        if (res && res.error === 'conflict') { toast('他の人が先に保存しました。再読込します'); load(true).then(closeSheet); return; }
+        toast('保存できませんでした'); btn.disabled = false;
+      }).catch(function () { toast('通信エラー'); btn.disabled = false; });
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  //  O3：清掃員の移動（レッグ）の表示・担当ドライバー・並び替え
+  // ═══════════════════════════════════════════════════════════════════
+  function renderLegs(b) {
+    var root = $('legs-section');
+    root.innerHTML = '';
+    var lanes = b.legLanes || [];
+    if (!lanes.length) { root.innerHTML = '<div class="lane-empty">清掃員の移動（レッグ）はありません</div>'; return; }
+    lanes.forEach(function (lane) {
+      var group = document.createElement('div');
+      group.className = 'legs-group';
+      var head = document.createElement('div');
+      head.className = 'veh-head';
+      head.innerHTML = '<span class="veh-name">🧭 ' +
+        (lane.cleaner ? esc(lane.cleaner) + ' の移動' : '清掃員未設定の移動') + '</span>';
+      group.appendChild(head);
+      lane.items.forEach(function (lg, idx) { group.appendChild(renderLegRow(b, lane, lg, idx)); });
+      root.appendChild(group);
+    });
+  }
+
+  function renderLegRow(b, lane, lg, idx) {
+    var row = document.createElement('div');
+    row.className = 'leg-row';
+    var sm = statusMeta(lg.status);
+    var body = document.createElement('div');
+    body.className = 'leg-body';
+    var driverOpts = '<option value="">（未定）</option>';
+    var curIn = false;
+    (b.driverCandidates || []).forEach(function (d) {
+      if (d === lg.driver) curIn = true;
+      driverOpts += '<option value="' + esc(d) + '"' + (d === lg.driver ? ' selected' : '') + '>' + esc(d) + '</option>';
+    });
+    if (lg.driver && !curIn) driverOpts += '<option value="' + esc(lg.driver) + '" selected>' + esc(lg.driver) + '</option>';
+    body.innerHTML =
+      '<div class="leg-route">' + esc(lg.fromPlace || '—') + ' → ' + esc(lg.toPlace || '—') +
+        ' <span class="pill ' + sm.cls + '">' + esc(sm.label) + '</span>' +
+        (lg.source === 'manual' ? ' <span class="leg-manual">手動</span>' : '') + '</div>' +
+      (lg.memo ? '<div class="leg-sub">📝 ' + linkifyMemo_(lg.memo) + '</div>' : '') +
+      (lg.dependsOn ? '<div class="leg-sub">⏳ 待機（清掃が終わりしだい出発）</div>' : '') +
+      '<div class="leg-driver">ドライバー：<select class="leg-driver-select">' + driverOpts + '</select></div>';
+    body.querySelector('.leg-driver-select').addEventListener('change', function () { changeLegDriver(lg.legId, this.value); });
+
+    var actions = document.createElement('div');
+    actions.className = 'leg-actions';
+    actions.appendChild(mkReorderBtn('▲', idx === 0, function () { reorderLeg(lane.cleaner, lg.legId, 'up'); }));
+    actions.appendChild(mkReorderBtn('▼', idx === lane.items.length - 1, function () { reorderLeg(lane.cleaner, lg.legId, 'down'); }));
+
+    row.appendChild(body); row.appendChild(actions);
+    return row;
+  }
+
+  function changeLegDriver(legId, driver) { saveLegs(applyLegDriver_(S.model.legs, legId, driver)); }
+  function reorderLeg(cleaner, legId, dir) {
+    var legs = reorderLegInLane_(S.model.legs, cleaner, legId, dir);
+    if (legs === S.model.legs) return;
+    saveLegs(legs);
+  }
+  function saveLegs(legs) {
+    OperatorApi.saveTransportLeg(S.today, legs, S.model.legsUpdatedAt).then(function (res) {
+      if (res && res.ok) { toast('移動を保存'); return load(true); }
+      if (res && res.error === 'conflict') { toast('他の人が先に保存しました。再読込します'); return load(true); }
+      toast('保存できませんでした'); return load(true);
+    }).catch(function () { toast('通信エラー'); load(true); });
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -1247,6 +1839,12 @@
       toast('確認しました');
     });
 
+    // レーン切り替え（清掃員／車・ドライバー。選んだ方を覚える）
+    $('lane-switch').addEventListener('click', function (e) {
+      var lane = e.target && e.target.getAttribute && e.target.getAttribute('data-lane');
+      if (lane) setLane(lane);
+    });
+
     // 背景タップで閉じる
     $('sheet-backdrop').addEventListener('click', function (e) {
       if (e.target === $('sheet-backdrop')) closeSheet();
@@ -1273,6 +1871,7 @@
   // ═══════════════════════════════════════════════════════════════════
   function boot() {
     S.today = todayIso();
+    S.lane = loadSavedLane_();   // 前回開いたレーン（既定は清掃員）
     wireEvents();
 
     var liffId = CFG.OPERATOR_LIFF_ID;   // オペレーター専用 LIFF（PC管理用 ADMIN_LIFF_ID は使わない）
@@ -1317,6 +1916,18 @@
   var Mock = (function () {
     var state = null;    // getOperatorBoard の生データ
     var linen = {};      // propertyCode -> { status, assignedDriver }
+    var assignments = [];// 当日の割り当て（Assignments。LEAD・順番）
+    var legs = [];       // 当日の清掃員の移動（TransportLeg）
+    var asgTok = 0;      // Assignments 用の楽観ロックトークン
+    var legTok = 0;      // TransportLeg 用の楽観ロックトークン
+
+    // 担当プルダウンの候補＝全清掃員（名簿。契約 §5(a)）。清掃員W は Active=FALSE の例。
+    var CLEANER_ROSTER = [
+      { name: '清掃員X', canReport: true,  active: true,  canClean: true },
+      { name: '清掃員Y', canReport: true,  active: true,  canClean: true },
+      { name: '清掃員Z', canReport: true,  active: true,  canClean: true },
+      { name: '清掃員W', canReport: false, active: false, canClean: true }
+    ];
 
     function base(date) {
       return {
@@ -1370,6 +1981,20 @@
     function reset(sample) {
       state = base(todayIso());
       linen = { 'A01': { status: LINEN_ORDERED, assignedDriver: 'ドライバーA' } };
+      // 当日の割り当て（LEAD・順番）。清掃員Y は A02→C01 の2件（レッグ候補のデモ）。
+      assignments = [
+        { propertyName: 'A01', uid: 'U1', staff: '清掃員X', order: 1 },
+        { propertyName: 'A02', uid: 'U2', staff: '清掃員Y', order: 1 },
+        { propertyName: 'B01', uid: 'U3', staff: '清掃員Z', order: 1 },
+        { propertyName: 'B02', uid: 'U4', staff: '',        order: 1 },
+        { propertyName: 'C01', uid: 'U5', staff: '清掃員Y', order: 2 }
+      ];
+      // 清掃員Y の移動（auto）。手で付けた manual も1件入れて、候補で差し替えないことを示す。
+      legs = [
+        { legId: 'L1', cleaner: '清掃員Y', fromPlace: 'A02', toPlace: 'C01', driver: 'ドライバーA', seq: 1, status: '', memo: '', dependsOn: '', source: 'auto' },
+        { legId: 'L9', cleaner: '清掃員X', fromPlace: '倉庫', toPlace: 'A01', driver: 'ドライバーB', seq: 1, status: '', memo: '直行', dependsOn: '', source: 'manual' }
+      ];
+      asgTok = 1; legTok = 1;
       state._conflictNext = false;
       if (sample === 'busy') {
         linen['B01'] = { status: LINEN_ORDERED, assignedDriver: 'ドライバーB' };
@@ -1387,7 +2012,15 @@
 
     return {
       reset: reset,
-      getOperatorBoard: function () { var s = ensure(); rebuildDerived(s); s.updatedAt = String(Date.now()); return resolve(clone(s)); },
+      getOperatorBoard: function () {
+        var s = ensure(); rebuildDerived(s); s.updatedAt = String(Date.now());
+        s.assignments = clone(assignments);
+        s.assignmentsUpdatedAt = String(asgTok);
+        s.cleanerCandidates = clone(CLEANER_ROSTER);
+        s.legs = clone(legs);
+        s.legsUpdatedAt = String(legTok);
+        return resolve(clone(s));
+      },
       getPropertyGeo: function (date) {
         return resolve({ ok: true, date: date, props: [
           { name: 'A01', lat: 35.1, lng: 139.1, area: '東京A', address: '東京都・架空1-1', assignee: '清掃員X', status: '清掃中', linen: true, linenStatus: '指示済み' },
@@ -1429,6 +2062,40 @@
         linen[code].status = LINEN_DONE;
         return resolve({ ok: true, date: date, propertyCode: code, status: LINEN_DONE });
       },
+      saveAssignments: function (date, rows, knownUpdatedAt) {
+        ensure();
+        if (state._conflictNext) { state._conflictNext = false; return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(asgTok) }); }
+        if (knownUpdatedAt != null && String(knownUpdatedAt) !== String(asgTok)) {
+          return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(asgTok) });
+        }
+        assignments = (rows || []).map(function (r) {
+          return { propertyName: String(r.propertyName || '').trim(), uid: String(r.uid || '').trim(),
+                   staff: String(r.staff || '').trim(), order: Number(r.order) || 0 };
+        });
+        asgTok++;
+        return resolve({ ok: true, latestUpdatedAt: String(asgTok) });
+      },
+      saveTransportLeg: function (date, legsArg, knownUpdatedAt) {
+        ensure();
+        if (knownUpdatedAt != null && String(knownUpdatedAt) !== String(legTok)) {
+          return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(legTok) });
+        }
+        legs = (legsArg || []).map(function (l, i) {
+          return { legId: String(l.legId || '').trim() || ('LNEW' + (i + 1)),
+                   cleaner: String(l.cleaner || '').trim(), fromPlace: String(l.fromPlace || '').trim(),
+                   toPlace: String(l.toPlace || '').trim(), driver: String(l.driver || '').trim(),
+                   seq: Number(l.seq) || 0, status: String(l.status || '').trim(),
+                   memo: String(l.memo || '').trim(), dependsOn: String(l.dependsOn || '').trim(),
+                   source: String(l.source || '').trim() || 'auto' };
+        });
+        legTok++;
+        return resolve({ ok: true, latestUpdatedAt: String(legTok) });
+      },
+      getLegReorderCandidates: function (date, asgArg) {
+        ensure();
+        var res = buildLegCandidatesFromAssignments_(asgArg || assignments, legs);
+        return resolve({ ok: true, date: date, candidates: res.candidates, excludedManual: res.excludedManual });
+      },
       getHistory: function () {
         return resolve({ ok: true, items: [
           { actor: 'オペレーターP', target: '車A / 物件〔A01〕', action: '状態＝移動中 に変更', at: '08:12:40' },
@@ -1450,6 +2117,17 @@
       reorderStops_: reorderStops_,
       upsertMovement_: upsertMovement_,
       findGeoProp_: findGeoProp_,
+      normalizeAssignments_: normalizeAssignments_,
+      buildCleanerLanes_: buildCleanerLanes_,
+      applyAssignmentStaff_: applyAssignmentStaff_,
+      reorderAssignmentInLane_: reorderAssignmentInLane_,
+      applyLaneOrder_: applyLaneOrder_,
+      normalizeLegs_: normalizeLegs_,
+      buildLegLanes_: buildLegLanes_,
+      applyLegDriver_: applyLegDriver_,
+      reorderLegInLane_: reorderLegInLane_,
+      buildLegCandidatesFromAssignments_: buildLegCandidatesFromAssignments_,
+      mergeLegsForSave_: mergeLegsForSave_,
       STOP_STATUS: STOP_STATUS,
       MOVEMENT_KINDS: MOVEMENT_KINDS,
       // フェイク fetch で OperatorApi の本番経路（idToken 付与・action・解析）を確かめるためのフック
