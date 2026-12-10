@@ -40,7 +40,9 @@ test('2段構成：1段目＝番号＋清掃員名＋×、2段目＝出発→到
 });
 test('清掃員レーンの物件名「物件〔…〕」の飾りを外して物件名だけにする', function () {
   assert.ok(html.indexOf("'物件〔' + esc(a.propertyName") < 0, '飾りが残っている');
-  assert.ok(/class="casg-prop">' \+ esc\(a\.propertyName/.test(html), '物件名だけを出す');
+  // 物件名は（表示用に短くした）propShort を casg-prop に出す。元名は title で保つ。
+  assert.ok(/class="casg-prop"' \+ propTitle \+ '>' \+ esc\(propShort\)/.test(html), '物件名（短縮）だけを出す');
+  assert.ok(/var propShort = shortPropName_\(a\.propertyName\)/.test(html), '元名を短縮して表示する');
 });
 
 console.log('\n触ったカード文字は 12px 以上（base 15px の 0.8rem = 12px）');
