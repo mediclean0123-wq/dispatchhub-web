@@ -91,18 +91,38 @@
       padding: 0.3rem 0.6rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; white-space: nowrap;
     }
 
-    /* ── レーン切り替え（清掃員／車・ドライバー） ── */
-    .lane-switch {
+    /* ── 3ステップのステッパー（①清掃員→②ドライバー→③移動タスク）。コンパクト（文字は 12px 下限）── */
+    .step-nav {
       position: sticky; top: 0; z-index: 20;
-      display: flex; gap: 0.4rem; padding: 0.45rem 0.6rem;
+      display: flex; align-items: center; gap: 0.2rem; padding: 0.4rem 0.5rem;
       background: var(--bg); border-bottom: 1px solid var(--border);
     }
-    .lane-switch button {
-      flex: 1 1 0; border: 1px solid var(--border); background: #fff; color: #444;
-      border-radius: 999px; padding: 0.5rem 0.4rem; font-size: 0.85rem; font-weight: bold; cursor: pointer;
+    .step-nav .step {
+      flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 0.22rem;
+      border: 1px solid var(--border); background: #fff; color: #777;
+      border-radius: 999px; padding: 0.32rem 0.3rem; cursor: pointer;
     }
-    .lane-switch button.active { background: var(--green); border-color: var(--green); color: #fff; }
+    .step-nav .step-no { flex: 0 0 auto; font-size: 0.82rem; font-weight: bold; }
+    .step-nav .step-label { font-size: 0.75rem; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .step-nav .step.active { background: var(--green); border-color: var(--green); color: #fff; }
+    .step-nav .step.done { color: var(--green); border-color: var(--green); background: #f1fbf4; }
+    .step-nav .step-sep { flex: 0 0 auto; color: var(--muted); font-size: 0.78rem; }
     .lane[hidden] { display: none; }
+
+    /* ②ドライバーアサインの入口の案内（②のときだけ出す）。②では「乗せる人」ボタンを目立たせる。 */
+    .step2-hint {
+      margin: 0.4rem 0.5rem 0; padding: 0.4rem 0.55rem;
+      background: #eef4ff; border: 1px solid #cfe0ff; border-radius: 8px;
+      font-size: 0.75rem; color: #2a4a7a; line-height: 1.35;
+    }
+    .step2-focus .col-carry-btn { box-shadow: 0 0 0 2px var(--blue); }
+
+    /* エリア外（⑦ など）の「電車」目印（清掃員の順番カード・移動候補）。GAS が outOfArea を返すときだけ付く。 */
+    .train-badge {
+      flex: 0 0 auto; display: inline-flex; align-items: center; margin-left: 0.3rem;
+      font-size: 0.72rem; font-weight: bold; color: #1d4ed8; background: #e7efff;
+      border: 1px solid #bcd3ff; border-radius: 999px; padding: 0.04rem 0.38rem; white-space: nowrap;
+    }
 
     /* ── 清掃員レーン（担当・順番）：1物件1行でコンパクトに（10件以上見える目安） ── */
     .clane { padding: 0.4rem 0.5rem; display: flex; flex-direction: column; gap: 0.45rem; }
@@ -538,14 +558,28 @@
       <div class="att-list" id="att-list"></div>
     </div>
 
-    <!-- レーン切り替え（スマホ：清掃員／車・ドライバー。既定は清掃員。最後に選んだ方を覚える） -->
-    <div class="lane-switch" id="lane-switch">
-      <button type="button" data-lane="cleaners">👷 清掃員</button>
-      <button type="button" data-lane="vehicles">🚗 車・ドライバー</button>
+    <!-- 3ステップのステッパー（前日の予定決めの流れ：①清掃員アサイン→②ドライバーアサイン→③移動タスク割り振り）。
+         ①＝清掃員レーン、②③＝車・ドライバーレーン（②はドライバー／乗せる人、③は移動タスク）。最後に選んだ所を覚える。 -->
+    <div class="step-nav" id="step-nav">
+      <button type="button" class="step" data-step="1" title="① 清掃員アサイン（誰がどの清掃を・回る順番）">
+        <span class="step-no">①</span><span class="step-label">清掃員</span>
+      </button>
+      <span class="step-sep" aria-hidden="true">›</span>
+      <button type="button" class="step" data-step="2" title="② ドライバーアサイン（ドライバーは誰か・どの清掃員が乗るか）">
+        <span class="step-no">②</span><span class="step-label">ドライバー</span>
+      </button>
+      <span class="step-sep" aria-hidden="true">›</span>
+      <button type="button" class="step" data-step="3" title="③ 移動タスク割り振り（移動タスクを誰が担当するか）">
+        <span class="step-no">③</span><span class="step-label">移動タスク</span>
+      </button>
     </div>
 
     <div class="lane" id="lane-cleaners"></div>
     <div class="lane" id="lane-vehicles">
+      <!-- ②ドライバーアサインの入口（③移動タスク編集のときは隠す） -->
+      <div class="step2-hint" id="step2-hint" hidden>
+        <b>② ドライバーアサイン</b>：各車の見出しの <b>🧍乗せる人</b> で、乗せる清掃員（同乗者）を決めます。ドライバーは車の見出しに出ます。
+      </div>
       <!-- 車の切り替えタブは隠し（列を横並びにするので不要）。「前日から初期値」ボタンだけ残す -->
       <div class="car-tabs" id="car-tabs"></div>
       <!-- T2：未反映の下書き（件数・破棄）。反映＝保存は次段 T3 -->
@@ -720,7 +754,8 @@
     moveOrigin: {},          // T2c：別ドライバーへ移したタスクの元の列・位置（戻せるように）
     undoKey:    null,        // T2c：直近に移したタスクの key（「元に戻す」表示用）
     undoTimer:  null,        // T2c：「元に戻す」を数秒で消すタイマー
-    saving:     false        // T3：まとめて反映の送信中（二重送信を防ぐ）
+    saving:     false,       // T3：まとめて反映の送信中（二重送信を防ぐ）
+    step:       1            // 3ステップ（①清掃員 ②ドライバー ③移動タスク）の現在地
   };
 
   // 前回開いたレーンを覚える（localStorage。無ければ既定 'cleaners'）。
@@ -733,6 +768,23 @@
   }
   function saveLane_(lane) {
     try { window.localStorage.setItem('operator.lane', lane); } catch (e) {}
+  }
+
+  // ── 3ステップ（①清掃員アサイン ②ドライバーアサイン ③移動タスク割り振り）とレーンの対応 ──
+  //  ① は清掃員レーン、②③ は車・ドライバーレーン（②はドライバー／乗せる人、③は移動タスク）。
+  function stepToLane_(step) { return step === 1 ? 'cleaners' : 'vehicles'; }
+  //  レーンだけ覚えていた旧状態からの既定ステップ（車・ドライバーは移動タスク＝③を既定にする）。
+  function laneDefaultStep_(lane) { return lane === 'cleaners' ? 1 : 3; }
+  // 前回のステップを覚える（無ければレーンから既定を決める）。
+  function loadSavedStep_() {
+    try {
+      var v = Number(window.localStorage.getItem('operator.step'));
+      if (v === 1 || v === 2 || v === 3) return v;
+    } catch (e) {}
+    return laneDefaultStep_(loadSavedLane_());
+  }
+  function saveStep_(step) {
+    try { window.localStorage.setItem('operator.step', step); } catch (e) {}
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -1063,9 +1115,22 @@
         propertyName: String(a && a.propertyName != null ? a.propertyName : '').trim(),
         uid:          String(a && a.uid != null ? a.uid : '').trim(),
         staff:        String(a && a.staff != null ? a.staff : '').trim(),
-        order:        Number(a && a.order) || 0
+        order:        Number(a && a.order) || 0,
+        // エリア外（⑦ など＝車で動かさず電車で行く）の印。GAS（OperatorBoard.js）が素通しで返す。
+        // 厳密に true のときだけ true（古い GAS で無ければ false ＝ どこにも電車目印を出さない）。
+        outOfArea:    (a && a.outOfArea === true)
       };
     }).filter(function (a) { return a.propertyName || a.uid; });
+  }
+
+  // 割り当てから「物件名 → エリア外か（true）」のマップを作る（移動候補の電車目印に使う）。
+  // エリア外の物件だけ true を入れる（エリア内・未指定は入れない＝古い GAS では空マップ）。
+  function buildOutOfAreaMap_(assignments) {
+    var map = {};
+    normalizeAssignments_(assignments).forEach(function (a) {
+      if (a.outOfArea && a.propertyName) map[a.propertyName] = true;
+    });
+    return map;
   }
 
   // 清掃員ごとのレーン（担当＝staff に、その人の物件を order 昇順で）。
@@ -1772,6 +1837,7 @@
   function buildMovePool_(real) {
     real = real || {};
     var rows = normalizeAssignments_(real.assignments);
+    var ooaMap = buildOutOfAreaMap_(real.assignments);   // 物件名→エリア外か（⑦ などの候補に電車目印）
     var legs = normalizeLegs_(real.legs);
     var placed = {};
     legs.forEach(function (l) { placed[l.cleaner + '|' + l.fromPlace + '|' + l.toPlace] = l; });
@@ -1798,6 +1864,7 @@
           cleaner: cleaner, fromPlace: h.from, toPlace: h.to,
           dependsOn: l ? String(l.dependsOn || '') : '',
           placedDriver: l ? String(l.driver || '').trim() : '',
+          outOfArea: ooaMap[h.to] === true,            // 行き先がエリア外（⑦ など）なら電車目印
           cleanerOrder: ci, seq: seq
         });
       });
@@ -2040,15 +2107,41 @@
     $('last-fetched').textContent = fmtClock(S.boardFetchedAt);
   }
 
-  // どちらのレーンを見せるか（スマホの切り替え。PC でも同じ）。
+  // どのレーン（＝どのステップ）を見せるか（スマホの切り替え。PC でも同じ）。
   function applyLaneVisibility() {
     $('lane-cleaners').hidden = (S.lane !== 'cleaners');
     $('lane-vehicles').hidden = (S.lane !== 'vehicles');
-    Array.prototype.forEach.call($('lane-switch').querySelectorAll('button'), function (btn) {
-      btn.classList.toggle('active', btn.getAttribute('data-lane') === S.lane);
-    });
+    renderStepper_();
+    applyStep2Hint_();
     renderDraftBar_();
     fitTimelineHeight_();
+  }
+
+  // ステッパーの見た目（現在地＝active、済んだステップ＝done）。
+  function renderStepper_() {
+    var nav = $('step-nav');
+    if (!nav) return;
+    Array.prototype.forEach.call(nav.querySelectorAll('.step'), function (btn) {
+      var n = Number(btn.getAttribute('data-step'));
+      btn.classList.toggle('active', n === S.step);
+      btn.classList.toggle('done', n < S.step);
+    });
+  }
+
+  // ②ドライバーアサインの案内（②のときだけ出す）＋「乗せる人」ボタンを目立たせる。
+  function applyStep2Hint_() {
+    var h = $('step2-hint');
+    if (h) h.hidden = (S.step !== 2);
+    var tl = $('timeline');
+    if (tl) tl.classList.toggle('step2-focus', S.step === 2);
+  }
+
+  // ステップ（①②③）を切り替える。②③ は同じ車・ドライバーレーンを使い、案内だけ変える（既存の動作は不変）。
+  function setStep(step) {
+    if (step !== 1 && step !== 2 && step !== 3) return;
+    S.step = step;
+    saveStep_(step);
+    setLane(stepToLane_(step));   // レーンの表示・保存・再描画はここに集約（applyLaneVisibility 経由）
   }
 
   // ドライバー別テーブル（T1）：タイムラインを画面下部（下部バーの上）までの高さに収め、
@@ -2431,9 +2524,11 @@
       if (ownerVid === vid) { badge = '<span class="pool-badge in">' + (S.draft.columns[vid].indexOf(c.key) + 1) + '</span>'; cls = ' picked'; }
       else { badge = '<span class="pool-badge add">＋</span>'; }
       var ownerTag = (ownerVid && ownerVid !== vid) ? '<span class="pool-owner">今：' + esc(driverOfVid_(ownerVid)) + '</span>' : '';
+      // 行き先がエリア外（⑦ など）なら電車の目印（GAS が outOfArea を返すときだけ）。
+      var trainTag = c.outOfArea ? '<span class="train-badge" title="エリア外：電車で移動">🚆 電車</span>' : '';
       return '<button class="pool-pick' + cls + '" data-key="' + esc(c.key) + '">' + badge +
         '<span class="pool-main"><span class="pool-route">' + esc(c.fromPlace || '—') + ' → ' + esc(c.toPlace || '—') + '</span></span>' +
-        ownerTag + (c.dependsOn ? '<span class="pool-wait">待機</span>' : '') + '</button>';
+        trainTag + ownerTag + (c.dependsOn ? '<span class="pool-wait">待機</span>' : '') + '</button>';
     }
     // 清掃員ごとのまとまり（清掃順）。見出しは清掃員名。
     function sectionHtml(cands) {
@@ -2722,7 +2817,9 @@
       opts += '<option value="' + esc(lane.staff) + '" selected>' + esc(lane.staff) + '</option>';
     }
     var inactive = (b.cleanerCandidates || []).some(function (c) { return c.name === lane.staff && !c.active; });
-    body.innerHTML = '<div class="casg-prop">' + esc(a.propertyName || '—') + '</div>' +
+    // エリア外（⑦ など）は車で動かさず電車で行く → 電車の目印を出す（GAS が outOfArea を返すときだけ）。
+    var trainBadge = a.outOfArea ? '<span class="train-badge" title="エリア外：電車で移動">🚆 電車</span>' : '';
+    body.innerHTML = '<div class="casg-prop">' + esc(a.propertyName || '—') + trainBadge + '</div>' +
       '<div class="casg-lead"><select class="lead-select' + (inactive ? ' inactive' : '') + '">' + opts + '</select></div>';
     body.querySelector('.lead-select').addEventListener('change', function () { changeCleanerLead(a, this.value); });
 
@@ -3176,10 +3273,12 @@
       toast('確認しました');
     });
 
-    // レーン切り替え（清掃員／車・ドライバー。選んだ方を覚える）
-    $('lane-switch').addEventListener('click', function (e) {
-      var lane = e.target && e.target.getAttribute && e.target.getAttribute('data-lane');
-      if (lane) setLane(lane);
+    // ステップ切り替え（①清掃員→②ドライバー→③移動タスク。選んだ所を覚える）
+    $('step-nav').addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.step') : null;
+      if (!btn) return;
+      var step = Number(btn.getAttribute('data-step'));
+      if (step) setStep(step);
     });
 
     // 画面の回転・リサイズでドライバー別テーブルの高さを測り直す（列の縦スクロール域を保つ）
@@ -3212,7 +3311,9 @@
   // ═══════════════════════════════════════════════════════════════════
   function boot() {
     S.today = todayIso();
-    S.lane = loadSavedLane_();   // 前回開いたレーン（既定は清掃員）
+    S.step = loadSavedStep_();          // 前回のステップ（無ければレーンから既定：①か③）
+    S.lane = stepToLane_(S.step);       // レーンはステップから決める（旧 operator.lane とも整合）
+    saveLane_(S.lane);
     wireEvents();
 
     var liffId = CFG.OPERATOR_LIFF_ID;   // オペレーター専用 LIFF（PC管理用 ADMIN_LIFF_ID は使わない）
@@ -3559,6 +3660,9 @@
       upsertMovement_: upsertMovement_,
       findGeoProp_: findGeoProp_,
       normalizeAssignments_: normalizeAssignments_,
+      buildOutOfAreaMap_: buildOutOfAreaMap_,
+      stepToLane_: stepToLane_,
+      laneDefaultStep_: laneDefaultStep_,
       buildCleanerLanes_: buildCleanerLanes_,
       applyAssignmentStaff_: applyAssignmentStaff_,
       reorderAssignmentInLane_: reorderAssignmentInLane_,
