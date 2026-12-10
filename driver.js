@@ -12,7 +12,29 @@
   function slotLabelOf_(slot) {
     if (slot === 'AM') return '午前';
     if (slot === 'PM') return '午後';
+    if (slot === 'ALL') return '終日';   // 追加2：ALL は「終日」と読める形にする
     return String(slot || '');
+  }
+
+  // 追加2：スロットの見出し＝「車名（時間帯）」。車名と時間帯が一目で分かる形にする
+  // （例：ALL→終日なら「白タント（終日）」）。車名が無ければ時間帯だけ、時間帯が無ければ車名だけ。
+  function slotHeadText_(sv) {
+    var name = String((sv && sv.vehicleName) || '').trim();
+    var label = String((sv && sv.slotLabel) || '').trim();
+    if (name && label) return name + '（' + label + '）';
+    return name || label || '';
+  }
+
+  // 追加3：ガイド §2-2 の用語統一。ドライバー画面の「送り順（停車）」は
+  // オペレーターと同じ「移動タスク」にそろえる（動き／移動／送り順 → 移動タスク）。
+  var ROUTE_TITLE = '移動タスク';
+  var ROUTE_EMPTY = 'まだ移動タスクはありません';
+
+  // 追加1：画面下の診断表示（ops … / cfg … / DRIVER_OPS_UI=…）は管理者向け。
+  // 通常は隠し、URL に ?debug=1（または #debug=1）が付いているときだけ出す。
+  // driver.html の版バッジの出し分けと同じ規則（あちらは独立に動くため同じ判定を最小複製する）。
+  function isDiagDebug_(search, hash) {
+    return /(?:^|[?&#])debug=1(?:&|$)/.test(String(search || '') + String(hash || ''));
   }
 
   // 「積むリネンの件数」＝出発時に積む停車の数。最初のリネン区切り（IsLinenCutoff）
@@ -85,6 +107,10 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       slotLabelOf_: slotLabelOf_,
+      slotHeadText_: slotHeadText_,
+      ROUTE_TITLE: ROUTE_TITLE,
+      ROUTE_EMPTY: ROUTE_EMPTY,
+      isDiagDebug_: isDiagDebug_,
       firstLinenCutoffCount_: firstLinenCutoffCount_,
       buildSlotView_: buildSlotView_,
       buildDayView_: buildDayView_,
@@ -118,7 +144,7 @@
   }
 
   function slotHtml_(sv) {
-    var head = '<div class="slot-head">' + esc_(sv.slotLabel) + '：' + esc_(sv.vehicleName) + '</div>';
+    var head = '<div class="slot-head">' + esc_(slotHeadText_(sv)) + '</div>';
     if (!sv.isDriver) {
       return '<section class="slot passenger">' + head +
         '<div class="note">同乗（運転者：' + esc_(sv.driverName || '-') + '）</div></section>';
@@ -136,13 +162,13 @@
             (st.isLinenCutoff ? ' <span class="cut">← ここまでリネンを積む</span>' : '') +
           '</li>';
         }).join('') + '</ol>'
-      : '<div class="note">送り順はまだ登録されていません</div>';
+      : '<div class="note">' + ROUTE_EMPTY + '</div>';
 
     var linen = sv.stops.length
       ? '<div class="linen">積むリネン：停車' + sv.linenCount + '件ぶん（区切りまで）</div>' : '';
 
     return '<section class="slot driver">' + head + meta +
-      '<div class="stops-title">送り順（停車）</div>' + stops + linen + '</section>';
+      '<div class="stops-title">' + ROUTE_TITLE + '</div>' + stops + linen + '</section>';
   }
 
   function render_(view) {

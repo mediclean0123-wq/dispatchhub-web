@@ -99,6 +99,11 @@
     });
   }
 
+  // D-4：地図を開くときの対象＝「行き先の物件」。指示（停車/動き）の destination property を返す。
+  // instructionFromMovement_／instructionFromStop_ が property に行き先を入れているので、それを地図対象にする。
+  // 出発地・倉庫ではなく「行き先」を開くことをここで一本化する（render も wire もこの property を使う）。
+  function mapTargetProperty_(instr) { return (instr && instr.property) ? instr.property : null; }
+
   // 物件の座標/略称/住所 → 地図 URL（外部の地図を開く。画面に URL 文字列は出さない）。
   function mapUrl_(property) {
     if (!property) return '';
@@ -232,7 +237,8 @@
     return {
       taskKey: m.taskKey, updatedAt: m.updatedAt,
       kind: m.kind || '', label: m.kind || instructionLabel_(m.instruction) || '指示',
-      detail: m.instruction || '', isLinen: m.kind === 'リネン搬入',
+      // detail は旧「指示」文（cardText の言い換え元）。D-1 で cardText があるときは二重表示しない。
+      detail: m.instruction || '', detailKind: 'instruction', isLinen: m.kind === 'リネン搬入',
       property: hasProp ? prop : null, sameDayIn: prop.sameDayIn,
       mapUrl: mapUrl_(hasProp ? prop : null), linen: prop.linen,
       state: stateKeyFromWire_(m.status),
@@ -249,7 +255,8 @@
     return {
       taskKey: s.taskKey, updatedAt: s.updatedAt,
       kind: '', label: '物件〔' + (s.propertyName || '') + '〕',
-      detail: s.memo || '', isLinen: false,
+      // detail は停車のメモ（本文とは別内容）。D-1 では本文と重複しない限り残す。
+      detail: s.memo || '', detailKind: 'memo', isLinen: false,
       property: prop, sameDayIn: prop.sameDayIn, mapUrl: mapUrl_(prop),
       linen: prop.linen, state: stateKeyFromWire_(s.status),
       // 段階1：GAS が足す分類フィールド（無ければ undefined のまま＝従来表示）
@@ -267,6 +274,31 @@
     if (typeof ct !== 'string' || ct === '') return null;  // 新フィールド無し（古い GAS）
     if (instr.taskType === 'その他') return null;           // 「その他」は従来どおり
     return { preface: (typeof instr.preface === 'string' ? instr.preface : ''), text: ct };
+  }
+
+  // D-1：カードに出す3行（前置き・本文・補助行）を1か所で決める純関数。
+  // 本文＝cardText（無ければ label）。補助行（detail）は本文と二重になるときは出さない：
+  //   ・cardText が本文を担うのに detail が旧「指示」文（movement の instruction＝言い換えの重複）のとき
+  //   ・正規化して本文（または前置き）と同じ文字列のとき
+  // 停車のメモ（detailKind='memo'）は本文と別内容なので残す。
+  // cardText が無い（古い GAS）・「その他」は従来どおり label＋detail を出す（二重でないため）。
+  function normText_(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function instructionCardLines_(instr) {
+    if (!instr) return { preface: '', main: '', detail: '' };
+    var ctv = cardTextView_(instr);
+    var preface = ctv ? ctv.preface : '';
+    var main = ctv ? ctv.text : (instr.label || '');
+    var detail = instr.detail || '';
+    var nMain = normText_(main);
+    if (normText_(preface) === nMain) preface = '';
+    if (detail) {
+      var isLegacyInstruction = !!(ctv && instr.detailKind === 'instruction');
+      if (isLegacyInstruction || normText_(detail) === nMain ||
+          (preface && normText_(detail) === normText_(preface))) {
+        detail = '';
+      }
+    }
+    return { preface: preface, main: main, detail: detail };
   }
 
   // ── モック（公開リポジトリのため架空ラベルのみ・自分の分だけ）──────────
@@ -405,6 +437,8 @@
       buttonStates_: buttonStates_,
       buildTimeline_: buildTimeline_,
       mapUrl_: mapUrl_,
+      mapTargetProperty_: mapTargetProperty_,
+      instructionCardLines_: instructionCardLines_,
       buildGetMineRequest_: buildGetMineRequest_,
       buildAdvanceRequest_: buildAdvanceRequest_,
       ADVANCE_BUTTONS: ADVANCE_BUTTONS,
@@ -538,13 +572,13 @@
         (p.address ? '<div class="row"><span class="k">住所</span><span class="v">' + esc_(p.address) + '</span></div>' : '') +
         (instr.linen && instr.linen.status ? '<div class="row"><span class="k">リネン</span><span class="v">' + esc_(instr.linen.status) + '</span></div>' : '') +
         '</div>') : '';
-      var mapBtn = instr.mapUrl ? '<button class="ops-map" id="ops-map">🗺 地図を開く</button>' : '';
+      // D-4：地図は「行き先の物件」を開く（出発地・倉庫ではない）。ボタンの文言でも行き先と分かるようにする。
+      var mapBtn = instr.mapUrl ? '<button class="ops-map" id="ops-map">🗺 行き先の地図を開く</button>' : '';
 
-      // 段階1：新フィールドがあり「その他」でなければ cardText を本文に、preface を上の小さな前置きに。
-      // それ以外（古い GAS・その他）は従来どおり label を本文にする。
-      var ctv = cardTextView_(instr);
-      var prefaceHtml = (ctv && ctv.preface) ? '<div class="preface">' + esc_(ctv.preface) + '</div>' : '';
-      var mainText = ctv ? ctv.text : instr.label;
+      // 段階1＋D-1：新フィールドがあり「その他」でなければ cardText を本文に、preface を上の小さな前置きに。
+      // 本文と二重になる補助行は instructionCardLines_ が落とす（見出しと小行の二重表示を防ぐ）。
+      var lines = instructionCardLines_(instr);
+      var prefaceHtml = lines.preface ? '<div class="preface">' + esc_(lines.preface) + '</div>' : '';
 
       card =
         '<div class="ops-card">' +
@@ -552,8 +586,8 @@
             (instr.sameDayIn ? '<span class="sameday">同日イン</span>' : '') +
             '<span class="state-badge">' + esc_(stateLabel_(displayStateKey_(state))) + '</span></div>' +
           prefaceHtml +
-          '<div class="instr">' + esc_(mainText) + '</div>' +
-          (instr.detail ? '<div class="detail">' + linkify_(instr.detail) + '</div>' : '') +
+          '<div class="instr">' + esc_(lines.main) + '</div>' +
+          (lines.detail ? '<div class="detail">' + linkify_(lines.detail) + '</div>' : '') +
           propBlock + mapBtn +
         '</div>';
 
