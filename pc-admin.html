@@ -916,6 +916,17 @@
 
   <script>
     var CFG = window.DISPATCH_CONFIG || {};
+
+    // PC アサインは管理ボードの「準備」へ移行済みのため、画面（メニュー・直リンク）から隠す。
+    // データ・API（pc-assign.js／panel-assign）は残してあるので、false に戻せば再表示できる。
+    // 根拠：docs/完成形.md §6 #6、docs/画面仕様.md §12。
+    var HIDE_PC_ASSIGN = true;
+
+    // メニュー（サイドバー・タブ行）のアサインボタンを隠す。パネル・JS 参照用の DOM は残す。
+    if (HIDE_PC_ASSIGN) {
+      document.querySelectorAll('.tab-btn[data-tab="assign"]').forEach(function (b) { b.hidden = true; });
+    }
+
     var S = {
       idToken:                null,
       today:                  null,
@@ -1115,6 +1126,8 @@
     }
 
     function switchTab(tab) {
+      // アサインは隠しているので、万一呼ばれても今日の一覧に落とす（直リンク対策）。
+      if (HIDE_PC_ASSIGN && tab === 'assign') tab = 'summary';
       S.currentTab = tab;
       var grp = TAB_GRP[tab] || 'daily';
       if (grp !== S.currentGrp) {
@@ -1415,7 +1428,7 @@
         var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
         html += '<tr class="sum-sec-hd sum-sec-hd--unassigned"><td colspan="' + COLS + '">' +
           '⚠ 清掃員未定 ' + uSorted.length + ' 件 ' +
-          '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>' +
+          (HIDE_PC_ASSIGN ? '' : '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>') +
           '</td></tr>';
         uSorted.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
       }
@@ -1636,7 +1649,7 @@
       if (unassignedRows.length) {
         var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
         html += section('<span>⚠ 清掃員未定 ' + uSorted.length + ' 件</span>' +
-          '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>',
+          (HIDE_PC_ASSIGN ? '' : '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>'),
           'sum-tsec-hd--unassigned', uSorted);
       }
       groups.forEach(function(grp) {
