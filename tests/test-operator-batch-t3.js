@@ -177,7 +177,7 @@ test('実ファイル契約：保存中はボタン無効・二重送信ガー�
   assert.ok(/doReflect_/.test(html), 'doReflect_ を結線');
   assert.ok(/if \(S\.saving/.test(html), '保存中は二重送信しない');
   assert.ok(/S\.saving \? ' disabled'/.test(html) || /id="draft-reflect"'? \+ \(S\.saving/.test(html), '保存中はボタン無効');
-  assert.ok(html.indexOf('saveOperatorBatch(S.today, payload, tokens') >= 0, '反映で saveOperatorBatch を1回');
+  assert.ok(html.indexOf('saveOperatorBatch(S.viewDate, payload, tokens') >= 0, '反映で saveOperatorBatch を1回（選んだ日付 viewDate で）');
   assert.ok(/error === 'conflict'/.test(html) && /最新を読み込みます/.test(html), '競合は最新を読み直す');
   assert.ok(/通信に失敗しました。下書きは残ります/.test(html), '失敗時は下書きを残して再試行');
   assert.ok(html.indexOf('draftChangeSummary_(S.draft, S.baseline)') >= 0 && /反映します：追加/.test(html), '送る前に件数を確認');

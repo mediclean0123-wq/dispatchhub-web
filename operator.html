@@ -70,6 +70,13 @@
 
     .header-row2 { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     .date-label { font-size: 0.85rem; font-weight: bold; margin-left: auto; }
+    /* 今日／明日の切り替え */
+    .date-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: #fff; }
+    .date-opt { border: none; background: #fff; color: #444; font-size: 0.8rem; font-weight: bold; padding: 0.22rem 0.7rem; cursor: pointer; }
+    .date-opt.active { background: var(--green); color: #fff; }
+    /* 明日を見ているときの目印 */
+    .prep-badge { font-size: 0.74rem; font-weight: bold; color: #92400e; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 999px; padding: 0.1rem 0.5rem; }
+    .prep-badge[hidden] { display: none; }
 
     /* ── 要対応帯（§6） ── */
     .attention {
@@ -586,6 +593,12 @@
         </span>
       </div>
       <div class="header-row2">
+        <!-- 翌日の準備：今日／明日を切り替える。選んだ日付で ①② の読み込み・候補・反映が動く。 -->
+        <div class="date-switch" id="date-switch" role="group" aria-label="日付の切り替え">
+          <button type="button" class="date-opt" data-day="0">今日</button>
+          <button type="button" class="date-opt" data-day="1">明日</button>
+        </div>
+        <span class="prep-badge" id="prep-badge" hidden>🌙 明日の準備</span>
         <span class="date-label" id="date-label"></span>
       </div>
     </div>
@@ -775,7 +788,8 @@
   // ═══════════════════════════════════════════════════════════════════
   var S = {
     idToken:    null,
-    today:      null,
+    today:      null,     // 実際の今日（今日／明日の判定・既定に使う）
+    viewDate:   null,     // 見ている日付（今日 or 明日）。API に渡す日付はすべてこれを見る
     real:       null,     // getOperatorBoard の生データ（保存の総入れ替えに使う）
     candidates: null,     // getOperatorCandidates（あれば）
     geo:        null,     // getPropertyGeo の props を物件名で引けるマップ
@@ -857,6 +871,18 @@
   function todayIso() {
     var d = new Date();
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  // iso（yyyy-MM-dd）に n 日足した iso を返す（todayIso と同じ形。月またぎも Date に任せる）。
+  function addDaysIso_(iso, n) {
+    var p = String(iso == null ? '' : iso).split('-');
+    if (p.length !== 3) return String(iso == null ? '' : iso);
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    d.setDate(d.getDate() + (Number(n) || 0));
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  // viewDate が today の翌日なら true（ヘッダーの「明日の準備」表示に使う）。
+  function isTomorrow_(viewDate, today) {
+    return String(viewDate || '') === addDaysIso_(today, 1);
   }
   // kind='error' のときは赤い短文で出す（失敗の表示）。既定は通常のトースト。
   function toast(msg, kind) {
@@ -2284,11 +2310,43 @@
     S.model = boardFromReal_(S.real, cands);
   }
 
+  // ── 日付の切り替え（今日／明日。選んだ日付で ①② の読み込み・候補・反映が動く）──
+  // 未反映の下書き（移動・運転者・乗せる人）があるか。
+  function hasUnreflected_() {
+    var dirty = !!(S.draft && S.baseline && draftDiff_(S.draft, S.baseline).dirty);
+    return dirty || currentDriverChanges_().length > 0;
+  }
+  // ヘッダーの今日／明日ボタン・「明日の準備」バッジ・日付ラベルを現在の S.viewDate に合わせる。
+  function renderDateSwitch_() {
+    var tomorrow = isTomorrow_(S.viewDate, S.today);
+    Array.prototype.forEach.call(document.querySelectorAll('#date-switch .date-opt'), function (btn) {
+      var isTom = btn.getAttribute('data-day') === '1';
+      btn.classList.toggle('active', isTom === tomorrow);
+    });
+    var badge = $('prep-badge'); if (badge) badge.hidden = !tomorrow;
+    var lbl = $('date-label'); if (lbl && S.viewDate) lbl.textContent = fmtDateLabel(S.viewDate);
+  }
+  // 日付を切り替える（day=0 今日 / 1 明日）。未反映があれば破棄の確認。切り替えたら読み直す。
+  function switchDate_(dayOffset) {
+    var target = addDaysIso_(S.today, dayOffset);
+    if (target === S.viewDate) return;
+    if (hasUnreflected_() && typeof confirm === 'function' &&
+        !confirm('未反映の下書きがあります。破棄して日付を切り替えますか？')) { renderDateSwitch_(); return; }
+    S.viewDate = target;
+    // 下書き・運転者・乗せる人・候補・警告は日付ごとに作り直す（持ち越さない）。
+    S.draft = null; S.baseline = null; S.moveOrigin = {}; clearUndo_();
+    S.draftDrivers = {}; S.carry = {}; S.driverBaseline = {}; S.carryBaseline = {};
+    S.candidates = null; S.driverWarnings = [];
+    renderDateSwitch_();
+    load(false);   // 選んだ日付で読み直す（自動更新は viewDate を見て続く）
+  }
+
   function renderAll() {
     var b = S.model;
     if (!b) return;
 
     $('date-label').textContent = fmtDateLabel(b.date);
+    renderDateSwitch_();
 
     renderAttention(b);
     renderCleaners(b);     // O1・O2：清掃員レーン（担当・順番）
@@ -2439,15 +2497,15 @@
   function doInitTimeline() {
     if (typeof confirm === 'function' &&
         !confirm('前日ボードから初期値を作って反映しますか？（手で直した分はそのまま残ります）')) return;
-    OperatorApi.getTimelineInit(S.today, null).then(function (res) {
+    OperatorApi.getTimelineInit(S.viewDate, null).then(function (res) {
       if (!res || !res.ok) { toast('初期値を取得できませんでした'); return; }
       var tl = res.timeline || [];
       var movements = applyInitAnchors_(S.real.movements || [], tl, 'move', 'moveId');
       var legs = applyInitAnchors_(S.real.legs || [], tl, 'leg', 'legId');
-      OperatorApi.saveTaskLink(S.model.date, S.real.crew || [], S.real.route || [], movements, S.real.updatedAt)
+      OperatorApi.saveTaskLink(S.viewDate, S.real.crew || [], S.real.route || [], movements, S.real.updatedAt)
         .then(function (r1) {
           if (!r1 || !r1.ok) { toast('初期値の保存に失敗しました（動き）', 'error'); load(true); return; }
-          return OperatorApi.saveTransportLeg(S.today, legs, S.model.legsUpdatedAt).then(function (r2) {
+          return OperatorApi.saveTransportLeg(S.viewDate, legs, S.model.legsUpdatedAt).then(function (r2) {
             toast((r2 && r2.ok) ? '前日ボードから初期値を反映しました' : '初期値の保存に失敗しました（レッグ）');
             load(true);
           });
@@ -2721,7 +2779,7 @@
     var payload = buildBatchPayload_(S.draft, S.baseline, S.real, driverChanges);
     var tokens = { taskLinkUpdatedAt: (S.real && S.real.updatedAt), legsUpdatedAt: (S.model && S.model.legsUpdatedAt) };
     S.saving = true; S.driverWarnings = []; renderDraftBar_();
-    OperatorApi.saveOperatorBatch(S.today, payload, tokens, null).then(function (res) {
+    OperatorApi.saveOperatorBatch(S.viewDate, payload, tokens, null).then(function (res) {
       S.saving = false;
       if (res && res.ok) {
         S.draft = null; S.baseline = null; S.moveOrigin = {}; clearUndo_();
@@ -3017,7 +3075,7 @@
 
   // リネン搬入：候補は「まだ清掃が終わっていない・未配置の物件」だけ。選んで入れる。
   function openSupplyTaskForm(col, anchor) {
-    OperatorApi.getAddCandidates(S.today, col.vehicleId).then(captureServerBuild_).then(function (res) {
+    OperatorApi.getAddCandidates(S.viewDate, col.vehicleId).then(captureServerBuild_).then(function (res) {
       var cands = (res && res.ok && res.linen) ? res.linen : [];
       var listHtml = cands.length
         ? '<div class="cand-list">' + cands.map(function (c, i) {
@@ -3173,7 +3231,7 @@
   // 担当・順番の保存（saveAssignments）。成功後、順番が変わってレッグに影響すれば §4 の確認を出す。
   function saveAssignmentsRows(rows, opts) {
     opts = opts || {};
-    OperatorApi.saveAssignments(S.today, rows, S.model.assignmentsUpdatedAt).then(function (res) {
+    OperatorApi.saveAssignments(S.viewDate, rows, S.model.assignmentsUpdatedAt).then(function (res) {
       if (res && res.ok) {
         toast('担当・順番を保存');
         if (opts.checkLegs) return proposeLegFix(rows);
@@ -3203,7 +3261,7 @@
     return false;
   }
   function proposeLegFix(rows) {
-    return OperatorApi.getLegReorderCandidates(S.today, rows).then(captureServerBuild_).then(function (c) {
+    return OperatorApi.getLegReorderCandidates(S.viewDate, rows).then(captureServerBuild_).then(function (c) {
       if (c && c.ok && Array.isArray(c.candidates) && legsDiffer_(c.candidates, S.model.legs)) openLegConfirmSheet(c);
       else load(true);
     }).catch(function () { load(true); });
@@ -3231,7 +3289,7 @@
     $('cand-apply').addEventListener('click', function (e) {
       var btn = e.target; btn.disabled = true;
       var merged = mergeLegsForSave_(cands, c.excludedManual || []);
-      OperatorApi.saveTransportLeg(S.today, merged, S.model.legsUpdatedAt).then(function (res) {
+      OperatorApi.saveTransportLeg(S.viewDate, merged, S.model.legsUpdatedAt).then(function (res) {
         if (res && res.ok) { toast('移動を直しました'); load(true).then(closeSheet); return; }
         if (res && res.error === 'conflict') { toast('他の人が先に保存しました。再読込します'); load(true).then(closeSheet); return; }
         toast('保存できませんでした', 'error'); btn.disabled = false;
@@ -3241,7 +3299,7 @@
 
   // ── レッグの保存（タイムラインから呼ぶ。saveTransportLeg 総入れ替え＋楽観ロック）──
   function saveLegs(legs) {
-    OperatorApi.saveTransportLeg(S.today, legs, S.model.legsUpdatedAt).then(function (res) {
+    OperatorApi.saveTransportLeg(S.viewDate, legs, S.model.legsUpdatedAt).then(function (res) {
       if (res && res.ok) { toast('移動を保存'); return load(true); }
       if (res && res.error === 'conflict') { toast('他の人が先に保存しました。再読込します'); return load(true); }
       toast('保存できませんでした', 'error'); return load(true);
@@ -3323,8 +3381,8 @@
           var kind = btn.getAttribute('data-linen');
           var driver = v.driver || '';
           var p = (kind === 'order')
-            ? OperatorApi.orderLinenTask(S.model.date, st.propName, driver)
-            : OperatorApi.completeLinenTask(S.model.date, st.propName);
+            ? OperatorApi.orderLinenTask(S.viewDate, st.propName, driver)
+            : OperatorApi.completeLinenTask(S.viewDate, st.propName);
           btn.disabled = true;
           p.then(function (res) {
             if (res && res.ok) { toast(kind === 'order' ? 'リネン搬入を指示' : 'リネン搬入を完了'); load(true).then(closeSheet); }
@@ -3470,7 +3528,7 @@
   function saveBoard(route, movements, btn) {
     if (btn) btn.disabled = true;
     var crew = S.real.crew || [];
-    OperatorApi.saveTaskLink(S.model.date, crew, route, movements, S.real.updatedAt)
+    OperatorApi.saveTaskLink(S.viewDate, crew, route, movements, S.real.updatedAt)
       .then(function (res) {
         if (res && res.ok) { toast('保存しました'); load(true).then(closeSheet); return; }
         if (res && res.error === 'conflict') {
@@ -3497,8 +3555,8 @@
   function load(silent) {
     pulseRefresh();
     return Promise.all([
-      OperatorApi.getBoard(S.today),
-      (S.candidates === null && CANDIDATES_API) ? OperatorApi.getCandidates(S.today) : Promise.resolve(null)
+      OperatorApi.getBoard(S.viewDate),
+      (S.candidates === null && CANDIDATES_API) ? OperatorApi.getCandidates(S.viewDate) : Promise.resolve(null)
     ]).then(function (arr) {
       var board = arr[0], cand = arr[1];
       if (board && board.ok === false) {
@@ -3523,7 +3581,7 @@
   }
 
   function loadGeo() {
-    OperatorApi.getPropertyGeo(S.today).then(function (res) {
+    OperatorApi.getPropertyGeo(S.viewDate).then(function (res) {
       S.geo = (res && res.props) || [];
     }).catch(function () { S.geo = []; });
   }
@@ -3577,6 +3635,13 @@
       if (step) setStep(step);
     });
 
+    // 日付切り替え（今日／明日）。未反映があれば破棄を確認してから切り替える。
+    $('date-switch').addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.date-opt') : null;
+      if (!btn) return;
+      switchDate_(Number(btn.getAttribute('data-day')) || 0);
+    });
+
     // 画面の回転・リサイズでドライバー別テーブルの高さを測り直す（列の縦スクロール域を保つ）
     window.addEventListener('resize', fitTimelineHeight_);
     if ('onorientationchange' in window) window.addEventListener('orientationchange', fitTimelineHeight_);
@@ -3607,10 +3672,12 @@
   // ═══════════════════════════════════════════════════════════════════
   function boot() {
     S.today = todayIso();
+    S.viewDate = S.today;               // 既定は今日。ヘッダーの「今日／明日」で切り替える
     S.step = loadSavedStep_();          // 前回のステップ（無ければレーンから既定：①か②）
     S.lane = stepToLane_(S.step);       // レーンはステップから決める（旧 operator.lane とも整合）
     saveLane_(S.lane);
     wireEvents();
+    renderDateSwitch_();                 // 今日／明日の見た目を初期化（読み込み前でも出す）
 
     var liffId = CFG.OPERATOR_LIFF_ID;   // オペレーター専用 LIFF（PC管理用 ADMIN_LIFF_ID は使わない）
     if (typeof liff === 'undefined' || !liffId) {
@@ -3755,8 +3822,9 @@
 
     return {
       reset: reset,
-      getOperatorBoard: function () {
+      getOperatorBoard: function (date) {
         var s = ensure(); rebuildDerived(s); s.updatedAt = String(Date.now());
+        if (date) s.date = date;   // 選んだ日付（今日／明日）を映す。モックの中身は同じ（ラベル確認用）
         s.assignments = clone(assignments);
         s.assignmentsUpdatedAt = String(asgTok);
         s.cleanerCandidates = clone(CLEANER_ROSTER);
@@ -3981,6 +4049,8 @@
       isDebug_: isDebug_,
       sameNameSet_: sameNameSet_,
       buildDriverChanges_: buildDriverChanges_,
+      addDaysIso_: addDaysIso_,
+      isTomorrow_: isTomorrow_,
       buildVehicleTimeline_: buildVehicleTimeline_,
       mergeTimelineItems_: mergeTimelineItems_,
       normalizeTimeline_: normalizeTimeline_,
