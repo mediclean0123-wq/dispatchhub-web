@@ -57,16 +57,15 @@ test('buildOutOfAreaMap_：電車機能の削除でエクスポートからも�
   assert.strictEqual(typeof A.buildOutOfAreaMap_, 'undefined');
 });
 
-// ── ①②③ ステップ ⇔ レーンの対応（ステッパーのナビ） ──
-test('stepToLane_：① は清掃員レーン、②③ は車・ドライバーレーン', function () {
+// ── ①② ステップ ⇔ レーンの対応（2タブに統合：①清掃員 ②ドライバー・移動） ──
+test('stepToLane_：① は清掃員レーン、② は車・ドライバーレーン', function () {
   assert.strictEqual(A.stepToLane_(1), 'cleaners');
   assert.strictEqual(A.stepToLane_(2), 'vehicles');
-  assert.strictEqual(A.stepToLane_(3), 'vehicles');
 });
 
-test('laneDefaultStep_：清掃員→①、車・ドライバー→③（移動タスクが主）', function () {
+test('laneDefaultStep_：清掃員→①、車・ドライバー→②', function () {
   assert.strictEqual(A.laneDefaultStep_('cleaners'), 1);
-  assert.strictEqual(A.laneDefaultStep_('vehicles'), 3);
+  assert.strictEqual(A.laneDefaultStep_('vehicles'), 2);
 });
 
-console.log('\n' + passed + ' 件 OK（3ステップ＋電車削除の確認）');
+console.log('\n' + passed + ' 件 OK（2ステップ＋電車削除の確認）');
