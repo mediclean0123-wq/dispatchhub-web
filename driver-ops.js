@@ -174,6 +174,87 @@
     }
   }
 
+  // ── 倉庫に戻る（ドライバー自身が押す。GAS: driverReturnToWarehouse）───────────
+  // 理由の5択。value は GAS の WAREHOUSE_RETURN_REASONS と同じ並び・同じ線上値（日本語）で
+  // そのまま送る。label は画面表示＝スタッフ向けなので英語を主に、日本語を添える。
+  var WAREHOUSE_RETURN_REASONS = [
+    { value: 'ごみがいっぱい',       label: 'Trash is full / ごみがいっぱい' },
+    { value: 'リネンを取りにいく',   label: 'Pick up linen / リネンを取りにいく' },
+    { value: '備品を取りにいく',     label: 'Pick up supplies / 備品を取りにいく' },
+    { value: '清掃員を下ろしにいく', label: 'Drop off cleaner / 清掃員を下ろしにいく' },
+    { value: 'その他',               label: 'Other / その他' }
+  ];
+  var RETURN_REASON_VALUES = WAREHOUSE_RETURN_REASONS.map(function (r) { return r.value; });
+  function isReturnReason_(reason) {
+    return RETURN_REASON_VALUES.indexOf(String(reason == null ? '' : reason)) >= 0;
+  }
+  function isReturnOtherReason_(reason) { return String(reason == null ? '' : reason) === 'その他'; }
+
+  // リクエスト組み立て（idToken 必須）。opts: { date, reason, memo, vehicleId }。
+  // vehicleId は任意：空/未指定ならキーごと落とす（自分の車が1台なら GAS が自動で選ぶ）。
+  function buildReturnRequest_(opts, idToken) {
+    opts = opts || {};
+    var body = {
+      action: 'driverReturnToWarehouse',
+      date: String(opts.date || ''),
+      reason: String(opts.reason || ''),
+      memo: String(opts.memo || ''),
+      idToken: idToken
+    };
+    var v = (opts.vehicleId == null) ? '' : String(opts.vehicleId);
+    if (v !== '') body.vehicleId = v;
+    return body;
+  }
+
+  function isReturnAmbiguous_(resp) {
+    return !!(resp && resp.ok === false && resp.error === 'ambiguous_vehicle');
+  }
+  function returnAmbiguousVehicles_(resp) {
+    return (resp && Array.isArray(resp.vehicles)) ? resp.vehicles.map(String) : [];
+  }
+
+  // 成功時の画面文言（英語主・日本語添え。理由があれば添える）。
+  function returnSuccessMessage_(resp) {
+    var base = 'Added “Return to warehouse”. / 「倉庫に戻る」を追加しました。';
+    var reason = (resp && resp.returnReason) ? String(resp.returnReason) : '';
+    return reason ? (base + '（' + reason + '）') : base;
+  }
+  // エラー → 画面文言（英語主・日本語添え）。idToken などの秘密は含めない（種別だけ）。
+  function returnErrorMessage_(resp) {
+    var err = (resp && resp.error) ? String(resp.error) : 'error';
+    switch (err) {
+      case 'bad_reason':        return 'Please choose a reason. / 理由を選んでください。';
+      case 'forbidden':         return 'You are not the driver for this day / vehicle. / この日・この車の運転者ではありません。';
+      case 'ambiguous_vehicle': return 'Please choose a vehicle. / 車を選んでください。';
+      case 'bad_request':       return 'Could not send (bad request). / 送信できませんでした（bad_request）。';
+      case 'unauthorized':      return 'Your LINE may not be registered as staff (unauthorized). / あなたの LINE がスタッフ未登録かもしれません（unauthorized）。';
+      case 'lock_timeout':      return 'Busy right now — please try again. / 混み合っています。少し待って再操作してください。';
+      default:                  return 'Could not send (' + err + '). / 送信できませんでした（' + err + '）。';
+    }
+  }
+
+  // ボード（getMyDriverOps 応答）→ 自分が運転者の車の一覧（倉庫に戻るの車選択用）。重複 id は1つに。
+  function returnVehiclesOf_(board) {
+    var cars = (board && board.cars) || [];
+    var seen = {}, out = [];
+    cars.forEach(function (c) {
+      var id = (c && c.vehicleId != null) ? String(c.vehicleId) : '';
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      out.push({ vehicleId: id, vehicleName: (c && c.vehicleName) ? String(c.vehicleName) : '' });
+    });
+    return out;
+  }
+  // ambiguous_vehicle の候補（id 文字列配列）にボードの車名を補完して画面用に。
+  function mergeReturnVehicles_(respVehicles, boardVehicles) {
+    var byId = {};
+    (boardVehicles || []).forEach(function (c) { byId[String(c.vehicleId)] = c.vehicleName || ''; });
+    return (respVehicles || []).map(function (id) {
+      var s = String(id);
+      return { vehicleId: s, vehicleName: byId[s] || '' };
+    });
+  }
+
   // getMyDriverOps の応答（cars/stops/movements）→ 画面のビューモデル。
   // 「いまの指示」＝進められる動き（movement）を優先、無ければ進められる停車。
   // タイムライン＝停車（StopSeq 順・状態つき）。モックも実 API もこの関数を通す。
@@ -220,7 +301,8 @@
                       label: label, state: stateKeyFromWire_(m.status) });
     });
 
-    return { date: board.date || '', driver: board.driver || '', instruction: instruction, timeline: timeline };
+    return { date: board.date || '', driver: board.driver || '', instruction: instruction,
+             timeline: timeline, vehicles: returnVehiclesOf_(board) };
   }
 
   function instructionFromMovement_(m, stopByProp) {
@@ -310,6 +392,20 @@
   }
 
   function buildMockResponse_(sample) {
+    if (sample === 'twocars') {
+      // 2台運転のデモ（倉庫に戻るの「車を選ぶ」確認用）。各車に停車1件ずつ。
+      // 倉庫に戻るで vehicleId を省くと GAS は ambiguous_vehicle を返す → 車を選ばせて再送。
+      return {
+        ok: true, date: mockToday_(), driver: 'あなた',
+        cars: [
+          { vehicleId: 'V01', slot: 'AM', vehicleName: '車A', areaCode: '', location: '', nextMoveAt: '',
+            stops: [stop_('route:V01:AM:1', 1, 'A01', '指示済み', {}, null, null, false, null, 's1')], movements: [] },
+          { vehicleId: 'V02', slot: 'PM', vehicleName: '車B', areaCode: '', location: '', nextMoveAt: '',
+            stops: [stop_('route:V02:PM:1', 1, 'B01', '指示済み', {}, null, null, false, null, 't1')], movements: [] }
+        ],
+        linenTasks: []
+      };
+    }
     var noneDone = (sample === 'none');
     var stops = [
       stop_('route:V01:AM:1', 1, 'A01', '完了', {}, null, null, false, null, 's1'),
@@ -394,6 +490,30 @@
         var out = { ok: true, taskKey: t.taskKey, status: writeStatus, updatedAt: t.updatedAt, linenCompleted: linenCompleted };
         if (recordArrival) out.arrivedAt = t.updatedAt;   // 到着＝完了の時刻（= updatedAt と同時刻）
         return resolve(out);
+      },
+      // 倉庫に戻る（GAS: driverReturnToWarehouse の模倣）。契約と同じ入出力・エラー種別を返す。
+      // その車の movements に「倉庫に戻る（理由）」を1件足すだけ（既存行は消さない）。
+      returnToWarehouse: function (opts) {
+        opts = opts || {};
+        if (!isReturnReason_(opts.reason)) return resolve({ ok: false, error: 'bad_reason' });
+        var cars = board.cars || [];
+        var vid = (opts.vehicleId == null) ? '' : String(opts.vehicleId);
+        if (!vid) {
+          if (cars.length === 0) return resolve({ ok: false, error: 'forbidden' });
+          if (cars.length >= 2) return resolve({ ok: false, error: 'ambiguous_vehicle',
+            vehicles: cars.map(function (c) { return c.vehicleId; }) });
+          vid = String(cars[0].vehicleId);
+        }
+        var car = null;
+        cars.forEach(function (c) { if (String(c.vehicleId) === vid) car = c; });
+        if (!car) return resolve({ ok: false, error: 'forbidden' });
+        var moveId = 'MV-MOCK-' + (++ver);
+        var cardText = '倉庫に戻る（' + opts.reason + '）';
+        (car.movements = car.movements || []).push(
+          mv_('move:' + moveId, '倉庫に戻る', cardText, '', '指示済み', null, null, 'v' + ver,
+              { taskType: 'その他', preface: '', cardText: cardText }));
+        return resolve({ ok: true, date: board.date, vehicleId: vid, moveId: moveId,
+                         kind: '倉庫に戻る', returnReason: opts.reason });
       }
     };
   }
@@ -420,6 +540,10 @@
       advance: function (advOpts) {
         if (opts.useMock) return opts.mock.advance(advOpts);
         return call_(buildAdvanceRequest_(advOpts, opts.getIdToken()));
+      },
+      returnToWarehouse: function (retOpts) {
+        if (opts.useMock) return opts.mock.returnToWarehouse(retOpts);
+        return call_(buildReturnRequest_(retOpts, opts.getIdToken()));
       }
     };
   }
@@ -452,7 +576,18 @@
       normalizeBoard_: normalizeBoard_,
       buildMockResponse_: buildMockResponse_,
       makeMock_: makeMock_,
-      makeApi_: makeApi_
+      makeApi_: makeApi_,
+      WAREHOUSE_RETURN_REASONS: WAREHOUSE_RETURN_REASONS,
+      RETURN_REASON_VALUES: RETURN_REASON_VALUES,
+      isReturnReason_: isReturnReason_,
+      isReturnOtherReason_: isReturnOtherReason_,
+      buildReturnRequest_: buildReturnRequest_,
+      isReturnAmbiguous_: isReturnAmbiguous_,
+      returnAmbiguousVehicles_: returnAmbiguousVehicles_,
+      returnSuccessMessage_: returnSuccessMessage_,
+      returnErrorMessage_: returnErrorMessage_,
+      returnVehiclesOf_: returnVehiclesOf_,
+      mergeReturnVehicles_: mergeReturnVehicles_
     };
     return; // Node ではここまで（DOM 糊付けは読み込まない）
   }
@@ -467,8 +602,11 @@
 
   var S = {
     idToken: null, today: null, view: null, dataFetchedAt: null,
-    refreshSec: 15, timer: null, busy: false, msg: '', sample: 'linen'
+    refreshSec: 15, timer: null, busy: false, msg: '', okMsg: '', sample: 'linen',
+    // 倉庫に戻るのパネル状態。vehicles=null のときはボードの車（S.view.vehicles）を使う。
+    ret: { open: false, reason: '', memo: '', vehicleId: '', vehicles: null, msg: '', busy: false }
   };
+  function freshRet_() { return { open: false, reason: '', memo: '', vehicleId: '', vehicles: null, msg: '', busy: false }; }
 
   var mockInstance = makeMock_(S.sample);
   var api = makeApi_({
@@ -537,7 +675,25 @@
       '#driver-ops-root .ops-sample b { color:#fff; }' +
       '#driver-ops-root .ops-sample button { border:1px solid #546e7a; background:#37474f; color:#eceff1; border-radius:6px; padding:3px 8px; font-size:12px; }' +
       '#driver-ops-root .ops-sample button.active { background:#f59e0b; color:#222; border-color:#f59e0b; font-weight:700; }' +
-      '#driver-ops-root .ops-divider { border:0; border-top:1px dashed #d1d5db; margin:14px 0 4px; }';
+      '#driver-ops-root .ops-divider { border:0; border-top:1px dashed #d1d5db; margin:14px 0 4px; }' +
+      '#driver-ops-root .ops-ok { background:#ecfdf5; border:1px solid #10b981; color:#065f46; border-radius:10px; padding:8px 10px; font-size:13px; margin:8px 0; }' +
+      '#driver-ops-root .ops-return { margin:12px 0 4px; }' +
+      '#driver-ops-root .ops-return-open { width:100%; min-height:52px; border:2px solid #b45309; background:#fff; color:#b45309; border-radius:12px; font-size:16px; font-weight:800; }' +
+      '#driver-ops-root .ops-return-open:active { filter:brightness(.95); }' +
+      '#driver-ops-root .ops-return-panel { background:#fff7ed; border:1px solid #fdba74; border-radius:14px; padding:12px 14px; margin:12px 0 4px; }' +
+      '#driver-ops-root .ops-return-h { font-size:15px; font-weight:800; color:#9a3412; margin:0 0 8px; }' +
+      '#driver-ops-root .ops-return-sub { font-size:13px; font-weight:700; color:#9a3412; margin:10px 0 4px; }' +
+      '#driver-ops-root .ops-return-reason { display:block; width:100%; text-align:left; min-height:44px; border:1px solid #fdba74; background:#fff; color:#7c2d12; border-radius:10px; padding:8px 12px; margin:6px 0; font-size:15px; }' +
+      '#driver-ops-root .ops-return-reason.active { background:#b45309; color:#fff; border-color:#b45309; font-weight:800; }' +
+      '#driver-ops-root .ops-return-memo { width:100%; box-sizing:border-box; border:1px solid #fdba74; border-radius:10px; padding:8px 10px; font-size:15px; margin:6px 0; font-family:inherit; }' +
+      '#driver-ops-root .ops-return-vehicle { display:inline-block; min-height:44px; border:1px solid #fdba74; background:#fff; color:#7c2d12; border-radius:10px; padding:8px 14px; margin:6px 6px 0 0; font-size:15px; font-weight:700; }' +
+      '#driver-ops-root .ops-return-vehicle.active { background:#b45309; color:#fff; border-color:#b45309; }' +
+      '#driver-ops-root .ops-return-msg { background:#fef2f2; border:1px solid #ef4444; color:#991b1b; border-radius:10px; padding:8px 10px; font-size:13px; margin:8px 0 0; }' +
+      '#driver-ops-root .ops-return-actions { display:flex; gap:8px; margin-top:12px; }' +
+      '#driver-ops-root .ops-return-actions button { flex:1 1 0; min-height:52px; border:none; border-radius:12px; font-size:16px; font-weight:800; }' +
+      '#driver-ops-root .ops-return-cancel { background:#e5e7eb; color:#374151; }' +
+      '#driver-ops-root .ops-return-submit { background:#b45309; color:#fff; }' +
+      '#driver-ops-root .ops-return-submit:disabled { opacity:.5; }';
     var st = document.createElement('style');
     st.id = 'driver-ops-style'; st.textContent = css;
     document.head.appendChild(st);
@@ -558,9 +714,11 @@
       '<button data-sample="collect"' + (S.sample === 'collect' ? ' class="active"' : '') + '>リネン回収</button>' +
       '<button data-sample="parking"' + (S.sample === 'parking' ? ' class="active"' : '') + '>駐車対応</button>' +
       '<button data-sample="none"' + (S.sample === 'none' ? ' class="active"' : '') + '>指示なし</button>' +
+      '<button data-sample="twocars"' + (S.sample === 'twocars' ? ' class="active"' : '') + '>2台</button>' +
       '<button data-sample="conflict"' + (S.sample === 'conflict' ? ' class="active"' : '') + '>衝突デモ</button>' +
       '</div>') : '';
 
+    var okMsg = S.okMsg ? '<div class="ops-ok">✓ ' + esc_(S.okMsg) + '</div>' : '';
     var msg = S.msg ? '<div class="ops-msg">⚠ ' + esc_(S.msg) + '</div>' : '';
 
     var card, btns = '', note = '';
@@ -615,9 +773,53 @@
     var refresh = '<div class="ops-refresh">自動更新 ' + S.refreshSec + 's' +
       '<span class="ops-dot" id="ops-dot"></span>　最終取得 ' + clock_(S.dataFetchedAt) + '</div>';
 
-    root.innerHTML = sampleBar + msg + refresh + card + btns + note + timeline + '<hr class="ops-divider">';
+    root.innerHTML = sampleBar + okMsg + msg + refresh + card + btns + note +
+      returnSectionHtml_() + timeline + '<hr class="ops-divider">';
     root.hidden = false;
     wire_();
+  }
+
+  // 「倉庫に戻る」セクション。運転者の車が無ければ出さない。
+  // 閉じているときはボタン1つ。開いているときは理由5択＋（その他は）メモ＋（2台以上なら）車選択。
+  function returnSectionHtml_() {
+    var boardVehicles = (S.view && S.view.vehicles) || [];
+    if (!boardVehicles.length) return '';   // 運転者でない日は出さない
+    if (!S.ret.open) {
+      return '<div class="ops-return">' +
+        '<button type="button" class="ops-return-open" id="ops-return-open">🏠 Return to warehouse / 倉庫に戻る</button></div>';
+    }
+    var candidates = S.ret.vehicles || boardVehicles;   // ambiguous 応答があればそれを優先
+    var needVehicle = candidates.length >= 2;
+    var reasons = WAREHOUSE_RETURN_REASONS.map(function (r) {
+      var sel = (S.ret.reason === r.value) ? ' active' : '';
+      return '<button type="button" class="ops-return-reason' + sel + '" data-reason="' + esc_(r.value) + '">' +
+        esc_(r.label) + '</button>';
+    }).join('');
+    var memo = isReturnOtherReason_(S.ret.reason)
+      ? '<div class="ops-return-sub">Note / メモ</div>' +
+        '<textarea class="ops-return-memo" id="ops-return-memo" rows="2" ' +
+        'placeholder="Enter a note / メモを入力">' + esc_(S.ret.memo) + '</textarea>'
+      : '';
+    var vehSel = needVehicle
+      ? '<div class="ops-return-sub">Vehicle / 車</div>' +
+        candidates.map(function (c) {
+          var id = String(c.vehicleId);
+          var name = c.vehicleName || id;
+          var sel = (S.ret.vehicleId === id) ? ' active' : '';
+          return '<button type="button" class="ops-return-vehicle' + sel + '" data-vehicle="' + esc_(id) + '">' +
+            esc_(name) + '</button>';
+        }).join('')
+      : '';
+    var rmsg = S.ret.msg ? '<div class="ops-return-msg">⚠ ' + esc_(S.ret.msg) + '</div>' : '';
+    return '<div class="ops-return-panel">' +
+      '<div class="ops-return-h">Return to warehouse / 倉庫に戻る</div>' +
+      '<div class="ops-return-sub">Reason / 理由</div>' + reasons +
+      memo + vehSel + rmsg +
+      '<div class="ops-return-actions">' +
+        '<button type="button" class="ops-return-cancel" id="ops-return-cancel">Cancel / キャンセル</button>' +
+        '<button type="button" class="ops-return-submit" id="ops-return-submit"' +
+          (S.ret.busy ? ' disabled' : '') + '>Send / 送信</button>' +
+      '</div></div>';
   }
 
   function btn_(id, kind, status, label, toState) {
@@ -644,7 +846,77 @@
     if (sb) sb.addEventListener('click', function (e) {
       var s = e.target && e.target.getAttribute && e.target.getAttribute('data-sample');
       if (!s) return;
-      S.sample = s; S.msg = ''; mockInstance.setSample(s); load_();
+      S.sample = s; S.msg = ''; S.okMsg = ''; S.ret = freshRet_(); mockInstance.setSample(s); load_();
+    });
+
+    // 倉庫に戻る：開く / キャンセル / 送信、理由・車の選択、メモ入力。
+    var ro = document.getElementById('ops-return-open');
+    if (ro) ro.addEventListener('click', openReturn_);
+    var rc = document.getElementById('ops-return-cancel');
+    if (rc) rc.addEventListener('click', closeReturn_);
+    var rs = document.getElementById('ops-return-submit');
+    if (rs) rs.addEventListener('click', submitReturn_);
+    var memoEl = document.getElementById('ops-return-memo');
+    if (memoEl) memoEl.addEventListener('input', function () { S.ret.memo = memoEl.value; });
+    var panel = root.querySelector('.ops-return-panel');
+    if (panel) panel.addEventListener('click', function (e) {
+      var t = e.target;
+      var reason = t && t.getAttribute && t.getAttribute('data-reason');
+      if (reason != null && reason !== '') { selectReason_(reason); return; }
+      var veh = t && t.getAttribute && t.getAttribute('data-vehicle');
+      if (veh != null && veh !== '') { S.ret.vehicleId = veh; S.ret.msg = ''; render_(); }
+    });
+  }
+
+  function openReturn_() { S.ret = freshRet_(); S.ret.open = true; render_(); }
+  function closeReturn_() { S.ret = freshRet_(); render_(); }
+  function selectReason_(reason) {
+    S.ret.reason = reason;
+    if (!isReturnOtherReason_(reason)) S.ret.memo = '';   // その他以外はメモ不要
+    S.ret.msg = '';
+    render_();
+  }
+
+  // 送信：理由（と2台以上なら車）を確かめてから driverReturnToWarehouse を呼ぶ。
+  // 成功で緑の確認を出しパネルを閉じて getMyDriverOps を再取得。
+  // ambiguous_vehicle は候補を出して選ばせ（再送）、他のエラーは理由を添えて出す。
+  function submitReturn_() {
+    if (S.ret.busy) return;
+    if (!isReturnReason_(S.ret.reason)) {
+      S.ret.msg = returnErrorMessage_({ ok: false, error: 'bad_reason' }); render_(); return;
+    }
+    var candidates = S.ret.vehicles || (S.view && S.view.vehicles) || [];
+    var needVehicle = candidates.length >= 2;
+    if (needVehicle && !S.ret.vehicleId) {
+      S.ret.msg = returnErrorMessage_({ ok: false, error: 'ambiguous_vehicle' }); render_(); return;
+    }
+    var vehicleId = needVehicle ? S.ret.vehicleId
+      : (candidates.length === 1 ? candidates[0].vehicleId : '');
+    S.ret.busy = true; S.ret.msg = ''; render_();
+    api.returnToWarehouse({
+      date: S.today, reason: S.ret.reason,
+      memo: isReturnOtherReason_(S.ret.reason) ? S.ret.memo : '',
+      vehicleId: vehicleId
+    }).then(function (res) {
+      S.ret.busy = false;
+      if (res && res.ok) {
+        S.okMsg = returnSuccessMessage_(res);
+        S.ret = freshRet_();
+        render_();
+        load_(true);
+        setTimeout(function () { S.okMsg = ''; render_(); }, 3000);
+        return;
+      }
+      if (isReturnAmbiguous_(res)) {   // 車の候補を出して選ばせ、vehicleId を付けて再送
+        S.ret.vehicles = mergeReturnVehicles_(returnAmbiguousVehicles_(res), (S.view && S.view.vehicles) || []);
+        S.ret.vehicleId = '';
+      }
+      S.ret.msg = returnErrorMessage_(res);
+      render_();
+    }).catch(function () {
+      S.ret.busy = false;
+      S.ret.msg = 'Could not send (network). / 送信できませんでした（通信エラー）。';
+      render_();
     });
   }
 
