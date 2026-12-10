@@ -347,6 +347,16 @@
       border-radius: 999px; padding: 0.12rem 0.5rem; }
     .veh-driver.tappable:active { background: #eef4ff; }
     .veh-driver .driver-caret { color: var(--muted); font-size: 0.7rem; }
+    /* 運転者・乗せる人に未反映の変更がある車の見出し */
+    .veh-driver.pending { border-color: var(--amber); background: #fff7ed; }
+    .veh-unsaved { font-size: 0.68rem; font-weight: bold; color: #fff; background: var(--amber);
+      border-radius: 999px; padding: 0.02rem 0.35rem; }
+    /* 運転者変更の警告（同じ人が2台） */
+    .driver-warn { margin: 0.4rem 0.5rem 0; padding: 0.4rem 0.55rem; background: #fef2f2;
+      border: 1px solid #fecaca; border-radius: 8px; font-size: 0.78rem; color: #991b1b; }
+    .driver-warn[hidden] { display: none; }
+    .driver-warn-title { font-weight: bold; margin-bottom: 0.15rem; }
+    .driver-warn-row { line-height: 1.4; }
     /* 運転者の選択シート */
     .driver-list { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.4rem 0; }
     .driver-pick { display: flex; align-items: center; gap: 0.4rem; width: 100%; text-align: left;
@@ -608,6 +618,8 @@
       <div class="car-tabs" id="car-tabs"></div>
       <!-- T2：未反映の下書き（件数・破棄）。反映＝保存は次段 T3 -->
       <div class="draft-bar" id="draft-bar" hidden></div>
+      <!-- 反映の応答 driverChanges.warnings（同じ人が同じ日に2台）を出す。自動では直さない。 -->
+      <div class="driver-warn" id="driver-warn" hidden></div>
       <div class="timeline" id="timeline"></div>
     </div>
 
@@ -733,16 +745,9 @@
       if (USE_MOCK) return Mock.saveTransportLeg(date, legs, knownUpdatedAt);
       return this._call({ action: 'saveTransportLeg', date: date, legs: legs, knownUpdatedAt: knownUpdatedAt });
     },
-    // 運転者の変更（その日のその車）。※サーバー形は仮。タブ2の報告
-    //   dispatchhub docs/reports/2026-12-10-operator-driver-change.md で確定する。
-    //   仮の契約：{ action:'saveVehicleDriver', date, vehicleId, driver, expectedUpdatedAt }
-    //   応答：成功 { ok:true, updatedAt, serverBuild } ／競合 { ok:false, error:'conflict', currentUpdatedAt }
-    saveVehicleDriver: function (date, vehicleId, driver, expectedUpdatedAt) {
-      if (USE_MOCK) return Mock.saveVehicleDriver(date, vehicleId, driver, expectedUpdatedAt);
-      return this._call({ action: 'saveVehicleDriver', date: date, vehicleId: vehicleId,
-        driver: driver, expectedUpdatedAt: expectedUpdatedAt });
-    },
-    // T3：まとめて反映（下書き全体を1回・1ロックで保存）。payload={taskLink,legs,assignments?}・tokens=3種。
+    // T3：まとめて反映（下書き全体を1回・1ロックで保存）。payload={taskLink,legs,driverChanges?,assignments?}・tokens=3種。
+    //   運転者の変更は payload.driverChanges=[{vehicleId,driver}] に乗せて、ほかの下書きと一緒に all-or-nothing で保存する
+    //   （契約 2026-12-10-operator-driver-change.md 作業B）。応答に driverChanges:{applied,warnings} が付く。
     // 成功 {ok:true,updatedAt,legsUpdatedAt,assignmentsUpdatedAt,timeline} ／競合 {ok:false,error:'conflict',which,server}。
     saveOperatorBatch: function (date, payload, tokens, updatedBy) {
       if (USE_MOCK) return Mock.saveOperatorBatch(date, payload, tokens, updatedBy);
@@ -790,8 +795,11 @@
     undoKey:    null,        // T2c：直近に移したタスクの key（「元に戻す」表示用）
     undoTimer:  null,        // T2c：「元に戻す」を数秒で消すタイマー
     saving:     false,       // T3：まとめて反映の送信中（二重送信を防ぐ）
-    savingDriver: false,     // 運転者変更の送信中（二重送信を防ぐ）
-    serverBuild: '',         // ?debug=1 の隅表示（getOperatorBoard 等の応答から）
+    draftDrivers: {},        // 運転者の下書き（vid→driver。反映で payload.driverChanges に乗せる）
+    driverBaseline: {},      // 保存済みの運転者（vid→driver。vehicles[].driver 由来）
+    carryBaseline: {},       // 保存済みの乗せる人（vid→[清掃員名]。vehicles[].passengers 由来）
+    driverWarnings: [],      // 反映の応答 driverChanges.warnings（同じ人が2台）。画面に出す
+    serverBuild: '',         // ?debug=1 の隅表示（getOperatorAddCandidates / getLegReorderCandidates から）
     step:       1            // 2ステップ（①清掃員 ②ドライバー・移動）の現在地
   };
 
@@ -858,6 +866,26 @@
     el.classList.add('show');
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { el.classList.remove('show'); }, kind === 'error' ? 2600 : 1800);
+  }
+
+  // 応答に serverBuild があれば控える（getOperatorAddCandidates / getLegReorderCandidates が返す）。
+  function captureServerBuild_(res) {
+    if (res && res.serverBuild) { S.serverBuild = res.serverBuild; renderServerBuild_(); }
+    return res;
+  }
+
+  // 反映の応答 driverChanges.warnings（同じ人が同じ日に別の車にも付いている）を画面に出す。自動では直さない。
+  function renderDriverWarnings_() {
+    var el = $('driver-warn');
+    if (!el) return;
+    var ws = S.driverWarnings || [];
+    if (!ws.length) { el.hidden = true; el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="driver-warn-title">⚠ 同じ人が2台に入っています（手で直してください）</div>' +
+      ws.map(function (w) {
+        var vehicles = (w && w.vehicles || []).map(function (v) { return esc(String(v == null ? '' : v)); }).join('・');
+        return '<div class="driver-warn-row">' + esc(String((w && w.driver) || '')) + '：' + vehicles + '</div>';
+      }).join('');
+    el.hidden = false;
   }
 
   // ?debug=1 のときだけ serverBuild を隅に出す（どのサーバーのバージョンが動いているか）。
@@ -1500,6 +1528,48 @@
     return /[?&]debug=1(?:&|$)/.test(String(search == null ? '' : search));
   }
 
+  // 清掃員名の配列を集合として比べる（順番は問わない。前後空白は詰め、空名は除く）。
+  function sameNameSet_(a, b) {
+    function norm(arr) {
+      var s = {};
+      (arr || []).forEach(function (n) { n = String(n == null ? '' : n).trim(); if (n) s[n] = true; });
+      return s;
+    }
+    var sa = norm(a), sb = norm(b);
+    var ka = Object.keys(sa), kb = Object.keys(sb);
+    if (ka.length !== kb.length) return false;
+    for (var i = 0; i < ka.length; i++) if (!sb[ka[i]]) return false;
+    return true;
+  }
+
+  // 反映に送る driverChanges を作る（契約 2026-12-10：payload.driverChanges=[{vehicleId,driver?,passengers?}]）。
+  //  - 変わった車だけ・変わった項目だけを入れる（省略した項目はサーバーが今の値を保つ）。
+  //  - driver は文字列、passengers は清掃員名の配列（名前は加工せずそのまま）。
+  //  vids：対象の車の一覧／baseDriver・basePass：保存済み（vehicles 由来）／draftDriver・draftPass：下書きの上書き（無い車は据え置き）。
+  function buildDriverChanges_(vids, baseDriver, basePass, draftDriver, draftPass) {
+    baseDriver = baseDriver || {}; basePass = basePass || {};
+    draftDriver = draftDriver || {}; draftPass = draftPass || {};
+    var seen = {}, out = [];
+    (vids || []).forEach(function (vid) {
+      vid = String(vid == null ? '' : vid).trim();
+      if (!vid || seen[vid]) return;
+      seen[vid] = true;
+      var entry = { vehicleId: vid }, changed = false;
+      if (Object.prototype.hasOwnProperty.call(draftDriver, vid)) {
+        var nd = String(draftDriver[vid] == null ? '' : draftDriver[vid]).trim();
+        if (nd !== String(baseDriver[vid] == null ? '' : baseDriver[vid]).trim()) { entry.driver = nd; changed = true; }
+      }
+      if (Object.prototype.hasOwnProperty.call(draftPass, vid)) {
+        if (!sameNameSet_(draftPass[vid], basePass[vid])) {
+          entry.passengers = (draftPass[vid] || []).map(function (n) { return String(n == null ? '' : n).trim(); }).filter(Boolean);
+          changed = true;
+        }
+      }
+      if (changed) out.push(entry);
+    });
+    return out;
+  }
+
   // ── 倉庫に戻る（理由つき）の契約 2026-12-09 ──
   // 理由は5択。「その他」のときだけ自由記述メモを付ける。
   var WAREHOUSE_RETURN_REASONS = ['ごみがいっぱい', 'リネンを取りにいく', '備品を取りにいく', '清掃員を下ろしにいく', 'その他'];
@@ -2128,13 +2198,18 @@
   //  - 下書きに出ていないタスク（どの列にも無い orphan）はそのまま温存（勝手に消さない）。
   //  - 新規候補（key が 'cand:…'）は新しいレッグ行として足す（legId 空＝GAS が採番）。
   //  payload は assignments を含めない（下書きは担当を変えないため。lead_mismatch も避ける）。
-  function buildBatchPayload_(draft, baseline, real) {
+  function buildBatchPayload_(draft, baseline, real, driverChanges) {
     draft = draft || { columns: {}, items: {}, order: [] };
     real = real || {};
     var driverOfCol = {};
     (real.vehicles || []).forEach(function (v) {
       var id = String(v.vehicleId || '').trim();
       if (id && driverOfCol[id] == null) driverOfCol[id] = String(v.driver || '').trim();
+    });
+    // 運転者を変える車は、その列のレッグの持ち主（driver）も新しい運転者に合わせる（列ごと一貫させる）。
+    (driverChanges || []).forEach(function (dc) {
+      var id = String(dc && dc.vehicleId || '').trim();
+      if (id && Object.prototype.hasOwnProperty.call(dc, 'driver')) driverOfCol[id] = String(dc.driver || '').trim();
     });
     var anchorByKey = {}, ownerByKey = {}, legSeqByKey = {};
     (draft.order || []).forEach(function (vid) {
@@ -2173,7 +2248,9 @@
         dependsOn: it.waiting ? 'auto' : '', source: 'manual',
         anchorType: a.type, anchorRef: a.ref, anchorSub: a.sub });
     });
-    return { taskLink: { crew: real.crew || [], route: real.route || [], movements: movements }, legs: legs };
+    var payload = { taskLink: { crew: real.crew || [], route: real.route || [], movements: movements }, legs: legs };
+    if (driverChanges && driverChanges.length) payload.driverChanges = driverChanges;   // 運転者・乗せる人の変更
+    return payload;
   }
 
   // 反映する件数（追加・移動・削除）。確認ダイアログに出す。
@@ -2217,6 +2294,7 @@
     renderCleaners(b);     // O1・O2：清掃員レーン（担当・順番）
     renderTimeline(b);     // 車（VehicleId）ごとのドライバー別テーブル（下書き columns[]）
     renderDraftBar_();     // T2：未反映の下書き件数／破棄
+    renderDriverWarnings_();  // 運転者変更の警告（同じ人が2台）
     applyLaneVisibility();
 
     $('last-fetched').textContent = fmtClock(S.boardFetchedAt);
@@ -2380,10 +2458,53 @@
   // 編集中のドライバー（列）を選ぶ＝案A「先に車を1人選ぶ」。候補タップの入れ先・番号の対象になる。
   function selectDriver_(vid) { S.editDriver = vid; renderTimeline(S.model); renderDraftBar_(); }
 
-  // 見出しの運転者名タップ → 運転する人の一覧シート。選ぶと setVehicleDriver_ で変更する。
+  // 保存済みの運転者・乗せる人を控える（vehicles[].driver/passengers）。無ければ空＝今までどおり空で動く。
+  // 乗せる人は S.carry（下書き）を初期化（まだ触っていない車だけ）。名前はサーバーのものをそのまま使う。
+  function rebuildVehicleBaseline_() {
+    var dmap = {}, pmap = {};
+    ((S.real && S.real.vehicles) || []).forEach(function (v) {
+      var id = String(v.vehicleId == null ? '' : v.vehicleId).trim();
+      if (!id) return;
+      if (dmap[id] == null) dmap[id] = String(v.driver == null ? '' : v.driver).trim();
+      if (pmap[id] == null && Array.isArray(v.passengers)) {
+        pmap[id] = v.passengers.map(function (p) { return String(p == null ? '' : p).trim(); }).filter(Boolean);
+      }
+    });
+    S.driverBaseline = dmap;
+    S.carryBaseline = pmap;
+    Object.keys(pmap).forEach(function (vid) {
+      if (!Object.prototype.hasOwnProperty.call(S.carry, vid)) S.carry[vid] = pmap[vid].slice();
+    });
+  }
+
+  // いま効いている運転者（下書きの上書きがあればそれ。無ければ保存済み）。
+  function effectiveDriverOf_(vid) {
+    if (Object.prototype.hasOwnProperty.call(S.draftDrivers, vid)) return S.draftDrivers[vid];
+    return (S.driverBaseline && S.driverBaseline[vid]) || '';
+  }
+  // 画面に出ている車の一覧（＋下書きで触った車）。
+  function vehicleVids_() {
+    var seen = {}, out = [];
+    function add(v) { v = String(v == null ? '' : v).trim(); if (v && !seen[v]) { seen[v] = true; out.push(v); } }
+    ((S.model && S.model.timeline) || []).forEach(function (c) { add(c.vehicleId); });
+    Object.keys(S.draftDrivers || {}).forEach(add);
+    Object.keys(S.carry || {}).forEach(add);
+    return out;
+  }
+  // いまの下書きの driverChanges（運転者・乗せる人の変更。反映で送る形）。
+  function currentDriverChanges_() {
+    return buildDriverChanges_(vehicleVids_(), S.driverBaseline, S.carryBaseline, S.draftDrivers, S.carry);
+  }
+  // この車に未反映の変更（運転者 or 乗せる人）があるか。
+  function vehiclePending_(vid) {
+    return buildDriverChanges_([vid], S.driverBaseline, S.carryBaseline, S.draftDrivers, S.carry).length > 0;
+  }
+
+  // 見出しの運転者名タップ → 運転する人の一覧シート。選ぶと setVehicleDriver_ で下書きに入れる。
   function openDriverPicker_(col) {
     var vid = col.vehicleId;
-    var choices = driverChoices_((S.model && S.model.driverCandidates) || [], col.driver);
+    var cur = effectiveDriverOf_(vid);
+    var choices = driverChoices_((S.model && S.model.driverCandidates) || [], cur);
     var list = choices.length ? choices.map(function (d) {
       return '<button class="driver-pick' + (d.current ? ' current' : '') + '" data-driver="' + esc(d.name) + '">' +
         '🧑‍✈️ ' + esc(d.name) + (d.current ? '<span class="driver-now">今</span>' : '') + '</button>';
@@ -2392,33 +2513,23 @@
     openSheet(
       '<div class="sheet-head"><div class="sheet-title">🚗 ' + esc(vl.primary) + ' の運転者</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
-      '<div class="sheet-sub">運転する人を選びます（運転できる人の一覧）。</div>' +
+      '<div class="sheet-sub">運転する人を選びます（運転できる人の一覧）。反映で保存します。</div>' +
       '<div class="driver-list">' + list + '</div>');
     $('x').addEventListener('click', closeSheet);
     Array.prototype.forEach.call(document.querySelectorAll('.driver-pick'), function (btn) {
-      btn.addEventListener('click', function () {
-        var name = btn.getAttribute('data-driver');
-        if (name === String(col.driver || '').trim()) { closeSheet(); return; }   // 変化なし
-        setVehicleDriver_(vid, name);
-      });
+      btn.addEventListener('click', function () { setVehicleDriver_(vid, btn.getAttribute('data-driver')); });
     });
   }
 
-  // 運転者の変更の呼び出しを1か所にまとめる。すぐ保存（楽観ロック）→ 成功/競合は最新を読み直す。
-  // サーバー形は仮（タブ2の報告で確定）。保存中は二重送信を防ぐ。
+  // 運転者の変更の呼び出しを1か所にまとめる。すぐ保存はせず、下書き（S.draftDrivers）に入れる。
+  // 保存済みと同じに戻したら下書きから消す。反映（doReflect_）で payload.driverChanges に乗せてまとめて保存する。
   function setVehicleDriver_(vehicleId, driver) {
-    if (S.savingDriver) return;
-    S.savingDriver = true;
-    OperatorApi.saveVehicleDriver(S.today, vehicleId, driver, S.real && S.real.updatedAt).then(function (res) {
-      S.savingDriver = false;
-      if (res && res.serverBuild) { S.serverBuild = res.serverBuild; renderServerBuild_(); }
-      if (res && res.ok) { closeSheet(); toast('運転者を変えました'); load(true); return; }
-      if (res && res.error === 'conflict') { closeSheet(); toast('先に変更されています。最新を読み込みます', 'error'); load(true); return; }
-      toast('運転者を変えられませんでした（' + ((res && res.error) || 'エラー') + '）', 'error');
-    }).catch(function () {
-      S.savingDriver = false;
-      toast('通信に失敗しました。もう一度お試しください', 'error');
-    });
+    var vid = String(vehicleId == null ? '' : vehicleId).trim();
+    var nd = String(driver == null ? '' : driver).trim();
+    if (nd === String((S.driverBaseline && S.driverBaseline[vid]) || '')) delete S.draftDrivers[vid];
+    else S.draftDrivers[vid] = nd;
+    closeSheet();
+    afterDraftChange_();
   }
   // 下書きを変えたあとの再描画（列の番号・未反映バッジ・下書き帯を更新）。保存はしない（T3）。
   function afterDraftChange_() { renderTimeline(S.model); renderDraftBar_(); }
@@ -2432,10 +2543,14 @@
     var head = document.createElement('div');
     head.className = 'veh-head';
     var vlabel = vehicleLabelParts_(col);
+    var effDriver = effectiveDriverOf_(vid) || col.driver || '';
+    var pending = vehiclePending_(vid);
     head.innerHTML = '<span class="veh-name">🚗 ' + esc(vlabel.primary) +
       (vlabel.aux ? '<span class="veh-id">' + esc(vlabel.aux) + '</span>' : '') + '</span>' +
-      '<span class="veh-driver tappable" role="button" tabindex="0" title="運転する人を変える">' +
-      '<span class="driver-val">' + esc(col.driver || '未定') + '</span><span class="driver-caret" aria-hidden="true">▾</span></span>';
+      '<span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人・乗せる人を変える">' +
+      '<span class="driver-val">' + esc(effDriver || '未定') + '</span>' +
+      (pending ? '<span class="veh-unsaved">未反映</span>' : '') +
+      '<span class="driver-caret" aria-hidden="true">▾</span></span>';
     // 見出しの運転者名タップ → 運転する人の一覧（setVehicleDriver_ で変更）。
     var drvEl = head.querySelector('.veh-driver');
     if (drvEl) drvEl.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openDriverPicker_(col); });
@@ -2572,11 +2687,12 @@
     var bar = $('draft-bar');
     if (!bar) return;
     var diff = (S.draft && S.baseline) ? draftDiff_(S.draft, S.baseline) : { count: 0, dirty: false };
+    var dcount = currentDriverChanges_().length;          // 運転者・乗せる人の変更も未反映に数える
     var showUndo = !!(S.undoKey && S.draft && S.draft.items[S.undoKey]);
-    if (S.lane !== 'vehicles' || (!diff.dirty && !showUndo)) { bar.hidden = true; bar.innerHTML = ''; return; }
+    if (S.lane !== 'vehicles' || (!diff.dirty && dcount === 0 && !showUndo)) { bar.hidden = true; bar.innerHTML = ''; return; }
     bar.hidden = false;
     bar.innerHTML =
-      '<span class="draft-bar-text">📝 未反映 ' + diff.count + ' 件</span>' +
+      '<span class="draft-bar-text">📝 未反映 ' + (diff.count + dcount) + ' 件</span>' +
       (showUndo ? '<button class="draft-undo" id="draft-undo">↩ 元に戻す</button>' : '') +
       '<button class="draft-reflect" id="draft-reflect" title="他の画面・LINE に流す"' + (S.saving ? ' disabled' : '') + '>' + (S.saving ? '反映中…' : '反映') + '</button>' +
       '<button class="draft-discard" id="draft-discard"' + (S.saving ? ' disabled' : '') + '>破棄</button>';
@@ -2586,7 +2702,9 @@
     $('draft-reflect').addEventListener('click', doReflect_);
     $('draft-discard').addEventListener('click', function () {
       if (S.saving) return;
-      S.draft = cloneDraft_(S.baseline); S.moveOrigin = {}; clearUndo_(); afterDraftChange_(); toast('下書きを破棄しました');
+      S.draft = cloneDraft_(S.baseline); S.moveOrigin = {}; clearUndo_();
+      S.draftDrivers = {}; S.carry = {}; rebuildVehicleBaseline_();   // 運転者・乗せる人の下書きも保存済みに戻す
+      afterDraftChange_(); toast('下書きを破棄しました');
     });
   }
 
@@ -2595,18 +2713,22 @@
   function doReflect_() {
     if (S.saving || !S.draft || !S.baseline) return;
     var sum = draftChangeSummary_(S.draft, S.baseline);
-    if (!sum.total) { toast('未反映の変更はありません'); return; }
+    var driverChanges = currentDriverChanges_();            // 運転者・乗せる人の変更（contract：payload.driverChanges）
+    if (!sum.total && !driverChanges.length) { toast('未反映の変更はありません'); return; }
+    var dmsg = driverChanges.length ? ('・運転/乗せる人 ' + driverChanges.length + ' 台') : '';
     if (typeof confirm === 'function' &&
-        !confirm('反映します：追加 ' + sum.added + '・移動 ' + sum.moved + '・削除 ' + sum.removed + ' 件。よろしいですか？')) return;
-    var payload = buildBatchPayload_(S.draft, S.baseline, S.real);
+        !confirm('反映します：追加 ' + sum.added + '・移動 ' + sum.moved + '・削除 ' + sum.removed + ' 件' + dmsg + '。よろしいですか？')) return;
+    var payload = buildBatchPayload_(S.draft, S.baseline, S.real, driverChanges);
     var tokens = { taskLinkUpdatedAt: (S.real && S.real.updatedAt), legsUpdatedAt: (S.model && S.model.legsUpdatedAt) };
-    S.saving = true; renderDraftBar_();
+    S.saving = true; S.driverWarnings = []; renderDraftBar_();
     OperatorApi.saveOperatorBatch(S.today, payload, tokens, null).then(function (res) {
       S.saving = false;
       if (res && res.ok) {
         S.draft = null; S.baseline = null; S.moveOrigin = {}; clearUndo_();
+        S.draftDrivers = {}; S.carry = {};                  // 反映できたら運転者・乗せる人の下書きも消す（最新で再初期化）
+        S.driverWarnings = (res.driverChanges && res.driverChanges.warnings) || [];
         toast('反映しました');
-        load(true);   // 最新を読み直す（未反映が消える）
+        load(true);   // 最新を読み直す（未反映が消える）。warnings は renderAll で出す
         return;
       }
       if (res && res.error === 'conflict') {
@@ -2632,9 +2754,11 @@
     var hit = (S.model && S.model.timeline || []).filter(function (c) { return c.vehicleId === vid; })[0];
     return (hit && hit.driver) || vid;
   }
-  // 列が乗せる清掃員（既定は passengers 由来の carrierMap、ヘッダー「乗せる人」で上書きした S.carry があればそれ）。
+  // 列が乗せる清掃員。下書き（S.carry）→ 保存済み（S.carryBaseline＝vehicles[].passengers）→
+  // （古い応答で passengers が無いとき）carrierMap からの推定、の順。名前は加工しない。
   function carriedCleanersOf_(vid, carrierMap) {
-    if (S.carry && S.carry[vid]) return S.carry[vid];
+    if (S.carry && Object.prototype.hasOwnProperty.call(S.carry, vid)) return S.carry[vid];
+    if (S.carryBaseline && S.carryBaseline[vid]) return S.carryBaseline[vid];
     var drv = driverOfVid_(vid), out = [];
     Object.keys(carrierMap || {}).forEach(function (c) { if (carrierMap[c] === drv) out.push(c); });
     return out;
@@ -2893,7 +3017,7 @@
 
   // リネン搬入：候補は「まだ清掃が終わっていない・未配置の物件」だけ。選んで入れる。
   function openSupplyTaskForm(col, anchor) {
-    OperatorApi.getAddCandidates(S.today, col.vehicleId).then(function (res) {
+    OperatorApi.getAddCandidates(S.today, col.vehicleId).then(captureServerBuild_).then(function (res) {
       var cands = (res && res.ok && res.linen) ? res.linen : [];
       var listHtml = cands.length
         ? '<div class="cand-list">' + cands.map(function (c, i) {
@@ -3079,7 +3203,7 @@
     return false;
   }
   function proposeLegFix(rows) {
-    return OperatorApi.getLegReorderCandidates(S.today, rows).then(function (c) {
+    return OperatorApi.getLegReorderCandidates(S.today, rows).then(captureServerBuild_).then(function (c) {
       if (c && c.ok && Array.isArray(c.candidates) && legsDiffer_(c.candidates, S.model.legs)) openLegConfirmSheet(c);
       else load(true);
     }).catch(function () { load(true); });
@@ -3382,7 +3506,7 @@
         throw new Error(board.error || 'board_error');
       }
       S.real = board;
-      if (board && board.serverBuild) S.serverBuild = board.serverBuild;   // ?debug=1 の隅表示
+      rebuildVehicleBaseline_();     // 保存済みの運転者・乗せる人（vehicles[].driver/passengers）を控える
       var fromApi = candidatesFromApi_(cand);
       if (fromApi) S.candidates = fromApi;
       rebuildModel();
@@ -3548,7 +3672,6 @@
         ok: true,
         date: date,
         updatedAt: String(Date.now()),
-        serverBuild: 'mock',   // ?debug=1 の隅表示（本番は GAS が返す）
         vehicles: [
           { vehicleId: '車A', slot: 'AM', driver: 'ドライバーA', passengers: ['清掃員W', '清掃員Y'] },
           { vehicleId: '車B', slot: 'AM', driver: 'ドライバーB', passengers: ['清掃員X'] },
@@ -3691,19 +3814,6 @@
         s.updatedAt = String(Date.now());
         return resolve({ ok: true, saved: { crew: (crew || []).length, route: (route || []).length, movements: (movements || []).length }, updatedAt: s.updatedAt });
       },
-      // 運転者の変更（仮の契約）。expectedUpdatedAt が古ければ競合。成功なら該当車の driver を差し替え。
-      saveVehicleDriver: function (date, vehicleId, driver, expectedUpdatedAt) {
-        var s = ensure();
-        if (s._conflictNext) { s._conflictNext = false; return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(Date.now()), serverBuild: 'mock' }); }
-        if (expectedUpdatedAt != null && String(expectedUpdatedAt) !== String(s.updatedAt)) {
-          return resolve({ ok: false, error: 'conflict', currentUpdatedAt: String(s.updatedAt), serverBuild: 'mock' });
-        }
-        var vid = String(vehicleId || '').trim(), hit = false;
-        (s.vehicles || []).forEach(function (v) { if (String(v.vehicleId || '').trim() === vid) { v.driver = String(driver || '').trim(); hit = true; } });
-        if (!hit) return resolve({ ok: false, error: 'not_found', serverBuild: 'mock' });
-        s.updatedAt = String(Date.now());
-        return resolve({ ok: true, vehicleId: vid, driver: String(driver || '').trim(), updatedAt: s.updatedAt, serverBuild: 'mock' });
-      },
       orderLinenTask: function (date, code, driver) {
         code = String(code || '').trim(); if (!code) return resolve({ ok: false, error: 'property_required' });
         linen[code] = { status: LINEN_ORDERED, assignedDriver: driver || '' };
@@ -3809,7 +3919,7 @@
       getLegReorderCandidates: function (date, asgArg) {
         ensure();
         var res = buildLegCandidatesFromAssignments_(asgArg || assignments, legs);
-        return resolve({ ok: true, date: date, candidates: res.candidates, excludedManual: res.excludedManual });
+        return resolve({ ok: true, date: date, candidates: res.candidates, excludedManual: res.excludedManual, serverBuild: 'mock' });
       },
       getOperatorTimelineInit: function (date) {
         var s = ensure(); rebuildDerived(s);
@@ -3822,7 +3932,7 @@
         var s = ensure();
         var real = { assignments: asgArg || assignments, legs: legs, route: s.route, movements: s.movements };
         var c = buildAddCandidates_(real);   // 未清掃は停車 status が完了でないもの（モック）
-        return resolve({ ok: true, date: date, move: c.move, linen: c.linen, warehouseReturn: c.warehouseReturn });
+        return resolve({ ok: true, date: date, move: c.move, linen: c.linen, warehouseReturn: c.warehouseReturn, serverBuild: 'mock' });
       },
       getHistory: function () {
         return resolve({ ok: true, items: [
@@ -3869,6 +3979,8 @@
       vehicleLabelParts_: vehicleLabelParts_,
       driverChoices_: driverChoices_,
       isDebug_: isDebug_,
+      sameNameSet_: sameNameSet_,
+      buildDriverChanges_: buildDriverChanges_,
       buildVehicleTimeline_: buildVehicleTimeline_,
       mergeTimelineItems_: mergeTimelineItems_,
       normalizeTimeline_: normalizeTimeline_,
