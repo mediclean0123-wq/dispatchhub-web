@@ -1,0 +1,168 @@
+/*
+ * shared-ui.css — 全画面で共通に使うデザイントークンと部品の土台。
+ *
+ * 設計の正本：cleaninghub `docs/plans/2026-12-10-ui-unification-guide.md`（§2）。
+ *   色は3軸に分ける（§2-1）：状態 = 地色＋左ボーダー／種類 = 枠線・アイコン／清掃員 = 背景色（名前で固定）。
+ *   カード・バッジ・ボタン・ステッパー（①②③）を共通部品にする（§2-4）。
+ *   ヘッダーは現場系 = 緑／事務系 = 紺（§1-1・§2-1）。
+ *   ボタンの語：まとめ保存 =「反映」／1件保存 =「保存」。取消 =「キャンセル」／破壊的 = 赤枠（§2-4）。
+ *
+ * このファイルは「土台」で、既存画面（operator/board/pc-admin/driver/cleaner）は読み込まない。
+ * 読み込まない限り何も変わらない。クラス名はすべて u- 接頭辞で、既存クラスと衝突しない。
+ *
+ * 公開リポジトリのため、社内情報（物件名・住所・個人名など）は入れない（トークン・部品のみ）。
+ */
+
+:root {
+  /* ── 色・軸1：状態（status）= カードの地色＋左ボーダー ────────────── */
+  /* 各状態に「線の色」と「淡い地色」の2つ。見せ方は左ボーダー＋淡い地色に統一（§2-4）。*/
+  --st-todo:         #9aa0a6; --st-todo-bg:     #f2f3f4;  /* 未指示 */
+  --st-assigned:     #d9a300; --st-assigned-bg: #fff6d9;  /* 指示済み */
+  --st-moving:       #1a73e8; --st-moving-bg:   #e8f0fe;  /* 移動中 */
+  --st-arrived:      #8a5a2b; --st-arrived-bg:  #f5ece1;  /* 到着 */
+  --st-done:         #00a84f; --st-done-bg:     #e6f6ec;  /* 完了 */
+  --st-problem:      #d33b3b; --st-problem-bg:  #fde8e8;  /* 問題（画面ごとの追加状態）*/
+
+  /* ── 色・軸2：タスク種類（type）= 枠線とアイコン（地色とは干渉させない）── */
+  --type-move:   #1a73e8;  /* 移動タスク */
+  --type-return: #6b7280;  /* 倉庫に戻る */
+  --type-linen:  #8e24aa;  /* リネン搬入 */
+
+  /* ── 色・軸3：清掃員（cleaner）= 背景色（名前ハッシュで固定。shared-utils.js と対応）── */
+  --cleaner-1: #e3f2fd;
+  --cleaner-2: #e8f5e9;
+  --cleaner-3: #fff3e0;
+  --cleaner-4: #f3e5f5;
+  --cleaner-5: #e0f7fa;
+  --cleaner-6: #fce4ec;
+  --cleaner-7: #f9fbe7;
+  --cleaner-8: #ede7f6;
+
+  /* ── ヘッダー：現場系 = 緑／事務系 = 紺 ───────────────────────────── */
+  --header-field:    #00a84f;  /* operator / cleaner など現場系 */
+  --header-office:   #16315a;  /* board / pc-admin など事務系 */
+  --header-fg:       #ffffff;
+
+  /* ── 文字・余白の共通トークン ─────────────────────────────────────── */
+  --fs:        15px;   /* 本文の基準サイズ */
+  --fs-sm:     13px;
+  --fs-lg:     17px;
+  --gap:       8px;    /* セクション・項目間の基準すきま */
+  --card-pad:  10px;   /* カードの内側余白 */
+  --radius:    8px;
+
+  /* ── ボタンの色（役割で固定）──────────────────────────────────────── */
+  --btn-primary:   #00a84f;  /* 保存・反映（緑）*/
+  --btn-primary-fg:#ffffff;
+  --btn-add:       #1a73e8;  /* ＋ここに追加（青・破線）*/
+  --btn-cancel:    #6b7280;  /* キャンセル（灰）*/
+  --btn-danger:    #d33b3b;  /* 破壊的操作（赤枠）*/
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+ * ヘッダー
+ * ════════════════════════════════════════════════════════════════════ */
+.u-header {
+  display: flex; align-items: center; gap: var(--gap);
+  padding: var(--gap) 12px; color: var(--header-fg);
+  font-size: var(--fs-lg); font-weight: 700;
+}
+.u-header--field  { background: var(--header-field); }
+.u-header--office { background: var(--header-office); }
+
+/* ══════════════════════════════════════════════════════════════════════
+ * カード（1行＝1項目）：左に状態の縦ボーダー＋淡い地色、本文、右に操作。
+ *   種類は枠線/アイコン、清掃員は背景色（それぞれ別軸で重ねられる）。
+ * ════════════════════════════════════════════════════════════════════ */
+.u-card {
+  display: flex; align-items: center; gap: var(--gap);
+  padding: var(--card-pad);
+  border: 1px solid #e0e0e0;
+  border-left: 4px solid var(--st-todo);
+  border-radius: var(--radius);
+  background: #fff;
+  font-size: var(--fs);
+}
+.u-card__body { flex: 1 1 auto; min-width: 0; }
+.u-card__actions { flex: 0 0 auto; display: flex; gap: 6px; }
+
+/* 状態（軸1）：左ボーダー色＋淡い地色 */
+.u-card--todo     { border-left-color: var(--st-todo);     background: var(--st-todo-bg); }
+.u-card--assigned { border-left-color: var(--st-assigned); background: var(--st-assigned-bg); }
+.u-card--moving   { border-left-color: var(--st-moving);   background: var(--st-moving-bg); }
+.u-card--arrived  { border-left-color: var(--st-arrived);  background: var(--st-arrived-bg); }
+.u-card--done     { border-left-color: var(--st-done);     background: var(--st-done-bg); }
+.u-card--problem  { border-left-color: var(--st-problem);  background: var(--st-problem-bg); }
+
+/* 種類（軸2）：外枠とアイコン色だけで表し、状態の地色を上書きしない */
+.u-card--type-move   { outline: 2px solid var(--type-move);   outline-offset: -1px; }
+.u-card--type-return { outline: 2px dashed var(--type-return); outline-offset: -1px; }
+.u-card--type-linen  { outline: 2px solid var(--type-linen);  outline-offset: -1px; }
+
+/* 清掃員（軸3）：背景色（状態の地色を使わない清掃員カードで用いる）*/
+.u-cleaner-1 { background: var(--cleaner-1); }
+.u-cleaner-2 { background: var(--cleaner-2); }
+.u-cleaner-3 { background: var(--cleaner-3); }
+.u-cleaner-4 { background: var(--cleaner-4); }
+.u-cleaner-5 { background: var(--cleaner-5); }
+.u-cleaner-6 { background: var(--cleaner-6); }
+.u-cleaner-7 { background: var(--cleaner-7); }
+.u-cleaner-8 { background: var(--cleaner-8); }
+
+/* ══════════════════════════════════════════════════════════════════════
+ * バッジ：順番バッジ（丸・番号）と件数バッジ（数字＋単位）を別部品に（§2-4）。
+ * ════════════════════════════════════════════════════════════════════ */
+.u-badge-seq {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.6rem; height: 1.6rem; border-radius: 50%;
+  background: var(--header-field); color: #fff;
+  font-size: var(--fs-sm); font-weight: 700; flex: 0 0 auto;
+}
+.u-badge-count {
+  display: inline-flex; align-items: baseline; gap: 2px;
+  font-weight: 700; color: var(--header-office);
+}
+.u-badge-count__num  { font-size: var(--fs-lg); }
+.u-badge-count__unit { font-size: var(--fs-sm); }
+
+/* ══════════════════════════════════════════════════════════════════════
+ * ボタン：役割で色と語を固定。
+ *   保存（1件保存）／反映（まとめ保存）= 緑、追加 = 青・破線、取消 = 灰、破壊的 = 赤枠。
+ * ════════════════════════════════════════════════════════════════════ */
+.u-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  padding: 6px 12px; border-radius: var(--radius);
+  border: 1px solid transparent; background: #fff;
+  font-size: var(--fs); font-weight: 600; cursor: pointer;
+}
+.u-btn--save,
+.u-btn--reflect { background: var(--btn-primary); color: var(--btn-primary-fg); border-color: var(--btn-primary); }
+.u-btn--reflect { font-weight: 700; }                 /* まとめて反映は少し強調 */
+.u-btn--add     { background: #fff; color: var(--btn-add); border: 1px dashed var(--btn-add); }
+.u-btn--cancel  { background: #fff; color: var(--btn-cancel); border-color: var(--btn-cancel); }
+.u-btn--danger  { background: #fff; color: var(--btn-danger); border: 1px solid var(--btn-danger); }
+.u-btn:disabled { opacity: .5; cursor: default; }
+
+/* ══════════════════════════════════════════════════════════════════════
+ * ステッパー（①②③ の流れ表示）：丸番号＋短い名前を横並び、現在地を強調（§2-3）。
+ *   ① 清掃員アサイン ／ ② ドライバーアサイン ／ ③ 移動タスク割り振り
+ * ════════════════════════════════════════════════════════════════════ */
+.u-stepper {
+  display: flex; align-items: center; gap: var(--gap);
+  padding: var(--gap) 12px; font-size: var(--fs);
+}
+.u-step {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: #9aa0a6;                          /* 非現在は淡色 */
+}
+.u-step__num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.6rem; height: 1.6rem; border-radius: 50%;
+  border: 2px solid currentColor; font-weight: 700; font-size: var(--fs-sm);
+}
+.u-step__name { white-space: nowrap; }
+.u-step.is-current {
+  color: var(--header-field); font-weight: 700;   /* 現在地を強調 */
+}
+.u-step.is-current .u-step__num { background: var(--header-field); color: #fff; border-color: var(--header-field); }
+.u-step__sep { color: #cfcfcf; }                   /* ステップ間の区切り（›）*/
