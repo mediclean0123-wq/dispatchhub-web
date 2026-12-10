@@ -31,7 +31,7 @@
     body {
       font-family: -apple-system, "Hiragino Sans", "Meiryo", sans-serif;
       background: var(--bg); color: var(--fg); font-size: 15px; min-height: 100vh;
-      padding-bottom: 5.5rem; overflow-x: hidden;
+      padding-bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px)); overflow-x: hidden;
     }
     button, select { font-family: inherit; }
 
@@ -104,39 +104,40 @@
     .lane-switch button.active { background: var(--green); border-color: var(--green); color: #fff; }
     .lane[hidden] { display: none; }
 
-    /* ── 清掃員レーン（担当・順番） ── */
-    .clane { padding: 0.7rem 0.6rem; display: flex; flex-direction: column; gap: 0.8rem; }
+    /* ── 清掃員レーン（担当・順番）：1物件1行でコンパクトに（10件以上見える目安） ── */
+    .clane { padding: 0.4rem 0.5rem; display: flex; flex-direction: column; gap: 0.45rem; }
     .clane-group {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
     }
     .clane-head {
-      display: flex; align-items: center; gap: 0.5rem;
-      padding: 0.55rem 0.65rem; background: #eef7f0; border-bottom: 1px solid var(--border);
-      font-weight: bold; font-size: 0.9rem;
+      display: flex; align-items: center; gap: 0.4rem;
+      padding: 0.3rem 0.5rem; background: #eef7f0; border-bottom: 1px solid var(--border);
+      font-weight: bold; font-size: 0.84rem;
     }
     .clane-head.unassigned { background: #fde8e8; color: var(--red); }
-    .clane-count { font-size: 0.72rem; color: var(--muted); font-weight: normal; }
+    .clane-count { font-size: 0.8rem; color: var(--muted); font-weight: normal; }
+    /* 1行：[順番] 物件名（可変・2行まで折り返し） [担当プルダウン] [▲▼] を横並び */
     .casg {
-      display: flex; align-items: flex-start; gap: 0.5rem;
-      padding: 0.55rem 0.65rem; border-top: 1px solid #f0f0f0;
+      display: flex; align-items: center; gap: 0.35rem;
+      padding: 0.28rem 0.45rem; border-top: 1px solid #f0f0f0;
     }
     .casg:first-child { border-top: none; }
     .casg.dragging { opacity: 0.4; }
     .casg.drag-over { border-top: 2px solid var(--blue); }
     .casg-seq {
-      flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+      flex: 0 0 auto; width: 1.3rem; height: 1.3rem; border-radius: 50%;
       background: #eef1f4; color: var(--muted); font-size: 0.8rem; font-weight: bold;
       display: flex; align-items: center; justify-content: center; cursor: grab;
     }
-    .casg-body { flex: 1 1 auto; min-width: 0; }
-    .casg-prop { font-size: 0.88rem; font-weight: bold; }
-    .casg-lead { margin-top: 0.3rem; }
+    .casg-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 0.35rem; }
+    .casg-prop { flex: 1 1 auto; min-width: 0; font-size: 0.84rem; font-weight: bold; word-break: break-word; line-height: 1.2; }
+    .casg-lead { flex: 0 0 auto; }
     .casg-lead select {
-      width: 100%; max-width: 12rem; border: 1px solid var(--border); border-radius: 8px;
-      padding: 0.35rem 0.4rem; font-size: 0.82rem; background: #fff;
+      max-width: 8rem; border: 1px solid var(--border); border-radius: 7px;
+      padding: 0.25rem 0.3rem; font-size: 0.8rem; background: #fff;
     }
     .casg-lead select.inactive { color: var(--muted); }
-    .casg-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem; }
+    .casg-actions { flex: 0 0 auto; display: flex; flex-direction: row; gap: 0.2rem; }
 
     /* ── レッグ（清掃員の移動）セクション（車・ドライバー側に表示） ── */
     .legs-section { padding: 0 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.8rem; }
@@ -185,22 +186,22 @@
       display: flex; flex-direction: column;
     }
     /* 列の名前バー（ドライバー名）は列の中で上に固定：縦に長くても誰の列か分かる */
-    .tl-col .veh-head { position: sticky; top: 0; z-index: 2; padding: 0.45rem 0.55rem; gap: 0.35rem; }
+    .tl-col .veh-head { position: sticky; top: 0; z-index: 2; padding: 0.3rem 0.45rem; gap: 0.25rem; }
     .tl-col.is-editing { border-color: var(--green); box-shadow: 0 0 0 2px rgba(0,168,79,.35); }
     .tl-col.is-editing .veh-head { background: #e9f8ef; }
-    .tl-col .veh-name { font-size: 0.86rem; }
-    .tl-col .veh-driver { font-size: 0.78rem; }
-    .veh-acts { margin-left: auto; display: flex; gap: 0.25rem; }
+    .tl-col .veh-name { font-size: 0.82rem; }
+    .tl-col .veh-driver { font-size: 0.8rem; }
+    .veh-acts { margin-left: auto; display: flex; gap: 0.2rem; }
     .col-carry-btn, .col-add-btn {
       border: 1px solid var(--green); background: #fff; color: var(--green);
-      border-radius: 999px; padding: 0.2rem 0.45rem; font-size: 0.72rem; font-weight: bold; cursor: pointer; white-space: nowrap;
+      border-radius: 999px; padding: 0.14rem 0.4rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; white-space: nowrap;
     }
     .tl-items { display: flex; flex-direction: column; padding: 0.1rem 0; min-height: 2rem; }
-    /* T2c：1画面に5〜6件入るよう詰める。左端の色帯＝状態（未反映は tl-new で黄色帯＋点）。 */
+    /* 2段カードで縦を詰める。左端の色帯＝状態（未反映は tl-new で黄色帯＋点）。 */
     .tl-item {
-      display: flex; align-items: center; gap: 0.35rem;
-      padding: 0.3rem 0.4rem; border-left: 4px solid #cfd8dc; border-radius: 6px;
-      margin: 0.2rem 0.3rem; background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,.05);
+      display: flex; flex-direction: column; gap: 0.05rem;
+      padding: 0.12rem 0.35rem; border-left: 4px solid #cfd8dc; border-radius: 6px;
+      margin: 0.1rem 0.28rem; background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,.05);
     }
     .tl-item.is-manual { background: var(--manual); }
     .tl-item.st-cand    { border-left-color: var(--amber); }
@@ -211,27 +212,26 @@
     /* 未反映は札をやめ、カード左端の黄色帯＋清掃員名の前の小さな点で示す */
     .tl-item.tl-new { border-left-color: var(--amber); }
     .tl-item.tl-new .tl-cleaner::before { content: '●'; color: var(--amber); font-size: 0.6rem; margin-right: 0.2rem; vertical-align: middle; }
-    /* 順番番号（直接入力で並べ替え＝案B）。小さめだがタップできる大きさ */
+    /* 1段目＝番号＋清掃員名（＋待機）＋右端× */
+    .tl-head { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
+    /* 順番番号（直接入力で並べ替え）。小さめだがタップできる大きさ */
     .tl-num {
-      flex: 0 0 auto; width: 1.7rem; height: 1.7rem; text-align: center;
+      flex: 0 0 auto; width: 1.5rem; height: 1.4rem; text-align: center;
       border: 1px solid var(--border); border-radius: 6px; background: #eef4ff; color: var(--blue);
-      font-size: 0.82rem; font-weight: bold; padding: 0; -moz-appearance: textfield;
+      font-size: 0.8rem; font-weight: bold; padding: 0; -moz-appearance: textfield;
     }
     .tl-num::-webkit-outer-spin-button, .tl-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-    .tl-body { flex: 1 1 auto; min-width: 0; cursor: pointer; line-height: 1.2; }
-    /* 1段目＝清掃員名（＋待機）。2段目＝出発、3段目＝→到着。各物件名はその段の中だけで省略（…）。 */
-    .tl-line1 { display: flex; align-items: center; gap: 0.25rem; }
-    .tl-cleaner { font-size: 0.72rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tl-from, .tl-to { font-size: 0.9rem; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tl-to { color: #111; }
-    .tl-route2 {
-      font-size: 0.88rem; font-weight: bold; line-height: 1.2; word-break: break-word;
-      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    .tl-cleaner { flex: 1 1 auto; min-width: 0; font-size: 0.8rem; color: var(--muted);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* 2段目＝「出発 → 到着」を1つの文として最大2行で折り返す（… で切らない）。動きは本文（cardText）。 */
+    .tl-route-line {
+      flex: 1 1 auto; min-width: 0; font-size: 0.84rem; font-weight: bold; color: #111; line-height: 1.15; word-break: break-word;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer;
     }
-    .tl-arrow { color: var(--blue); margin-right: 0.1rem; }
-    .tl-wait { font-size: 0.64rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.05rem 0.35rem; }
+    .tl-arrow { color: var(--blue); margin: 0 0.05rem; }
+    .tl-wait { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.05rem 0.35rem; }
     .tl-remove {
-      flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border: none; background: transparent;
+      flex: 0 0 auto; width: 1.4rem; height: 1.4rem; border: none; background: transparent;
       color: var(--muted); font-size: 1rem; line-height: 1; cursor: pointer;
     }
     .tl-remove:active { color: var(--red); }
@@ -250,42 +250,42 @@
     }
     .draft-bar[hidden] { display: none; }
     .draft-bar-text { flex: 1 1 auto; font-weight: bold; color: #9a3412; }
-    .draft-reflect { border: 1px solid var(--green); background: var(--green); color: #fff; border-radius: 8px; padding: 0.35rem 0.7rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
+    .draft-reflect { border: 1px solid var(--green); background: var(--green); color: #fff; border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
     .draft-reflect:disabled { border-color: var(--border); background: #f3f4f6; color: var(--muted); cursor: default; }
-    .draft-discard { border: 1px solid var(--red); background: #fff; color: var(--red); border-radius: 8px; padding: 0.35rem 0.7rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
-    .draft-undo { border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 8px; padding: 0.35rem 0.6rem; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
+    .draft-discard { border: 1px solid var(--red); background: #fff; color: var(--red); border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
+    .draft-undo { border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 8px; padding: 0.3rem 0.55rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
     /* T2c：候補プール（清掃員チップ＋清掃員ごとのまとまり） */
     .chip-row { display: flex; gap: 0.4rem; overflow-x: auto; padding: 0.2rem 0 0.5rem; -webkit-overflow-scrolling: touch; }
     .chip {
       flex: 0 0 auto; border: 1px solid var(--border); background: #fff; color: #444;
-      border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; white-space: nowrap;
+      border-radius: 999px; padding: 0.22rem 0.6rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; white-space: nowrap;
     }
     .chip.active { background: var(--green); border-color: var(--green); color: #fff; }
-    .pool-group { margin: 0.3rem 0 0.6rem; }
-    .pool-area { font-size: 0.74rem; font-weight: bold; color: var(--muted); margin: 0.4rem 0 0.25rem; }
-    .pool-cleaner-head { font-size: 0.78rem; font-weight: bold; color: #333; background: #f3f5f8; border-radius: 6px; padding: 0.2rem 0.45rem; margin: 0.35rem 0 0.25rem; }
+    .pool-group { margin: 0.25rem 0 0.45rem; }
+    .pool-area { font-size: 0.8rem; font-weight: bold; color: var(--muted); margin: 0.3rem 0 0.2rem; }
+    .pool-cleaner-head { font-size: 0.8rem; font-weight: bold; color: #333; background: #f3f5f8; border-radius: 6px; padding: 0.18rem 0.4rem; margin: 0.3rem 0 0.2rem; }
     /* 担当（乗せる清掃員）の区切り見出し。上＝このドライバー、下＝他のドライバー */
-    .pool-section-head { font-size: 0.82rem; font-weight: bold; color: var(--green); margin: 0.6rem 0 0.3rem; padding-top: 0.3rem; border-top: 1px solid var(--border); }
+    .pool-section-head { font-size: 0.82rem; font-weight: bold; color: var(--green); margin: 0.45rem 0 0.25rem; padding-top: 0.25rem; border-top: 1px solid var(--border); }
     .pool-section-head.other { color: #9a3412; }
     .pool-section-head:first-child { border-top: none; padding-top: 0; }
     .pool-pick {
-      display: flex; align-items: center; gap: 0.5rem; width: 100%; text-align: left;
-      border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 0.5rem 0.55rem; margin-bottom: 0.35rem;
-      font-size: 0.85rem; cursor: pointer; min-height: 2.75rem;
+      display: flex; align-items: center; gap: 0.45rem; width: 100%; text-align: left;
+      border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 0.35rem 0.5rem; margin-bottom: 0.25rem;
+      font-size: 0.84rem; cursor: pointer; min-height: 2.2rem;
     }
     .pool-pick:active { background: #eef4ff; }
     .pool-pick.picked { border-color: var(--green); background: #f1fbf4; }
     .pool-badge {
-      flex: 0 0 auto; width: 1.7rem; height: 1.7rem; border-radius: 50%;
-      display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.85rem;
+      flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.82rem;
     }
     .pool-badge.in  { background: var(--green); color: #fff; }
     .pool-badge.add { background: #eef4ff; color: var(--blue); }
-    .pool-owner { flex: 0 0 auto; font-size: 0.68rem; font-weight: bold; color: #9a3412; background: #fff4e5; border-radius: 999px; padding: 0.15rem 0.4rem; }
+    .pool-owner { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #9a3412; background: #fff4e5; border-radius: 999px; padding: 0.1rem 0.4rem; }
     .pool-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-    .pool-cleaner { font-size: 0.74rem; color: var(--muted); }
-    .pool-route { font-weight: bold; word-break: break-word; }
-    .pool-wait { flex: 0 0 auto; font-size: 0.68rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.1rem 0.4rem; }
+    .pool-cleaner { font-size: 0.8rem; color: var(--muted); }
+    .pool-route { font-size: 0.84rem; font-weight: bold; word-break: break-word; }
+    .pool-wait { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.08rem 0.4rem; }
     /* T2c：「乗せる人」複数選択シート */
     .carry-list { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.4rem 0; }
     .carry-row { display: flex; align-items: center; gap: 0.5rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.6rem; font-size: 0.9rem; }
@@ -357,11 +357,11 @@
     .quick-order:active { background: #dce9ff; }
     .quick-order.is-ordered { background: #e8f8ee; border-color: #bfe8cf; color: var(--green); cursor: default; }
     .quick-order:disabled { opacity: 1; }
-    .reorder-pair { display: flex; gap: 0.25rem; }
+    .reorder-pair { display: flex; gap: 0.2rem; }
     .reorder-btn {
-      flex: 1 1 0; border: 1px solid var(--border); background: #fff; color: #444;
-      border-radius: 8px; min-width: 2.4rem; min-height: 2.2rem; font-size: 1rem;
-      cursor: pointer; line-height: 1;
+      flex: 0 0 auto; border: 1px solid var(--border); background: #fff; color: #444;
+      border-radius: 6px; min-width: 1.7rem; min-height: 1.7rem; font-size: 0.86rem;
+      cursor: pointer; line-height: 1; padding: 0;
     }
     .reorder-btn:active { background: #eef4ff; border-color: var(--blue); }
     .reorder-btn:disabled { opacity: 0.3; cursor: default; }
@@ -396,14 +396,13 @@
     .bottombar {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
       background: #fff; border-top: 1px solid var(--border);
-      display: flex; gap: 0.5rem; padding: 0.55rem 0.7rem;
-      padding-bottom: calc(0.55rem + env(safe-area-inset-bottom, 0px));
+      display: flex; gap: 0.4rem; padding: 0.35rem 0.6rem;
+      padding-bottom: calc(0.35rem + env(safe-area-inset-bottom, 0px));
     }
     .bottombar button {
-      flex: 1 1 0; border: none; border-radius: 10px; padding: 0.7rem 0.4rem;
-      font-size: 0.86rem; font-weight: bold; cursor: pointer; color: #fff;
+      flex: 1 1 0; border: none; border-radius: 8px; padding: 0.45rem 0.4rem;
+      font-size: 0.82rem; font-weight: bold; cursor: pointer; color: #fff;
     }
-    .btn-phone { background: var(--purple); }
     .btn-history { background: #455a64; }
 
     /* ── モーダル（下から出るシート） ── */
@@ -423,7 +422,7 @@
     .sheet-sub { font-size: 0.8rem; color: var(--muted); margin-top: -0.5rem; margin-bottom: 0.8rem; }
     .sheet-close { border: none; background: #eef1f4; border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.9rem; cursor: pointer; }
 
-    .sheet-sec-title { font-size: 0.78rem; font-weight: bold; color: var(--muted); margin: 0.9rem 0 0.4rem; }
+    .sheet-sec-title { font-size: 0.8rem; font-weight: bold; color: var(--muted); margin: 0.7rem 0 0.35rem; }
     .opt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
     .opt-btn {
       border: 1px solid var(--border); background: #fafbfc; border-radius: 10px;
@@ -493,7 +492,7 @@
     .samplebar button.active { background: var(--amber); color: #222; border-color: var(--amber); font-weight: bold; }
 
     .toast {
-      position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%);
+      position: fixed; left: 50%; bottom: 1.4rem; transform: translateX(-50%);
       background: #323232; color: #fff; padding: 0.6rem 1rem; border-radius: 999px;
       font-size: 0.85rem; z-index: 50; opacity: 0; transition: opacity 0.2s; pointer-events: none;
       max-width: 90%; text-align: center;
@@ -560,8 +559,8 @@
   </div>
 
   <!-- 下部バー -->
+  <!-- 下部バー：変更履歴（モックのみ）。電話指示ボタンは廃止（動きの追加は「＋候補」から） -->
   <div class="bottombar" id="bottombar" hidden>
-    <button class="btn-phone" id="btn-phone">📞 電話指示（動きを追加）</button>
     <button class="btn-history" id="btn-history" hidden>🕒 変更履歴</button>
   </div>
 
@@ -2227,8 +2226,10 @@
     return g;
   }
 
-  // 下書きの1タスク行（T2c：行き先が読める3段）。1段目＝番号＋清掃員名、2段目＝出発、3段目＝→到着。
-  // 物件名は各段の中だけで省略（…）。未反映は札ではなくカード左端の帯（.tl-new）で示す。
+  // 下書きの1タスク行（2段・縦を詰める）。
+  //   1段目＝番号バッジ＋清掃員名（小さめ）＋（待機）＋右端に×。
+  //   2段目＝「出発 → 到着」を1つの文として最大2行で折り返す（… で切らない）。
+  //   動き（leg 以外）は 1段目に番号＋本文（cardText）を流す（× は付かない）。
   function renderTaskRow_(col, key, idx, refMap) {
     var vid = col.vehicleId;
     var it = (S.draft && S.draft.items[key]) || {};
@@ -2248,30 +2249,36 @@
       afterDraftChange_();
     });
 
-    var body = document.createElement('div');
-    body.className = 'tl-body';
-    if (it.kind === 'leg') {
-      body.innerHTML =
-        '<div class="tl-line1"><span class="tl-cleaner">' + esc(it.cleaner || '清掃員') + '</span>' +
-          (it.waiting ? '<span class="tl-wait">待機</span>' : '') + '</div>' +
-        '<div class="tl-from">' + esc(it.fromPlace || '—') + '</div>' +
-        '<div class="tl-to"><span class="tl-arrow">→</span> ' + esc(it.toPlace || '—') + '</div>';
-    } else {
-      body.innerHTML = '<div class="tl-route2">' + esc(it.cardText || '') + '</div>' +
-        (it.waiting ? '<div class="tl-line1"><span class="tl-wait">待機</span></div>' : '');
-    }
-    body.addEventListener('click', function () { openTimelineItemByKey_(col, key, refMap); });
+    var head = document.createElement('div');
+    head.className = 'tl-head';
+    head.appendChild(num);
 
-    row.appendChild(num);
-    row.appendChild(body);
-
-    // 移動候補（leg）は × で外せる。別の列から移してきたもの（origin あり）は元の列・位置へ戻す。
     if (it.kind === 'leg') {
+      var cl = document.createElement('span');
+      cl.className = 'tl-cleaner'; cl.textContent = it.cleaner || '清掃員';
+      head.appendChild(cl);
+      if (it.waiting) { var w = document.createElement('span'); w.className = 'tl-wait'; w.textContent = '待機'; head.appendChild(w); }
       var del = document.createElement('button');
       del.type = 'button'; del.className = 'tl-remove'; del.textContent = '×';
       del.setAttribute('aria-label', '外す／元の列に戻す');
       del.addEventListener('click', function (e) { e.stopPropagation(); draftRestoreOrigin_(S.draft, key, S.moveOrigin); afterDraftChange_(); });
-      row.appendChild(del);
+      head.appendChild(del);
+      head.addEventListener('click', function (e) { if (e.target === num || e.target === del) return; openTimelineItemByKey_(col, key, refMap); });
+      row.appendChild(head);
+
+      var line2 = document.createElement('div');
+      line2.className = 'tl-route-line';
+      line2.innerHTML = esc(it.fromPlace || '—') + ' <span class="tl-arrow">→</span> ' + esc(it.toPlace || '—');
+      line2.addEventListener('click', function () { openTimelineItemByKey_(col, key, refMap); });
+      row.appendChild(line2);
+    } else {
+      // 動き：番号の右に本文（最大2行で折り返し）。× は付けない。
+      var main = document.createElement('span');
+      main.className = 'tl-route-line'; main.textContent = it.cardText || '';
+      head.appendChild(main);
+      if (it.waiting) { var w2 = document.createElement('span'); w2.className = 'tl-wait'; w2.textContent = '待機'; head.appendChild(w2); }
+      head.addEventListener('click', function (e) { if (e.target === num) return; openTimelineItemByKey_(col, key, refMap); });
+      row.appendChild(head);
     }
     return row;
   }
@@ -2715,7 +2722,7 @@
       opts += '<option value="' + esc(lane.staff) + '" selected>' + esc(lane.staff) + '</option>';
     }
     var inactive = (b.cleanerCandidates || []).some(function (c) { return c.name === lane.staff && !c.active; });
-    body.innerHTML = '<div class="casg-prop">物件〔' + esc(a.propertyName || '—') + '〕</div>' +
+    body.innerHTML = '<div class="casg-prop">' + esc(a.propertyName || '—') + '</div>' +
       '<div class="casg-lead"><select class="lead-select' + (inactive ? ' inactive' : '') + '">' + opts + '</select></div>';
     body.querySelector('.lead-select').addEventListener('change', function () { changeCleanerLead(a, this.value); });
 
@@ -3115,7 +3122,8 @@
       renderAll();
       $('loading-view').hidden = true;
       $('app').hidden = false;
-      $('bottombar').hidden = false;
+      // 下部バーは中身（変更履歴＝モックのみ）があるときだけ出す。電話指示ボタンは廃止。
+      $('bottombar').hidden = $('btn-history').hidden;
     }).catch(function (err) {
       if (!silent) showError('ボードを読み込めませんでした（' + (err && err.message || '不明') + '）');
     });
@@ -3157,7 +3165,6 @@
   //  イベント
   // ═══════════════════════════════════════════════════════════════════
   function wireEvents() {
-    $('btn-phone').addEventListener('click', function () { openMovementSheet(null); });
     $('btn-history').addEventListener('click', openHistorySheet);
 
     // 要対応の「確認」（本番に ack API が無いので画面内で隠す）
