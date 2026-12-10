@@ -198,6 +198,12 @@
       text-decoration: none;
     }
     .photo-url-empty { color: var(--muted); opacity: 0.7; font-size: 0.9rem; }
+    .btn-photo-url-copy {
+      display: inline-block; padding: 0.45rem 0.9rem; margin-left: 0.4rem;
+      background: #fff; color: var(--green); border: 1px solid var(--green);
+      border-radius: 8px; font-size: 0.9rem; font-weight: bold;
+      cursor: pointer;
+    }
 
     /* ── CARRY タスク ── */
     .task-item {
@@ -445,6 +451,11 @@
     .veh-role { font-weight: bold; color: #1b5e20; min-width: 4.5rem; }
     .veh-name { font-weight: bold; }
     .veh-meta { color: var(--muted); font-size: 0.85rem; }
+    .vehicle-banner-note {
+      background: #f2f3f4; border: 1px solid var(--border);
+      border-radius: 10px; padding: 0.6rem 1rem;
+      font-size: 0.9rem; color: #6b7280;
+    }
   </style>
 </head>
 <body>
@@ -531,6 +542,8 @@
       photoOpen:           '写真を開く',
       photoUrlBtn:         '写真URL',
       photoUrlEmpty:       '写真URL未設定',
+      photoUrlCopy:        'URLをコピー',
+      photoUrlCopied:      'コピーしました！',
       carryTasks:          '📦 CARRYタスク',
       timeTasks:           '⏰ TIMEタスク',
       workTasks:           '📝 WORKタスク',
@@ -625,6 +638,7 @@
       vehicleLocationPARKING_METER:    'P メーター',
       vehicleLocationNEARBY_PARKING:   '近隣駐車場',
       vehicleLocationIN_SERVICE:       '稼働中',
+      vehicleNoneToday:                '本日は車の割り当てはありません',
 
       // ALMOST ボタン / 引き継ぎメモ / 車割りバナー（C1）
       btnAlmost:           '⏳ あと20分',
@@ -691,6 +705,8 @@
       photoOpen:           'View photos',
       photoUrlBtn:         'Photos',
       photoUrlEmpty:       'No photo URL set',
+      photoUrlCopy:        'Copy URL',
+      photoUrlCopied:      'Copied!',
       carryTasks:          '📦 CARRY tasks',
       timeTasks:           '⏰ TIME tasks',
       workTasks:           '📝 WORK tasks',
@@ -785,6 +801,7 @@
       vehicleLocationPARKING_METER:    'Parking meter',
       vehicleLocationNEARBY_PARKING:   'Nearby parking',
       vehicleLocationIN_SERVICE:       'In service',
+      vehicleNoneToday:                'No vehicle assigned today',
 
       // ALMOST ボタン / 引き継ぎメモ / 車割りバナー（C1）
       btnAlmost:           '⏳ 20 min left',
@@ -1108,6 +1125,7 @@
     row:             null,
     busy:            false,
     vehicleBoard:    null,     // 車割りバナー用（C4 で使用）
+    vehicleNote:     null,     // 車に乗らない日の印（'OUT_OF_AREA' のとき「本日は車の割り当てはありません」）
     // 次回の準備
     supplyItems:     [],       // getSupplyMasterItems の結果
     prepBusy:        false,
@@ -1180,6 +1198,7 @@
         LANG = (data.staffLang === 'ja') ? 'ja' : 'en';
         document.title = t('appTitle');   // タブ名も言語に合わせる（既定は JP の静的 <title>）
         S.vehicleBoard = data.vehicleBoard || null;
+        S.vehicleNote  = data.vehicleNote  || null;
         S.rows = (data.rows || []).slice().sort(function(a, b) {
           return (a.order || 0) - (b.order || 0);
         });
@@ -1193,29 +1212,36 @@
   }
 
   // ── 車割りバナー ─────────────────────────────────────────────────────
-  function renderVehicleBanner() {
-    var el = document.getElementById('vehicle-banner');
-    var slots = S.vehicleBoard && S.vehicleBoard.slots;
-    if (!slots || !slots.length) { el.hidden = true; return; }
+  // バナーの中身（文字列）を組み立てる純関数。'' を返したら非表示にする。
+  //  - slots があれば：今日の車割り（車名・運転者／同乗者）。
+  //  - slots が無く vehicleNote==='OUT_OF_AREA' のとき：「本日は車の割り当てはありません」。
+  //  - どちらでもなければ '' （＝従来どおり何も出さない）。
+  function buildVehicleBannerHtml(vehicleBoard, vehicleNote, tr) {
+    var slots = vehicleBoard && vehicleBoard.slots;
+    if (!slots || !slots.length) {
+      if (vehicleNote === 'OUT_OF_AREA') {
+        return '<div class="vehicle-banner-note">' + escHtml(tr('vehicleNoneToday')) + '</div>';
+      }
+      return '';
+    }
 
     function locLabel(loc) {
       if (!loc) return '';
       var key = 'vehicleLocation' + loc;
-      var v = t(key);
+      var v = tr(key);
       return v !== key ? v : loc;
     }
     function slotLabel(slot) {
-      if (slot === 'AM')  return t('vehicleSlotAM');
-      if (slot === 'PM')  return t('vehicleSlotPM');
-      if (slot === 'ALL') return t('vehicleSlotALL');
+      if (slot === 'AM')  return tr('vehicleSlotAM');
+      if (slot === 'PM')  return tr('vehicleSlotPM');
+      if (slot === 'ALL') return tr('vehicleSlotALL');
       return slot;
     }
 
-    el.innerHTML =
-      '<div class="vehicle-banner-inner">' +
-      '<div class="vehicle-banner-title">' + escHtml(t('vehicleBannerTitle')) + '</div>' +
+    return '<div class="vehicle-banner-inner">' +
+      '<div class="vehicle-banner-title">' + escHtml(tr('vehicleBannerTitle')) + '</div>' +
       slots.map(function(s) {
-        var role = s.isDriver ? t('vehicleDriver') : t('vehiclePassenger');
+        var role = s.isDriver ? tr('vehicleDriver') : tr('vehiclePassenger');
         var loc  = locLabel(s.location);
         var pax  = s.isDriver && s.passengers && s.passengers.length
           ? s.passengers.join(', ')
@@ -1229,6 +1255,13 @@
         '</div>';
       }).join('') +
       '</div>';
+  }
+
+  function renderVehicleBanner() {
+    var el = document.getElementById('vehicle-banner');
+    var html = buildVehicleBannerHtml(S.vehicleBoard, S.vehicleNote, t);
+    if (!html) { el.hidden = true; return; }
+    el.innerHTML = html;
     el.hidden = false;
   }
 
@@ -1361,9 +1394,13 @@
         '<a href="' + escHtml(manualHref) + '" target="_blank">' + escHtml(t('manualOpen')) + '</a>');
 
     // 写真URL：ステータスに関係なくいつでも押せる。空のときはボタンを出さず薄く表示。
+    // 「写真URL」を開くリンクに加えて、URL だけをコピーするボタンを置く（LINE に貼って送るため）。
+    // URL が無いときはどちらも出さず、薄い未設定表示のみ。
     infoRows += detailRow(t('photo'), row.photoUrl
       ? '<a class="btn-photo-url" href="' + escHtml(row.photoUrl) + '" target="_blank" rel="noopener">' +
-          escHtml(t('photoUrlBtn')) + '</a>'
+          escHtml(t('photoUrlBtn')) + '</a>' +
+        '<button type="button" id="btn-copy-photo-url" class="btn-photo-url-copy">' +
+          escHtml(t('photoUrlCopy')) + '</button>'
       : '<span class="photo-url-empty">' + escHtml(t('photoUrlEmpty')) + '</span>');
 
     var allTasks   = row.tasks || [];
@@ -1639,6 +1676,20 @@
           navigator.clipboard.writeText(draft).then(function() {
             btnCopyDraft.textContent = t('ownerDraftCopied');
             setTimeout(function() { btnCopyDraft.textContent = t('ownerDraftCopy'); }, 2000);
+          }).catch(function() {});
+        }
+      };
+    }
+
+    var btnCopyPhotoUrl = document.getElementById('btn-copy-photo-url');
+    if (btnCopyPhotoUrl) {
+      btnCopyPhotoUrl.onclick = function() {
+        var url = (S.row && S.row.photoUrl) ? String(S.row.photoUrl) : '';
+        if (!url) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function() {
+            btnCopyPhotoUrl.textContent = t('photoUrlCopied');
+            setTimeout(function() { btnCopyPhotoUrl.textContent = t('photoUrlCopy'); }, 2000);
           }).catch(function() {});
         }
       };
@@ -2135,6 +2186,7 @@
       .then(function(data) {
         if (!data.ok) return;
         if (data.vehicleBoard !== undefined) S.vehicleBoard = data.vehicleBoard || null;
+        if (data.vehicleNote  !== undefined) S.vehicleNote  = data.vehicleNote  || null;
         S.rows = (data.rows || []).slice().sort(function(a, b) {
           return (a.order || 0) - (b.order || 0);
         });
@@ -2579,7 +2631,8 @@
       countPendingSupplies: countPendingSupplies,
       shouldShowPendingBlock: shouldShowPendingBlock,
       buildPreparedList: buildPreparedList,
-      supplyNonCancelableReason: supplyNonCancelableReason
+      supplyNonCancelableReason: supplyNonCancelableReason,
+      buildVehicleBannerHtml: buildVehicleBannerHtml
     };
   }
 </script>
