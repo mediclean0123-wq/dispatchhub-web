@@ -524,7 +524,9 @@
     setTimeout(function() { document.addEventListener('click', onDocClick_, true); }, 0);
   }
 
-  // ── 車ごとのドライバー・バー（既存 API: getVehicleBoard / saveVehicleSlot）──────────
+  // ── 車ごとのドライバー・バー（読み取り専用。編集はオペレーターで行う）──────────────
+  // 画面方針（2026-12-10 決定）：車×ドライバー×乗せる人の書き込み口はオペレーター②に一本化。
+  // この画面では「その日の割り当て」を表示するだけにし、saveVehicleSlot は呼ばない。
 
   /** getVehicleBoard の assignments から vehicleId → 現在の運転手 を引く。 */
   function vehDriverMap_(assignments) {
@@ -537,24 +539,51 @@
     return map;
   }
 
-  /** 車ごとのドライバー・バーの HTML（純粋）。vehicles＝名簿、drivers＝vehicleId→運転手。 */
-  function driverBarHtml_(vehicles, drivers, cleaners) {
-    if (!vehicles || !vehicles.length) return '';
+  /** getVehicleBoard の assignments から vehicleId → 乗せる人（重複なし）を引く。 */
+  function vehPassengersMap_(assignments) {
+    var map = {};
+    (assignments || []).forEach(function(a) {
+      var vid = str_(a.vehicleId);
+      if (!vid) return;
+      if (!map[vid]) map[vid] = [];
+      (a.passengers || []).forEach(function(p) {
+        p = str_(p);
+        if (p && map[vid].indexOf(p) < 0) map[vid].push(p);
+      });
+    });
+    return map;
+  }
+
+  /**
+   * 車ごとのドライバー・バーの HTML（純粋・読み取り専用）。
+   * vehicles＝名簿、drivers＝vehicleId→運転手、passengers＝vehicleId→乗せる人[]。
+   * 横に「オペレーターで決める →」のリンクを置く（operatorHref 既定 operator.html）。
+   */
+  function driverBarHtml_(vehicles, drivers, passengers, operatorHref) {
+    drivers = drivers || {};
+    passengers = passengers || {};
+    var link = '<a class="ac-dbar-link" href="' + esc_(operatorHref || 'operator.html') +
+               '">オペレーターで決める →</a>';
+    if (!vehicles || !vehicles.length) {
+      return '<div class="ac-dbar"><span class="ac-dbar-ttl">車ごとのドライバー</span>' +
+             '<span class="ac-dbar-empty">未設定</span>' + link + '</div>';
+    }
     var h = '<div class="ac-dbar"><span class="ac-dbar-ttl">車ごとのドライバー</span>';
     vehicles.forEach(function(v) {
-      var vid = str_(v.vehicleId), cur = str_(drivers[vid] || '');
-      var opts = '<option value="">運転手</option>';
-      var inList = false;
-      (cleaners || []).forEach(function(name) {
-        opts += '<option value="' + esc_(name) + '"' + (name === cur ? ' selected' : '') + '>' + esc_(name) + '</option>';
-        if (name === cur) inList = true;
-      });
-      if (cur && !inList) opts += '<option value="' + esc_(cur) + '" selected>' + esc_(cur) + '</option>';
-      h += '<span class="ac-dbar-item"><span class="ac-dbar-car" title="' + esc_(str_(v.name) || vid) + '">' +
-           esc_(str_(v.name) || vid) + '</span>' +
-           '<select class="ac-dbar-sel" data-vehicle="' + esc_(vid) + '">' + opts + '</select></span>';
+      var vid = str_(v.vehicleId);
+      var name = esc_(str_(v.name) || vid);
+      var drv = str_(drivers[vid] || '');
+      var pax = passengers[vid] || [];
+      var drvHtml = drv
+        ? '<span class="ac-dbar-drv">' + esc_(drv) + '</span>'
+        : '<span class="ac-dbar-drv ac-dbar-unset">未設定</span>';
+      var paxHtml = pax.length
+        ? '<span class="ac-dbar-pax">乗せる人: ' + esc_(pax.join('、')) + '</span>'
+        : '';
+      h += '<span class="ac-dbar-item"><span class="ac-dbar-car" title="' + name + '">' +
+           name + '</span>' + drvHtml + paxHtml + '</span>';
     });
-    h += '</div>';
+    h += link + '</div>';
     return h;
   }
 
@@ -591,21 +620,12 @@
     return out;
   }
 
+  // 読み取り専用のバーを描く。編集はオペレーター②で行うため、ここでは入力も保存もしない。
   function renderDriverBar(el, ctx) {
     if (!el) return;
     ctx = ctx || {};
-    el.innerHTML = driverBarHtml_(S_VEH.vehicles, S_VEH.drivers, ctx.cleaners || []);
-    if (!el.querySelectorAll) return;
-    var sels = el.querySelectorAll('select.ac-dbar-sel');
-    for (var i = 0; i < sels.length; i++) {
-      (function(sel) {
-        sel.addEventListener('change', function() {
-          setDriver(sel.getAttribute('data-vehicle'), sel.value, ctx.date).then(function() {
-            renderDriverBar(el, ctx);
-          });
-        });
-      })(sels[i]);
-    }
+    var passengers = vehPassengersMap_(S_VEH.assignments);
+    el.innerHTML = driverBarHtml_(S_VEH.vehicles, S_VEH.drivers, passengers, ctx.operatorHref);
   }
 
   /**

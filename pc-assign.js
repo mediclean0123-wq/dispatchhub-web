@@ -687,8 +687,7 @@
            '<span class="' + dot + '"></span></td>';
     }
 
-    // 車・順番（右・固定）＝ PcAssignCar の差し込み口
-    h += '<td class="pa-car-cell"><div class="pa-car" data-uid="' + esc(item.uid || '') + '"></div></td>';
+    // 車・順番の列は非表示（配車の編集はオペレーター②へ一本化。2026-12-10 決定）。
 
     h += '</tr>';
     return h;
@@ -706,7 +705,7 @@
 
     state.viewCleaners = effectiveCleaners_();
     var cc = computeCounts_();
-    var ncols = 1 /*prop*/ + 1 /*unassigned*/ + state.viewCleaners.length + 1 /*car*/;
+    var ncols = 1 /*prop*/ + 1 /*unassigned*/ + state.viewCleaners.length;
 
     // 見出し行。清掃員名は切れないよう全表示（折り返し可）。各列にチェック＝今日入れる人。
     var hd = '<tr>';
@@ -722,7 +721,6 @@
             '<span class="pa-cl-absent-tgl' + (isAbsent ? ' on' : '') + '" data-absent-cleaner="' + esc(cn) + '" title="今日は休み（自動提案の候補から外す）">休</span></span>' +
             '<span class="pa-cl-name">' + esc(cn) + '</span></th>';
     }
-    hd += '<th class="pa-car-col">車・順番</th>';
     hd += '</tr>';
 
     // 本体
@@ -745,7 +743,7 @@
     renderDriverBar_();
     adjustLayout_();
     updateSaveButtons_();
-    renderCarCells_();
+    // 車・順番の列は非表示にしたため renderCarCells_() は呼ばない（配車はオペレーター②へ）。
   }
 
   // 枠の高さは CSS（flex）で画面に収める。JS は補助として、見出し行の高さを計って
@@ -1053,7 +1051,7 @@
         $('pa-save-info').hidden = false;
         renderConflictBanner();
         render();
-        callCarSave_().then(function() { renderCarCells_(); });
+        // 清掃員アサイン（saveAssignments）のみ保存。配車（saveTaskLink）はこの画面から呼ばない。
         return;
       }
 

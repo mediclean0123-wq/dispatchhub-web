@@ -24,6 +24,20 @@
   border: 1px solid var(--border, #ccc); border-radius: 4px; background: var(--card, #fff);
   max-width: 7rem;
 }
+/* 読み取り専用表示（編集はオペレーターで行う） */
+.ac-dbar-item {
+  padding: 0.1rem 0.4rem; border: 1px solid var(--border, #e2e8f0);
+  border-radius: 6px; background: var(--card, #fff); gap: 0.35rem;
+}
+.ac-dbar-drv { color: var(--fg, #234); font-weight: 600; }
+.ac-dbar-unset { color: var(--muted, #999); font-weight: 400; }
+.ac-dbar-pax { color: var(--muted, #667); font-size: 0.72rem; }
+.ac-dbar-empty { color: var(--muted, #999); }
+.ac-dbar-link {
+  color: var(--accent, #00a84f); text-decoration: none; white-space: nowrap;
+  font-size: 0.76rem; font-weight: 600;
+}
+.ac-dbar-link:hover { text-decoration: underline; }
 
 /* 1 行にまとめる（狭い固定列に収める。はみ出しは省略） */
 .ac-row {

@@ -39,12 +39,56 @@
     return loc || '';
   }
 
+  /** 1台のコマ（ALL / AM / PM）を順に並べる。値がある枠だけ返す。 */
+  function slotsOf_(v) {
+    v = v || {};
+    var out = [];
+    if (v.allSlot) out.push({ slot: 'ALL', data: v.allSlot });
+    if (v.amSlot)  out.push({ slot: 'AM',  data: v.amSlot });
+    if (v.pmSlot)  out.push({ slot: 'PM',  data: v.pmSlot });
+    return out;
+  }
+
+  /**
+   * 1台分を「1行」にまとめた読み取り専用の要約（純粋）。
+   * 終日（ALL）も午前/午後（AM/PM）も、その車の内容として1つにまとめる。
+   * - driver：運転手が1人だけならその名前。午前/午後で別の人なら「午前: X / 午後: Y」。無ければ ''。
+   * - passengers：全コマの乗せる人を重複なしでまとめる。
+   */
+  function summarizeVehicle_(v) {
+    v = v || {};
+    var isCarshare = v.vehicleId === 'CARSHARE';
+    var name = isCarshare ? String(v.carshareLabel || 'カーシェア')
+                          : String(v.name || v.vehicleId || '');
+    var slots = slotsOf_(v);
+    var driverParts = [], seenDrv = {}, uniqueDrivers = [], passengers = [];
+    slots.forEach(function(s) {
+      var d = (s.data && s.data.driver) ? String(s.data.driver) : '';
+      driverParts.push({ slot: s.slot, driver: d });
+      if (d && !seenDrv[d]) { seenDrv[d] = true; uniqueDrivers.push(d); }
+      var pax = (s.data && Array.isArray(s.data.passengers)) ? s.data.passengers : [];
+      pax.forEach(function(p) {
+        p = String(p == null ? '' : p);
+        if (p && passengers.indexOf(p) < 0) passengers.push(p);
+      });
+    });
+    var driver;
+    if (uniqueDrivers.length === 0)      driver = '';
+    else if (uniqueDrivers.length === 1) driver = uniqueDrivers[0];
+    else driver = driverParts.filter(function(p) { return p.driver; })
+                             .map(function(p) { return slotLabel_(p.slot) + ': ' + p.driver; })
+                             .join(' / ');
+    return { name: name, driver: driver, passengers: passengers, hasData: slots.length > 0 };
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
-      isParkingAlert_: isParkingAlert_,
-      slotLabel_:      slotLabel_,
-      locationLabel_:  locationLabel_
+      isParkingAlert_:   isParkingAlert_,
+      slotLabel_:        slotLabel_,
+      locationLabel_:    locationLabel_,
+      slotsOf_:          slotsOf_,
+      summarizeVehicle_: summarizeVehicle_
     };
     return;
   }
@@ -144,9 +188,13 @@
     '.veh-nav-btn:hover{background:var(--th-bg)}',
     '.veh-add-cs{padding:.3rem .8rem;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--accent);cursor:pointer;font-size:.88rem;font-family:inherit;font-weight:bold;margin-left:auto}',
     '.veh-add-cs:hover{background:#e8f3fc}',
+    '.veh-op-link{margin-left:auto;color:var(--accent);text-decoration:none;font-size:.88rem;font-weight:bold;white-space:nowrap}',
+    '.veh-op-link:hover{text-decoration:underline}',
+    '.veh-unset{color:var(--muted)}',
     '.veh-last-upd{font-size:.78rem;color:var(--muted)}',
     '.veh-tbl-wrap{overflow-x:auto}',
     '.veh-tbl{width:100%;border-collapse:collapse;min-width:860px;background:var(--card);border-radius:8px;overflow:hidden;box-shadow:0 2px 6px rgba(30,60,100,.1)}',
+    '.veh-tbl--ro{min-width:420px}',
     '.veh-tbl th{background:var(--th-bg);padding:.4rem .5rem;text-align:left;font-size:.78rem;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap}',
     '.veh-tbl td{padding:.3rem .5rem;border-bottom:1px solid var(--border);font-size:.84rem;vertical-align:middle}',
     '.veh-tbl tr:last-child td{border-bottom:none}',
@@ -311,19 +359,26 @@
       '</tr>';
   }
 
+  // 配車タブは読み取り専用（1台1行）。編集はオペレーター②で行う（2026-12-10 決定）。
   function renderTable_() {
     if (!V.boardData) return '<div class="veh-loading">読み込み中...</div>';
     var vehicles = V.boardData.vehicles || [];
     if (!vehicles.length) return '<div class="veh-loading">配車データがありません</div>';
 
     var rows = '';
-    vehicles.forEach(function(v) { rows += buildVehicleBlock_(v); });
+    vehicles.forEach(function(v) {
+      var s       = summarizeVehicle_(v);
+      var drvHtml = s.driver ? esc(s.driver) : '<span class="veh-unset">未設定</span>';
+      var paxHtml = s.passengers.length ? esc(s.passengers.join('、')) : '<span class="veh-unset">—</span>';
+      rows += '<tr>' +
+        '<td class="veh-vname">' + esc(s.name) + '</td>' +
+        '<td>' + drvHtml + '</td>' +
+        '<td>' + paxHtml + '</td>' +
+        '</tr>';
+    });
 
-    return '<div class="veh-tbl-wrap"><table class="veh-tbl">' +
-      '<thead><tr>' +
-      '<th></th><th>コマ</th><th>ドライバー</th><th>同乗者</th>' +
-      '<th>エリア</th><th>置き場所</th><th>次の移動</th><th>メモ</th><th>操作</th>' +
-      '</tr></thead>' +
+    return '<div class="veh-tbl-wrap"><table class="veh-tbl veh-tbl--ro">' +
+      '<thead><tr><th>車</th><th>ドライバー</th><th>乗せる人</th></tr></thead>' +
       '<tbody>' + rows + '</tbody>' +
       '</table></div>';
   }
@@ -342,7 +397,7 @@
       '<button class="veh-nav-btn" onclick="PcVehicle._nav(1)">→</button>' +
       '<span class="veh-date-label">' + esc(V.date) + '</span>' +
       '<span class="veh-last-upd" id="veh-last-upd"></span>' +
-      '<button class="veh-add-cs" onclick="PcVehicle._addCarshare()">+ カーシェア追加</button>' +
+      '<a class="veh-op-link" href="operator.html">編集はオペレーターで →</a>' +
       '</div>' +
       '<div class="veh-err" id="veh-err" hidden></div>' +
       '<div class="veh-body">' +

@@ -620,6 +620,10 @@
     }
     .step-item.is-current { background: var(--row-doing-bg); color: var(--fg); font-weight: bold; }
     .step-item.is-current .step-no { background: var(--accent); color: #fff; }
+    /* ②③はオペレーターで行う（2026-12-10 決定）。クリックで operator.html へ。 */
+    a.step-item.step-link { color: var(--accent); text-decoration: none; cursor: pointer; }
+    a.step-item.step-link:hover { background: var(--th-bg); text-decoration: underline; }
+    .step-item.step-link .step-ext { font-size: 0.72rem; opacity: 0.8; }
     .step-sep { color: var(--muted); opacity: 0.55; }
     .step-ctx { margin-left: auto; color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
     @media (max-width: 600px) { .step-ctx { margin-left: 0; width: 100%; } }
@@ -1179,8 +1183,15 @@
       var html = '<span class="step-lead">前日の準備</span>';
       buildPcAdminStepper_(S.currentTab).forEach(function (s, i) {
         if (i > 0) html += '<span class="step-sep">→</span>';
-        html += '<span class="step-item' + (s.current ? ' is-current' : '') + '">' +
-                '<span class="step-no">' + s.no + '</span>' + esc(s.label) + '</span>';
+        var inner = '<span class="step-no">' + s.no + '</span>' + esc(s.label);
+        var cls   = 'step-item' + (s.current ? ' is-current' : '');
+        // ②ドライバーアサイン・③移動タスク割り振りはオペレーター（operator.html）で行う。
+        if (s.no === 2 || s.no === 3) {
+          html += '<a class="' + cls + ' step-link" href="operator.html" title="オペレーターで行う">' +
+                  inner + '<span class="step-ext">↗</span></a>';
+        } else {
+          html += '<span class="' + cls + '">' + inner + '</span>';
+        }
       });
       var ctx = pcAdminStepContext_(S.currentTab);
       if (ctx) html += '<span class="step-ctx">' + esc(ctx) + '</span>';
