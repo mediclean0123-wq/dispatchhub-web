@@ -64,9 +64,10 @@ test('旧スマホ挙動（選んだ車の列だけ表示）の CSS は撤去＝
     '非選択列を隠す CSS が残っている');
 });
 
-test('車の切り替えタブは隠し、「前日から初期値」ボタンだけ残す', function () {
-  assert.ok(/#car-tabs\s+\.car-tab:not\(\.tl-init-btn\)\s*\{\s*display:\s*none/.test(html),
-    '切り替えタブを隠す規則');
+test('車の切り替えタブは隠し、「前日から初期値」「＋車を追加」ボタンだけ残す', function () {
+  // 切り替えタブは隠すが、tl-init-btn と tl-add-vehicle-btn は例外で出す（契約 2026-12-10：車を選んで追加）
+  assert.ok(/#car-tabs\s+\.car-tab:not\(\.tl-init-btn\):not\(\.tl-add-vehicle-btn\)\s*\{\s*display:\s*none/.test(html),
+    '切り替えタブを隠す規則（init・車を追加は例外）');
 });
 
 console.log('\nT1-B：列の縦スクロール域を保つ高さ合わせ');

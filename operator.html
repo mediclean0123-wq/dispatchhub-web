@@ -200,7 +200,8 @@
     }
     .car-tabs button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
     /* 車の切り替えタブは出さない（列を全員ぶん横並びにするので不要）。「前日から初期値」ボタンだけ残す。 */
-    #car-tabs .car-tab:not(.tl-init-btn) { display: none; }
+    #car-tabs .car-tab:not(.tl-init-btn):not(.tl-add-vehicle-btn) { display: none; }
+    .tl-add-vehicle-btn { border-color: var(--green); color: var(--green); font-weight: bold; }
     /* ── 車ごとの横並びテーブル（T1：列＝ドライバー・ヘッダー固定・横スクロール＋スナップ）──
        スマホ（iPhone / LINE ブラウザ）でも全ドライバーの列を横に並べ、1画面に約2.5人分（40vw）。
        横スクロールはこのコンテナだけ・縦スクロールは各列の中だけ（縦横の競合を避ける）。
@@ -228,6 +229,20 @@
       border: 1px solid var(--green); background: #fff; color: var(--green);
       border-radius: 999px; padding: 0.14rem 0.4rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; white-space: nowrap;
     }
+    .col-remove-veh-btn {
+      border: 1px solid var(--red); background: #fff; color: var(--red);
+      border-radius: 999px; padding: 0.14rem 0.4rem; font-size: 0.78rem; cursor: pointer; white-space: nowrap;
+    }
+    /* 車の追加・外す予定（未反映）の帯 */
+    .vehicle-ops-bar { margin: 0.4rem 0.5rem 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .vehicle-ops-bar[hidden] { display: none; }
+    .veh-op-chip {
+      display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem;
+      border-radius: 999px; padding: 0.12rem 0.2rem 0.12rem 0.5rem; border: 1px solid var(--border); background: #fff;
+    }
+    .veh-op-add { border-color: var(--green); color: var(--green); }
+    .veh-op-remove { border-color: var(--red); color: var(--red); }
+    .veh-op-cancel { border: none; background: transparent; color: inherit; font-size: 0.95rem; line-height: 1; cursor: pointer; padding: 0 0.2rem; }
     .tl-items { display: flex; flex-direction: column; padding: 0.1rem 0; min-height: 2rem; }
     /* 2段カードで縦を詰める。左端の色帯＝状態（未反映は tl-new で黄色帯＋点）。 */
     .tl-item {
@@ -637,6 +652,8 @@
       </div>
       <!-- 車の切り替えタブは隠し（列を横並びにするので不要）。「前日から初期値」ボタンだけ残す -->
       <div class="car-tabs" id="car-tabs"></div>
+      <!-- 車の追加・外す予定（未反映）。×で1件ずつ取り消し。反映で確定 -->
+      <div class="vehicle-ops-bar" id="vehicle-ops-bar" hidden></div>
       <!-- T2：未反映の下書き（件数・破棄）。反映＝保存は次段 T3 -->
       <div class="draft-bar" id="draft-bar" hidden></div>
       <!-- 反映の応答 driverChanges.warnings（同じ人が同じ日に2台）を出す。自動では直さない。 -->
@@ -820,7 +837,8 @@
     draftDrivers: {},        // 運転者の下書き（vid→driver。反映で payload.driverChanges に乗せる）
     driverBaseline: {},      // 保存済みの運転者（vid→driver。vehicles[].driver 由来）
     carryBaseline: {},       // 保存済みの乗せる人（vid→[清掃員名]。vehicles[].passengers 由来）
-    driverWarnings: [],      // 反映の応答 driverChanges.warnings（同じ人が2台）。画面に出す
+    driverWarnings: [],      // 反映の応答 driverChanges.warnings（同じ人が2台・既にある車）。画面に出す
+    vehicleOps: [],          // その日の車の追加・外すの下書き（反映で driverChanges の op:add/remove に乗せる）
     serverBuild: '',         // ?debug=1 の隅表示（getOperatorAddCandidates / getLegReorderCandidates から）
     step:       1            // 2ステップ（①清掃員 ②ドライバー・移動）の現在地
   };
@@ -931,13 +949,10 @@
   function renderDriverWarnings_() {
     var el = $('driver-warn');
     if (!el) return;
-    var ws = S.driverWarnings || [];
+    var ws = (S.driverWarnings || []).map(formatDriverWarning_).filter(Boolean);
     if (!ws.length) { el.hidden = true; el.innerHTML = ''; return; }
-    el.innerHTML = '<div class="driver-warn-title">⚠ 同じ人が2台に入っています（手で直してください）</div>' +
-      ws.map(function (w) {
-        var vehicles = (w && w.vehicles || []).map(function (v) { return esc(String(v == null ? '' : v)); }).join('・');
-        return '<div class="driver-warn-row">' + esc(String((w && w.driver) || '')) + '：' + vehicles + '</div>';
-      }).join('');
+    el.innerHTML = '<div class="driver-warn-title">⚠ 確認してください（自動では直しません）</div>' +
+      ws.map(function (t) { return '<div class="driver-warn-row">' + esc(t) + '</div>'; }).join('');
     el.hidden = false;
   }
 
@@ -1122,6 +1137,8 @@
       // 車ごとの縦タイムライン（GAS の timeline を使う。無い古い GAS は手元で併合してフォールバック）
       timeline:             normalizeTimeline_(
                               (real.timeline && real.timeline.length) ? real.timeline : buildVehicleTimeline_(real)),
+      // 「＋ 車を追加」で選べる車の一覧（契約 2026-12-10-operator-vehicle-pick）。無い古い GAS は空。
+      vehicleMaster:        normalizeVehicleMaster_(real.vehicleMaster),
       // 清掃員の進捗（物件名→{status,startedAt,finishedAt,updatedAt}）。無ければ空（切れ目D・GAS 契約）。
       progress:             (real.progress && typeof real.progress === 'object') ? real.progress : {}
     };
@@ -1625,6 +1642,117 @@
     return out;
   }
 
+  // ── その日の車を選んで追加・外す（契約 2026-12-10-operator-vehicle-pick）──────
+  // vehicleMaster（選べる車の一覧）を正規化。各要素 {vehicleId,name,type}。type は OWNED / CARSHARE。
+  function normalizeVehicleMaster_(list) {
+    return (list || []).map(function (v) {
+      v = v || {};
+      return {
+        vehicleId: String(v.vehicleId == null ? '' : v.vehicleId).trim(),
+        name:      String(v.name == null ? '' : v.name).trim(),
+        type:      String(v.type == null ? '' : v.type).trim().toUpperCase()
+      };
+    }).filter(function (v) { return v.vehicleId; });
+  }
+
+  // 「＋ 車を追加」で選べる車（vehicleMaster から、今その日に出ていない所有車＋タイムズ枠）。
+  //  - 所有車（OWNED）：timeline に既にいる・追加予定（vehicleOps の add）にある車は除く。外す予定なら選べる。
+  //  - タイムズ（CARSHARE）：同じ枠でも label を変えれば複数置けるので、いつも選べる（label は後で入力）。
+  function availableVehiclesToAdd_(vehicleMaster, timeline, vehicleOps) {
+    var present = {};   // その日に出ている所有車の vehicleId
+    (timeline || []).forEach(function (c) {
+      var id = String(c && c.vehicleId || '').trim();
+      if (id && id !== 'CARSHARE') present[id] = true;
+    });
+    (vehicleOps || []).forEach(function (op) {
+      var id = String(op && op.vehicleId || '').trim();
+      if (!id || id === 'CARSHARE') return;
+      if (op.op === 'add') present[id] = true;       // 追加予定の所有車も二重に出さない
+      else if (op.op === 'remove') delete present[id]; // 外す予定なら選び直せる
+    });
+    return normalizeVehicleMaster_(vehicleMaster).filter(function (v) {
+      if (v.type === 'CARSHARE' || v.vehicleId === 'CARSHARE') return true;
+      return !present[v.vehicleId];
+    });
+  }
+
+  // 追加・外すの1件を契約の形に整える。op は add / remove のみ。不正（op 違い・vehicleId 空）は null。
+  //  - add：driver / passengers / carshareLabel は任意（空は付けない）。
+  //  - remove：CARSHARE は carshareLabel 一致の枠だけ外すので、あれば付ける。
+  function normalizeVehicleOp_(op) {
+    op = op || {};
+    var kind = String(op.op == null ? '' : op.op).trim();
+    var vid = String(op.vehicleId == null ? '' : op.vehicleId).trim();
+    if ((kind !== 'add' && kind !== 'remove') || !vid) return null;
+    var out = { op: kind, vehicleId: vid };
+    var label = String(op.carshareLabel == null ? '' : op.carshareLabel).trim();
+    if (label) out.carshareLabel = label;
+    if (kind === 'add') {
+      if (Object.prototype.hasOwnProperty.call(op, 'driver')) {
+        var d = String(op.driver == null ? '' : op.driver).trim();
+        if (d) out.driver = d;
+      }
+      if (Array.isArray(op.passengers)) {
+        out.passengers = op.passengers.map(function (p) { return String(p == null ? '' : p).trim(); }).filter(Boolean);
+      }
+    }
+    return out;
+  }
+
+  // その日の変更（契約の driverChanges 配列）を1本に組む：追加・外す（vehicleOps）を先、
+  // そのあとに運転者・乗せる人の変更（updateChanges）。外す予定・追加予定の車の update は重複を避けて落とす。
+  function mergeVehicleChanges_(vehicleOps, updateChanges) {
+    var ops = [], touched = {};
+    (vehicleOps || []).forEach(function (o) {
+      var n = normalizeVehicleOp_(o);
+      if (!n) return;
+      ops.push(n);
+      if (n.vehicleId !== 'CARSHARE') touched[n.vehicleId] = true;   // この車は add/remove 側で面倒を見る
+    });
+    (updateChanges || []).forEach(function (u) {
+      var id = String(u && u.vehicleId || '').trim();
+      if (id && touched[id]) return;   // 追加予定・外す予定の車は update を送らない
+      ops.push(u);
+    });
+    return ops;
+  }
+
+  // 反映の応答 warnings の1件を短い日本語にする（3種：運転者が複数台・清掃員が複数台・既にある車の追加）。
+  function formatDriverWarning_(w) {
+    w = w || {};
+    function names(arr) {
+      return (arr || []).map(function (v) { return String(v == null ? '' : v).trim(); }).filter(Boolean).join('・');
+    }
+    if (w.addSkipped) {
+      var label = String(w.carshareLabel == null ? '' : w.carshareLabel).trim();
+      return 'すでにある車のため追加しませんでした：' + String(w.vehicle == null ? '' : w.vehicle).trim() +
+        (label ? '（' + label + '）' : '');
+    }
+    if (w.driver != null && String(w.driver).trim()) {
+      return '同じ運転者が複数の車に入っています：' + String(w.driver).trim() + '（' + names(w.vehicles) + '）';
+    }
+    if (w.passenger != null && String(w.passenger).trim()) {
+      return '同じ清掃員が複数の車の乗せる人に入っています：' + String(w.passenger).trim() + '（' + names(w.vehicles) + '）';
+    }
+    return '';
+  }
+
+  // 「外せない」応答（cannot_remove_vehicle）を画面向けの短い日本語にする。何も書いていない旨も添える。
+  function vehicleRemoveErrorText_(res, nameOf) {
+    res = res || {};
+    var vid = String(res.vehicleId == null ? '' : res.vehicleId).trim();
+    var nm = (nameOf && nameOf[vid]) || vid || '車';
+    var detail = res.detail || {};
+    var reason = String(res.reason == null ? '' : res.reason).trim();
+    if (reason === 'has_route') {
+      var stops = Number(detail.stops) || 0;
+      var props = (detail.properties || []).map(function (p) { return String(p == null ? '' : p).trim(); }).filter(Boolean);
+      return nm + ' は外せません：清掃員の送り（停車）が ' + stops + ' 件残っています' +
+        (props.length ? '（' + props.join('・') + '）' : '') + '。先に送り先を移してください（何も変更していません）';
+    }
+    return nm + ' は外せませんでした（何も変更していません）';
+  }
+
   // ── 倉庫に戻る（理由つき）の契約 2026-12-09 ──
   // 理由は5択。「その他」のときだけ自由記述メモを付ける。
   var WAREHOUSE_RETURN_REASONS = ['ごみがいっぱい', 'リネンを取りにいく', '備品を取りにいく', '清掃員を下ろしにいく', 'その他'];
@@ -1789,9 +1917,13 @@
   // タイムライン（[{vehicleId,driver,items}]）を正規化（本番 timeline／モック共通の入り口）。
   function normalizeTimeline_(timeline) {
     return (timeline || []).map(function (col) {
+      // 表示名は GAS の各レーンの name（契約 2026-12-10-operator-vehicle-pick）。
+      // 古い GAS／手元併合は vehicleName を使うのでそれも拾う。どちらも無ければ空（見出しは ID に落ちる）。
       return {
         vehicleId:   String(col.vehicleId || '').trim(),
-        vehicleName: String(col.vehicleName || '').trim(),
+        vehicleName: String(col.vehicleName != null ? col.vehicleName : (col.name != null ? col.name : '')).trim(),
+        type:        String(col.type || '').trim(),
+        carshareLabel: String(col.carshareLabel || '').trim(),
         driver:      String(col.driver || '').trim(),
         items:     (col.items || []).map(function (it) {
           var a = it.anchor || {};
@@ -2343,7 +2475,7 @@
   // 未反映の下書き（移動・運転者・乗せる人）があるか。
   function hasUnreflected_() {
     var dirty = !!(S.draft && S.baseline && draftDiff_(S.draft, S.baseline).dirty);
-    return dirty || currentDriverChanges_().length > 0;
+    return dirty || allVehicleChanges_().length > 0;
   }
   // ヘッダーの今日／明日ボタン・「明日の準備」バッジ・日付ラベルを現在の S.viewDate に合わせる。
   function renderDateSwitch_() {
@@ -2365,7 +2497,7 @@
     // 下書き・運転者・乗せる人・候補・警告は日付ごとに作り直す（持ち越さない）。
     S.draft = null; S.baseline = null; S.moveOrigin = {}; clearUndo_();
     S.draftDrivers = {}; S.carry = {}; S.driverBaseline = {}; S.carryBaseline = {};
-    S.candidates = null; S.driverWarnings = [];
+    S.candidates = null; S.driverWarnings = []; S.vehicleOps = [];
     renderDateSwitch_();
     load(false);   // 選んだ日付で読み直す（自動更新は viewDate を見て続く）
   }
@@ -2505,20 +2637,97 @@
     var cols = b.timeline || [];
     var tabs = $('car-tabs'), root = $('timeline');
     tabs.innerHTML = ''; root.innerHTML = '';
-    if (!cols.length) { root.innerHTML = '<div class="lane-empty">当日の車がありません</div>'; S.draft = null; return; }
-    ensureDraft_(cols);
-    if (S.editDriver == null || !cols.some(function (c) { return c.vehicleId === S.editDriver; })) {
-      S.editDriver = cols[0].vehicleId;
-    }
-    // 列はすべて横並びで出すので車の切り替えタブは作らない。「前日から初期値」ボタンだけ残す。
+    // 列はすべて横並びで出すので車の切り替えタブは作らない。
+    // ツールバー：「前日から初期値」＋「車を追加」（車が0台でも追加はできるよう、ここで必ず出す）。
     var initBtn = document.createElement('button');
     initBtn.type = 'button'; initBtn.className = 'car-tab tl-init-btn';
     initBtn.textContent = '🗓 前日から初期値';
     initBtn.addEventListener('click', doInitTimeline);
     tabs.appendChild(initBtn);
+    var addVehBtn = document.createElement('button');
+    addVehBtn.type = 'button'; addVehBtn.className = 'car-tab tl-add-vehicle-btn';
+    addVehBtn.textContent = '＋ 車を追加';
+    addVehBtn.addEventListener('click', function () { openAddVehicleSheet_(); });
+    tabs.appendChild(addVehBtn);
+    renderVehicleOpsBar_();   // 追加・外す予定（未反映）の帯
 
+    if (!cols.length) { root.innerHTML = '<div class="lane-empty">当日の車がありません（「＋ 車を追加」で足せます）</div>'; S.draft = null; return; }
+    ensureDraft_(cols);
+    if (S.editDriver == null || !cols.some(function (c) { return c.vehicleId === S.editDriver; })) {
+      S.editDriver = cols[0].vehicleId;
+    }
     var refMap = stopRefMap_(b);
     cols.forEach(function (col) { root.appendChild(renderTimelineColumn(col, refMap)); });
+  }
+
+  // 追加・外す予定（S.vehicleOps）の帯。1件ずつ「×」で取り消せる。空なら隠す。反映で確定する。
+  function renderVehicleOpsBar_() {
+    var bar = $('vehicle-ops-bar');
+    if (!bar) return;
+    var ops = S.vehicleOps || [];
+    if (!ops.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+    var nameOf = vehicleNameMap_();
+    bar.hidden = false;
+    bar.innerHTML = ops.map(function (op, i) {
+      var nm = (op.vehicleId === 'CARSHARE')
+        ? ('タイムズ' + (op.carshareLabel ? '（' + op.carshareLabel + '）' : ''))
+        : (nameOf[op.vehicleId] || op.vehicleId);
+      var verb = op.op === 'add' ? '追加' : '外す';
+      return '<span class="veh-op-chip veh-op-' + op.op + '">' + (op.op === 'add' ? '＋' : '−') + ' ' +
+        esc(nm) + ' を' + verb + '予定' +
+        '<button type="button" class="veh-op-cancel" data-op-index="' + i + '" aria-label="取り消す">×</button></span>';
+    }).join('');
+    Array.prototype.forEach.call(bar.querySelectorAll('.veh-op-cancel'), function (btn) {
+      btn.addEventListener('click', function () { removeVehicleOp_(Number(btn.getAttribute('data-op-index'))); });
+    });
+  }
+
+  // 「＋ 車を追加」：vehicleMaster から、その日に出ていない所有車＋タイムズ枠を選ぶ。
+  //  - 所有車：選ぶと op:'add' を下書きに足す（反映で確定）。
+  //  - タイムズ：枠を分ける carshareLabel を入れてから足す（空なら足さない）。
+  function openAddVehicleSheet_() {
+    var master = (S.model && S.model.vehicleMaster) || [];
+    if (!master.length) { toast('登録済みの車がありません（Vehicles シートを確認してください）'); return; }
+    var avail = availableVehiclesToAdd_(master, (S.model && S.model.timeline) || [], S.vehicleOps);
+    var list = avail.length ? avail.map(function (v) {
+      var typeLabel = (v.type === 'CARSHARE') ? 'タイムズ' : '所有車';
+      return '<button class="driver-pick" data-vid="' + esc(v.vehicleId) + '" data-type="' + esc(v.type) + '">' +
+        '🚗 ' + esc(v.name || v.vehicleId) + '<span class="veh-id">' + esc(typeLabel) + '</span></button>';
+    }).join('') : '<div class="lane-empty">追加できる車がありません（すべて出ています）</div>';
+    openSheet(
+      '<div class="sheet-head"><div class="sheet-title">＋ その日の車を追加</div>' +
+      '<button class="sheet-close" id="x">閉じる</button></div>' +
+      '<div class="sheet-sub">登録済みの車から選びます。反映で確定します。</div>' +
+      '<div class="driver-list">' + list + '</div>');
+    $('x').addEventListener('click', closeSheet);
+    Array.prototype.forEach.call(document.querySelectorAll('.driver-pick[data-vid]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var vid = btn.getAttribute('data-vid');
+        var type = btn.getAttribute('data-type');
+        if (type === 'CARSHARE' || vid === 'CARSHARE') {
+          var label = (typeof prompt === 'function') ? prompt('タイムズの枠の名前（例：六本木1）を入れてください') : '';
+          label = String(label == null ? '' : label).trim();
+          if (!label) { toast('枠の名前を入れてください'); return; }
+          addVehicleOp_({ op: 'add', vehicleId: 'CARSHARE', carshareLabel: label });
+        } else {
+          addVehicleOp_({ op: 'add', vehicleId: vid });
+        }
+        closeSheet();
+        toast('追加予定にしました（反映で確定）');
+      });
+    });
+  }
+
+  // 車の見出しの「外す」：確認してから op:'remove' を下書きに足す（反映で確定。清掃員の送りが残っていれば外せない）。
+  function removeVehicleFromDay_(col) {
+    var nm = vehicleLabelParts_(col).primary || col.vehicleId;
+    if (typeof confirm === 'function' &&
+        !confirm(nm + ' をこの日から外しますか？（反映で確定します。清掃員の送りが残っていると外せません）')) return;
+    var op = { op: 'remove', vehicleId: col.vehicleId };
+    var label = String(col.carshareLabel || '').trim();
+    if (col.vehicleId === 'CARSHARE' && label) op.carshareLabel = label;
+    addVehicleOp_(op);
+    toast('外す予定にしました（反映で確定）');
   }
 
   // 前日ボードの初期値（auto の配置）をアンカーとして取り込み、saveTaskLink／saveTransportLeg で確定する。
@@ -2581,6 +2790,41 @@
   // いまの下書きの driverChanges（運転者・乗せる人の変更。反映で送る形）。
   function currentDriverChanges_() {
     return buildDriverChanges_(vehicleVids_(), S.driverBaseline, S.carryBaseline, S.draftDrivers, S.carry);
+  }
+  // 反映で送る driverChanges の全体＝車の追加・外す（S.vehicleOps）＋運転者・乗せる人の変更。
+  function allVehicleChanges_() {
+    return mergeVehicleChanges_(S.vehicleOps, currentDriverChanges_());
+  }
+  // vehicleId → 表示名（timeline のレーン名・vehicleMaster の順で引く）。エラー文・見出しの補助に使う。
+  function vehicleNameMap_() {
+    var map = {};
+    ((S.model && S.model.vehicleMaster) || []).forEach(function (v) { if (v.vehicleId) map[v.vehicleId] = v.name || v.vehicleId; });
+    ((S.model && S.model.timeline) || []).forEach(function (c) {
+      var id = String(c.vehicleId || '').trim();
+      if (id && c.vehicleName) map[id] = c.vehicleName;
+    });
+    return map;
+  }
+  // 車の追加・外すを1件下書きに足す（同じ車の重複は後勝ちで置き換える）。保存はしない（反映でまとめる）。
+  function addVehicleOp_(op) {
+    var n = normalizeVehicleOp_(op);
+    if (!n) return;
+    S.vehicleOps = (S.vehicleOps || []).filter(function (o) {
+      // CARSHARE は label 違いを別物として残す。所有車は vehicleId 一致を置き換える。
+      if (n.vehicleId === 'CARSHARE') {
+        return !(String(o.vehicleId || '') === 'CARSHARE' &&
+                 String(o.carshareLabel || '') === String(n.carshareLabel || ''));
+      }
+      return String(o.vehicleId || '') !== n.vehicleId;
+    });
+    S.vehicleOps.push(n);
+    afterDraftChange_();
+  }
+  // 下書きの車の追加・外すを1件取り消す（index）。
+  function removeVehicleOp_(index) {
+    if (index < 0 || index >= (S.vehicleOps || []).length) return;
+    S.vehicleOps.splice(index, 1);
+    afterDraftChange_();
   }
   // この車に未反映の変更（運転者 or 乗せる人）があるか。
   function vehiclePending_(vid) {
@@ -2649,7 +2893,11 @@
     var addBtn = document.createElement('button');
     addBtn.type = 'button'; addBtn.className = 'col-add-btn'; addBtn.textContent = '＋候補';
     addBtn.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openMovePool_(col, null); });
-    acts.appendChild(carryBtn); acts.appendChild(addBtn);
+    var removeBtn = document.createElement('button');
+    removeBtn.type = 'button'; removeBtn.className = 'col-remove-veh-btn'; removeBtn.textContent = '車を外す';
+    removeBtn.title = 'この車をその日から外す（反映で確定）';
+    removeBtn.addEventListener('click', function (e) { e.stopPropagation(); removeVehicleFromDay_(col); });
+    acts.appendChild(carryBtn); acts.appendChild(addBtn); acts.appendChild(removeBtn);
     head.appendChild(acts);
     head.addEventListener('click', function () { selectDriver_(vid); });
     wrap.appendChild(head);
@@ -2774,7 +3022,7 @@
     var bar = $('draft-bar');
     if (!bar) return;
     var diff = (S.draft && S.baseline) ? draftDiff_(S.draft, S.baseline) : { count: 0, dirty: false };
-    var dcount = currentDriverChanges_().length;          // 運転者・乗せる人の変更も未反映に数える
+    var dcount = allVehicleChanges_().length;             // 運転者・乗せる人の変更＋車の追加・外すも未反映に数える
     var showUndo = !!(S.undoKey && S.draft && S.draft.items[S.undoKey]);
     if (S.lane !== 'vehicles' || (!diff.dirty && dcount === 0 && !showUndo)) { bar.hidden = true; bar.innerHTML = ''; return; }
     bar.hidden = false;
@@ -2790,7 +3038,7 @@
     $('draft-discard').addEventListener('click', function () {
       if (S.saving) return;
       S.draft = cloneDraft_(S.baseline); S.moveOrigin = {}; clearUndo_();
-      S.draftDrivers = {}; S.carry = {}; rebuildVehicleBaseline_();   // 運転者・乗せる人の下書きも保存済みに戻す
+      S.draftDrivers = {}; S.carry = {}; S.vehicleOps = []; rebuildVehicleBaseline_();   // 運転者・乗せる人・車の追加外しの下書きも戻す
       afterDraftChange_(); toast('下書きを破棄しました');
     });
   }
@@ -2800,9 +3048,9 @@
   function doReflect_() {
     if (S.saving || !S.draft || !S.baseline) return;
     var sum = draftChangeSummary_(S.draft, S.baseline);
-    var driverChanges = currentDriverChanges_();            // 運転者・乗せる人の変更（contract：payload.driverChanges）
+    var driverChanges = allVehicleChanges_();               // 車の追加・外す＋運転者・乗せる人（contract：payload.driverChanges）
     if (!sum.total && !driverChanges.length) { toast('未反映の変更はありません'); return; }
-    var dmsg = driverChanges.length ? ('・運転/乗せる人 ' + driverChanges.length + ' 台') : '';
+    var dmsg = driverChanges.length ? ('・車/運転/乗せる人 ' + driverChanges.length + ' 件') : '';
     if (typeof confirm === 'function' &&
         !confirm('反映します：追加 ' + sum.added + '・移動 ' + sum.moved + '・削除 ' + sum.removed + ' 件' + dmsg + '。よろしいですか？')) return;
     var payload = buildBatchPayload_(S.draft, S.baseline, S.real, driverChanges);
@@ -2812,10 +3060,16 @@
       S.saving = false;
       if (res && res.ok) {
         S.draft = null; S.baseline = null; S.moveOrigin = {}; clearUndo_();
-        S.draftDrivers = {}; S.carry = {};                  // 反映できたら運転者・乗せる人の下書きも消す（最新で再初期化）
+        S.draftDrivers = {}; S.carry = {}; S.vehicleOps = []; // 反映できたら運転者・乗せる人・車の追加外しの下書きも消す
         S.driverWarnings = (res.driverChanges && res.driverChanges.warnings) || [];
         toast('反映しました');
         load(true);   // 最新を読み直す（未反映が消える）。warnings は renderAll で出す
+        return;
+      }
+      // 外せない車（契約 cannot_remove_vehicle）：何も書いていない。理由を出して下書きは残す（直してから再反映）。
+      if (res && res.error === 'cannot_remove_vehicle') {
+        renderDraftBar_();
+        toast(vehicleRemoveErrorText_(res, vehicleNameMap_()), 'error');
         return;
       }
       if (res && res.error === 'conflict') {
@@ -3767,15 +4021,30 @@
       { name: '清掃員W', canReport: false, active: false, canClean: true }
     ];
 
+    // 選べる車の一覧（契約 2026-12-10-operator-vehicle-pick）。所有車＋末尾にタイムズ枠1つ。
+    // 車D は「その日に出ていない所有車」の例（＋車を追加で選べる）。
+    var VEHICLE_MASTER = [
+      { vehicleId: '車A', name: '白タント',         type: 'OWNED' },
+      { vehicleId: '車B', name: '黒エクストレイル', type: 'OWNED' },
+      { vehicleId: '車C', name: '白ADバン',         type: 'OWNED' },
+      { vehicleId: '車D', name: 'シルバー軽バン',   type: 'OWNED' },
+      { vehicleId: 'CARSHARE', name: 'タイムズカーシェア', type: 'CARSHARE' }
+    ];
+    // vehicleId → 表示名（追加・外すで s.vehicles に name を付けるため）。
+    function masterName(vid) {
+      for (var i = 0; i < VEHICLE_MASTER.length; i++) if (VEHICLE_MASTER[i].vehicleId === vid) return VEHICLE_MASTER[i].name;
+      return vid;
+    }
+
     function base(date) {
       return {
         ok: true,
         date: date,
         updatedAt: String(Date.now()),
         vehicles: [
-          { vehicleId: '車A', slot: 'AM', driver: 'ドライバーA', passengers: ['清掃員W', '清掃員Y'] },
-          { vehicleId: '車B', slot: 'AM', driver: 'ドライバーB', passengers: ['清掃員X'] },
-          { vehicleId: '車C', slot: 'PM', driver: 'ドライバーC', passengers: ['清掃員Z'] }
+          { vehicleId: '車A', vehicleName: '白タント',         slot: 'AM', driver: 'ドライバーA', passengers: ['清掃員W', '清掃員Y'] },
+          { vehicleId: '車B', vehicleName: '黒エクストレイル', slot: 'AM', driver: 'ドライバーB', passengers: ['清掃員X'] },
+          { vehicleId: '車C', vehicleName: '白ADバン',         slot: 'PM', driver: 'ドライバーC', passengers: ['清掃員Z'] }
         ],
         crew: [
           { uid: 'U1', propertyName: 'A01', cleaner: '清掃員X', role: 'LEAD', cleanerOrder: 1 },
@@ -3870,6 +4139,7 @@
         s.legs = clone(legs);
         s.legsUpdatedAt = String(legTok);
         s.timeline = buildVehicleTimeline_(s);   // 契約 §3：車ごとの縦タイムライン
+        s.vehicleMaster = clone(VEHICLE_MASTER); // 契約 2026-12-10：選べる車の一覧
         return resolve(clone(s));
       },
       getPropertyGeo: function (date) {
@@ -3986,6 +4256,21 @@
             if (mk === '倉庫に戻る' && rr && !isWarehouseReturnReason_(rr)) return resolve({ ok: false, error: 'invalid_reason' });
           }
         }
+        // 車の追加・外す・運転者/乗せる人（契約 2026-12-10）。先に検証と remove の事前チェック（all-or-nothing）。
+        var dcs = payload.driverChanges || [];
+        for (var di = 0; di < dcs.length; di++) {
+          var dc0 = dcs[di] || {};
+          var dop0 = String(dc0.op == null ? 'update' : dc0.op).trim();
+          var dvid0 = String(dc0.vehicleId == null ? '' : dc0.vehicleId).trim();
+          if ((dop0 !== 'update' && dop0 !== 'add' && dop0 !== 'remove') || !dvid0) return resolve({ ok: false, error: 'bad_driver_change' });
+          if (dop0 === 'remove') {
+            var rstops = (s.route || []).filter(function (r) { return String(r.vehicleId || '').trim() === dvid0; });
+            if (rstops.length) {
+              return resolve({ ok: false, error: 'cannot_remove_vehicle', vehicleId: dvid0, reason: 'has_route',
+                detail: { stops: rstops.length, properties: rstops.map(function (r) { return String(r.propertyName || '').trim(); }).filter(Boolean) } });
+            }
+          }
+        }
         // 全照合 OK → 書き込み（assignments → taskLink → legs の順。部分状態は作らない）
         if (payload.assignments) {
           assignments = payload.assignments.map(function (r) {
@@ -4020,8 +4305,53 @@
           legTok++;
         }
         s.legs = clone(legs);
+        // 車の追加・外す・運転者/乗せる人を s.vehicles に当てる（remove は事前チェック済み）。
+        var dcApplied = 0, dcWarnings = [];
+        dcs.forEach(function (dc) {
+          var dop = String(dc.op == null ? 'update' : dc.op).trim();
+          var dvid = String(dc.vehicleId || '').trim();
+          var label = String(dc.carshareLabel || '').trim();
+          if (dop === 'remove') {
+            var before = s.vehicles.length;
+            s.vehicles = s.vehicles.filter(function (v) {
+              if (String(v.vehicleId || '').trim() !== dvid) return true;
+              if (dvid === 'CARSHARE' && label) return String(v.carshareLabel || '').trim() !== label;
+              return false;
+            });
+            if (s.vehicles.length !== before) dcApplied++;
+          } else if (dop === 'add') {
+            var exists = s.vehicles.some(function (v) {
+              if (String(v.vehicleId || '').trim() !== dvid) return false;
+              if (dvid === 'CARSHARE') return String(v.carshareLabel || '').trim() === label;
+              return true;
+            });
+            if (exists) { dcWarnings.push({ addSkipped: true, vehicle: dvid, carshareLabel: label }); return; }
+            var nv = { vehicleId: dvid, vehicleName: masterName(dvid), slot: 'ALL',
+              driver: String(dc.driver || '').trim(), passengers: Array.isArray(dc.passengers) ? dc.passengers.slice() : [] };
+            if (label) nv.carshareLabel = label;
+            s.vehicles.push(nv); dcApplied++;
+          } else {   // update：運転者・乗せる人だけ差し替え（省略した項目は据え置き）
+            s.vehicles.forEach(function (v) {
+              if (String(v.vehicleId || '').trim() !== dvid) return;
+              if (Object.prototype.hasOwnProperty.call(dc, 'driver')) v.driver = String(dc.driver || '').trim();
+              if (Object.prototype.hasOwnProperty.call(dc, 'passengers')) v.passengers = (dc.passengers || []).slice();
+            });
+            dcApplied++;
+          }
+        });
+        if (dcs.length) {   // 同じ運転者・清掃員が2台に入っていないか（自動では直さず知らせる）
+          var driverVeh = {}, passVeh = {};
+          s.vehicles.forEach(function (v) {
+            var d = String(v.driver || '').trim();
+            if (d) (driverVeh[d] = driverVeh[d] || []).push(String(v.vehicleId || '').trim());
+            (v.passengers || []).forEach(function (p) { p = String(p || '').trim(); if (p) (passVeh[p] = passVeh[p] || []).push(String(v.vehicleId || '').trim()); });
+          });
+          Object.keys(driverVeh).forEach(function (d) { if (driverVeh[d].length > 1) dcWarnings.push({ driver: d, vehicles: driverVeh[d] }); });
+          Object.keys(passVeh).forEach(function (p) { if (passVeh[p].length > 1) dcWarnings.push({ passenger: p, vehicles: passVeh[p] }); });
+        }
         return resolve({ ok: true, updatedAt: String(s.updatedAt), legsUpdatedAt: String(legTok),
-                         assignmentsUpdatedAt: String(asgTok), timeline: buildVehicleTimeline_(s) });
+                         assignmentsUpdatedAt: String(asgTok), timeline: buildVehicleTimeline_(s),
+                         driverChanges: { applied: dcApplied, warnings: dcWarnings } });
       },
       getLegReorderCandidates: function (date, asgArg) {
         ensure();
@@ -4033,6 +4363,7 @@
         s.legs = clone(legs);
         // 前日ボードから初期タイムライン（モックは現在の併合結果をそのまま初期値として返す）。
         return resolve({ ok: true, date: date, timeline: buildVehicleTimeline_(s),
+                         vehicleMaster: clone(VEHICLE_MASTER),
                          note: 'モック：前日ボードから生成（manual はそのまま）' });
       },
       getOperatorAddCandidates: function (date, vehicleId, asgArg) {
@@ -4088,6 +4419,12 @@
       isDebug_: isDebug_,
       sameNameSet_: sameNameSet_,
       buildDriverChanges_: buildDriverChanges_,
+      normalizeVehicleMaster_: normalizeVehicleMaster_,
+      availableVehiclesToAdd_: availableVehiclesToAdd_,
+      normalizeVehicleOp_: normalizeVehicleOp_,
+      mergeVehicleChanges_: mergeVehicleChanges_,
+      formatDriverWarning_: formatDriverWarning_,
+      vehicleRemoveErrorText_: vehicleRemoveErrorText_,
       addDaysIso_: addDaysIso_,
       isTomorrow_: isTomorrow_,
       fmtHm_: fmtHm_,
