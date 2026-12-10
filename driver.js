@@ -7,6 +7,12 @@
 (function () {
   'use strict';
 
+  // 用語の正本（「移動タスク」など）は共通基盤 shared-utils.js から取る。
+  // ブラウザ＝window.SharedUtils（shared-utils.js を defer より前に読み込み済み）、
+  // Node（テスト）＝require。driver-ops.js が linkify.js を取り込むのと同じ作法。
+  var SharedUtils = (typeof require === 'function') ? require('./shared-utils.js')
+                  : (typeof window !== 'undefined' ? window.SharedUtils : null);
+
   // ── 純関数（表示整形）────────────────────────────────────────────
 
   function slotLabelOf_(slot) {
@@ -27,8 +33,9 @@
 
   // 追加3：ガイド §2-2 の用語統一。ドライバー画面の「送り順（停車）」は
   // オペレーターと同じ「移動タスク」にそろえる（動き／移動／送り順 → 移動タスク）。
-  var ROUTE_TITLE = '移動タスク';
-  var ROUTE_EMPTY = 'まだ移動タスクはありません';
+  // 語は共通基盤の正本 taskTypeLabel('move') から取る（未読込時のみ従来の文字列へフォールバック）。
+  var ROUTE_TITLE = (SharedUtils && SharedUtils.taskTypeLabel) ? SharedUtils.taskTypeLabel('move') : '移動タスク';
+  var ROUTE_EMPTY = 'まだ' + ROUTE_TITLE + 'はありません';
 
   // 追加1：画面下の診断表示（ops … / cfg … / DRIVER_OPS_UI=…）は管理者向け。
   // 通常は隠し、URL に ?debug=1（または #debug=1）が付いているときだけ出す。
