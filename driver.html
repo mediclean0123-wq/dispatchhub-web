@@ -48,15 +48,22 @@
   <script src="config.js?v=20261208b"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="linkify.js?v=20261208b"></script>
+  <!-- 共通 UI 基盤（トークン・用語の正本）。shared-ui.css の :root トークンと
+       shared-utils.js の用語（taskTypeLabel など）をこの画面でも使う。defer より前に読み、
+       driver.js（defer）が実行される時点で window.SharedUtils が居るようにする。 -->
+  <script src="shared-utils.js?v=20261208b"></script>
   <script src="role-nav.js?v=20261208b"></script>
   <script src="driver.js?v=20261208b" defer></script>
   <script src="driver-ops.js?v=20261208b" defer></script>
+  <link rel="stylesheet" href="shared-ui.css?v=20261208b">
   <style>
     :root { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", sans-serif; }
     * { box-sizing: border-box; }
     body { margin: 0; color: #111827; background: #f3f4f6; }
-    /* 追加4：現場系（オペレーター・清掃員）と同じ緑のヘッダーにそろえる（事務系の紺とは分ける）。 */
-    header { background: #00a84f; color: #fff; padding: 12px 14px; position: sticky; top: 0; z-index: 20; }
+    /* 追加4：現場系（オペレーター・清掃員）と同じ緑のヘッダーにそろえる（事務系の紺とは分ける）。
+       色は共通基盤のトークンに寄せる（--header-field=#00a84f／--header-fg=#fff）。
+       shared-ui.css が未読込でも同じ見た目になるようフォールバック値を同じ色で付ける。 */
+    header { background: var(--header-field, #00a84f); color: var(--header-fg, #fff); padding: 12px 14px; position: sticky; top: 0; z-index: 20; }
     h1 { font-size: 18px; margin: 0 0 8px; }
     .datebar { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
     .datebar button { padding: 6px 12px; border: 1px solid #d1d5db; background: #fff; color: #111827; border-radius: 8px; font-size: 15px; }
