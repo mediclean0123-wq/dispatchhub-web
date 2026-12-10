@@ -124,6 +124,34 @@
   var TASK_TYPE_LABELS = { move: '移動タスク', return: '倉庫に戻る', linen: 'リネン搬入' };
   function taskTypeLabel(key) { return TASK_TYPE_LABELS[key] || ''; }
 
+  // ── 物件名の短縮表示 ──────────────────────────────────────────────
+  // 物件名から表示に不要な注記を落として短くする。
+  //   - 【…】／(…)／（…）（全角・半角のかっこ内）
+  //   - 「Max数字」「（旅館業）」などの定員・業態の注記
+  // 前後と連続する空白を整える。全部削って空になったら元の名前を返す（安全側）。
+  function shortPropertyName(name) {
+    if (name == null) return '';
+    var orig = String(name);
+    var s = orig
+      .replace(/【[^】]*】/g, '')        // 【…】
+      .replace(/[（(][^）)]*[）)]/g, '') // （…） / (…)
+      .replace(/Max\s*\d+/gi, '')        // Max6 などの定員注記
+      .replace(/\s+/g, ' ')              // 連続する空白を1つに
+      .trim();
+    return s || orig;
+  }
+
+  // ── 車の表示ラベル ────────────────────────────────────────────────
+  // 車名があれば主表示＝車名、補助（小さく添える）＝vehicleId。
+  // 車名が無ければ主表示に vehicleId を使う。表示用の {primary, secondary} を返す。
+  function vehicleLabel(v) {
+    v = v || {};
+    var name = (v.vehicleName == null) ? '' : String(v.vehicleName).trim();
+    var id = (v.vehicleId == null) ? '' : String(v.vehicleId).trim();
+    if (name) return { primary: name, secondary: id };
+    return { primary: id, secondary: '' };
+  }
+
   return {
     // 日付・時刻（JST・24時間）
     fmtDate: fmtDate,
@@ -139,6 +167,9 @@
     STATUS_KEYS: STATUS_KEYS,
     statusLabel: statusLabel,
     TASK_TYPE_KEYS: TASK_TYPE_KEYS,
-    taskTypeLabel: taskTypeLabel
+    taskTypeLabel: taskTypeLabel,
+    // 表示整形
+    shortPropertyName: shortPropertyName,
+    vehicleLabel: vehicleLabel
   };
 });

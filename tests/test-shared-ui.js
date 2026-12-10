@@ -116,6 +116,44 @@ test('キー→正本の言葉', function () {
   assert.strictEqual(SU.taskTypeLabel('linen'), 'リネン搬入');
 });
 
+// ── 物件名の短縮表示 ─────────────────────────────────────────────
+console.log('\nshortPropertyName（物件名の注記を落とす）');
+test('【…】・(…)・Max数字・業態注記を削る（例は一般名）', function () {
+  assert.strictEqual(SU.shortPropertyName('物件A【Aaa】(旅館業)Max6'), '物件A');
+  assert.strictEqual(SU.shortPropertyName('物件B（旅館業）'), '物件B');
+  assert.strictEqual(SU.shortPropertyName('物件C Max10'), '物件C');
+});
+test('全角かっこも半角かっこも削る', function () {
+  assert.strictEqual(SU.shortPropertyName('物件D（補足）'), '物件D');
+  assert.strictEqual(SU.shortPropertyName('物件E(補足)'), '物件E');
+});
+test('前後・連続する空白を整える', function () {
+  assert.strictEqual(SU.shortPropertyName('  物件F  '), '物件F');
+  assert.strictEqual(SU.shortPropertyName('物件G【x】  棟'), '物件G 棟');
+});
+test('注記だけで空になるときは元の名前を返す', function () {
+  assert.strictEqual(SU.shortPropertyName('【Aaa】'), '【Aaa】');
+  assert.strictEqual(SU.shortPropertyName(''), '');
+  assert.strictEqual(SU.shortPropertyName(null), '');
+});
+
+// ── 車の表示ラベル ───────────────────────────────────────────────
+console.log('\nvehicleLabel（{primary, secondary}）');
+test('車名があれば primary=車名・secondary=vehicleId', function () {
+  assert.deepStrictEqual(SU.vehicleLabel({ vehicleId: 'V-01', vehicleName: '白い軽' }),
+    { primary: '白い軽', secondary: 'V-01' });
+});
+test('車名が無ければ primary=vehicleId', function () {
+  assert.deepStrictEqual(SU.vehicleLabel({ vehicleId: 'V-02' }),
+    { primary: 'V-02', secondary: '' });
+  assert.deepStrictEqual(SU.vehicleLabel({ vehicleId: 'V-03', vehicleName: '' }),
+    { primary: 'V-03', secondary: '' });
+});
+test('空・未指定でも落ちない', function () {
+  assert.deepStrictEqual(SU.vehicleLabel({}), { primary: '', secondary: '' });
+  assert.deepStrictEqual(SU.vehicleLabel(null), { primary: '', secondary: '' });
+});
+
 // ── shared-ui.css：トークンと共通クラスが実在する ─────────────────
 console.log('\nshared-ui.css（トークン・共通クラス）');
 var css = fs.readFileSync(path.join(__dirname, '..', 'shared-ui.css'), 'utf8');
