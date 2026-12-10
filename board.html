@@ -7,6 +7,8 @@
   <script src="config.js"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="role-nav.js"></script>
+  <link rel="stylesheet" href="shared-ui.css">
+  <script src="shared-utils.js"></script>
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -53,21 +55,21 @@
       position: sticky; top: 0; z-index: 20;
     }
     .tab-btn {
-      flex: 1; padding: 0.8rem; border: none; background: transparent;
-      font-size: 0.9rem; font-family: inherit; cursor: pointer; color: var(--muted);
+      flex: 1; padding: 0.5rem 0.8rem; border: none; background: transparent;
+      font-size: 0.88rem; font-family: inherit; cursor: pointer; color: var(--muted);
     }
     .tab-btn.active {
       color: var(--accent); border-bottom: 3px solid var(--accent);
       margin-bottom: -2px; font-weight: bold;
     }
 
-    /* ── アプリヘッダー ── */
+    /* ── アプリヘッダー（③：縦を詰めてタブと一体感を出す） ── */
     .app-header {
       background: var(--header-bg); color: #fff;
-      padding: 0.5rem 1rem; display: flex; align-items: center;
+      padding: 0.3rem 1rem; display: flex; align-items: center;
       justify-content: space-between; gap: 0.5rem;
     }
-    .app-header-title { font-size: 1rem; font-weight: bold; }
+    .app-header-title { font-size: 0.92rem; font-weight: bold; }
     .app-header-right  { display: flex; align-items: center; gap: 0.5rem; }
     .app-header-date   { font-size: 0.82rem; opacity: 0.9; }
     .app-header-admin-link {
@@ -427,10 +429,11 @@
     .prog-checkin-badge-in  { background: #e3f2fd; color: #1565c0; }
     .prog-checkin-badge-out { background: #eeeeee; color: #888; }
 
-    /* ── 進捗確認 車割りチップ（担当者が乗る車・同乗者） ── */
+    /* ── 進捗確認 車割りチップ（清掃員が乗る車・同乗者） ── */
+    /* 2行目の頭を1行目（物件名）の本文開始位置に合わせる（左の padding を本体行と揃える）。*/
     .prog-veh-chip {
       font-size: 0.68rem; color: var(--muted);
-      margin: 0.1rem 0 0.05rem; padding: 0 0.1rem;
+      margin: 0.05rem 0 0.1rem; padding: 0 0.4rem;
       display: flex; flex-wrap: wrap; gap: 0.1rem 0.3rem; align-items: center;
     }
     .prog-veh-chip .prog-veh-sep { color: var(--border); }
@@ -1108,6 +1111,7 @@
       .busy-cell-yellow { background: #4a3600 !important; color: #ffe082; }
     }
     .busy-unrg-mark { font-size: 0.6rem; color: #e65100; margin-left: 0.1rem; }
+    .busy-legend { font-size: 0.72rem; color: var(--muted); margin: 0.1rem 0 0.5rem; }
     .busy-unregistered { font-size: 0.65rem; color: var(--muted); display: block; white-space: nowrap; }
     .busy-detail-row td { background: #fff !important; font-size: 0.72rem; color: var(--fg); text-align: left; padding: 0.2rem 0.35rem; }
     .busy-detail-row .busy-date-cell { background: #fff !important; cursor: default; }
@@ -1294,6 +1298,7 @@
           <span>所要時間</span>  <label>赤</label><input type="number" id="bt-hours-red"    class="bt-input" min="1" max="999" step="0.5" value="40"><label>黄</label><input type="number" id="bt-hours-yellow"   class="bt-input" min="1" max="999" step="0.5" value="30">
         </div>
       </details>
+      <div id="busy-unrg-legend" class="busy-legend" hidden></div>
       <div class="busy-wrap">
         <table class="busy-table">
           <thead>
@@ -1602,7 +1607,7 @@
   <script>
     'use strict';
 
-    var CFG = window.DISPATCH_CONFIG || {};
+    var CFG = (typeof window !== 'undefined' && window.DISPATCH_CONFIG) || {};
 
     // ── 楽観的更新の二重送信防止フラグ ────────────────────────────────
     var _progressPending      = {};   // { [propName]: true } — updateProgressField 中
@@ -1838,6 +1843,17 @@
       });
     }
 
+    // ④B：所要時間列の「＊」の意味を画面に出すための凡例文言。
+    var BUSY_UNRG_LEGEND = '＊＝所要時間が未登録の物件があります';
+
+    // 所要時間セルの表示。登録があれば 'Nh'、無ければ '-'。
+    // 未登録の物件があれば末尾に「＊」印を付ける（意味は BUSY_UNRG_LEGEND）。
+    function busyHoursDisplay_(cleanHoursTotal, unregistered) {
+      var disp = cleanHoursTotal > 0 ? cleanHoursTotal + 'h' : '-';
+      if (unregistered > 0) disp += '<span class="busy-unrg-mark">＊</span>';
+      return disp;
+    }
+
     function renderBusyTable() {
       var ym   = S.busyMonth;
       if (!ym) return;
@@ -1853,6 +1869,15 @@
         unsetNotice.hidden = true;
       }
 
+      // ④B：所要時間に「＊（未登録）」が出る月だけ、その意味の凡例を1行出す。
+      var legend = document.getElementById('busy-unrg-legend');
+      if (legend) {
+        var hasUnreg = (data.summary && data.summary.unregistered > 0) ||
+          (data.items || []).some(function(it) { return it.unregistered > 0; });
+        legend.textContent = BUSY_UNRG_LEGEND;
+        legend.hidden = !hasUnreg;
+      }
+
       // グループヘッダー更新
       document.getElementById('busy-th-g1234').textContent = busyGroupHeader('g1234');
       document.getElementById('busy-th-g56').textContent   = busyGroupHeader('g56');
@@ -1866,8 +1891,7 @@
         var dow = new Date(Number(parts[0]), Number(parts[1])-1, Number(parts[2])).getDay();
         var dateCls = 'busy-date-cell' + (dow === 0 ? ' busy-date-sun' : dow === 6 ? ' busy-date-sat' : '');
         var dateStr  = busyFmtDate(item.date);
-        var hoursDisp = item.cleanHoursTotal > 0 ? item.cleanHoursTotal + 'h' : '-';
-        if (item.unregistered > 0) hoursDisp += '<span class="busy-unrg-mark">＊</span>';
+        var hoursDisp = busyHoursDisplay_(item.cleanHoursTotal, item.unregistered);
         var tc  = busyCellCls(item.total,            'total');
         var sc  = busyCellCls(item.sameDayIn,        'sameDayIn');
         var nc  = busyCellCls(item.notIn,            'notIn');
@@ -2647,7 +2671,7 @@
     }
 
     function showRoomAssignConfirm(uid, buildingCode, roomNum, isChange) {
-      var msg = buildingCode + ' の ' + roomNum + ' 号室に振り分けますか？\n約5〜10分で、担当者にアルバムが届きます。';
+      var msg = buildingCode + ' の ' + roomNum + ' 号室に振り分けますか？\n約5〜10分で、清掃員にアルバムが届きます。';
       document.getElementById('room-assign-modal-msg').textContent = msg;
       var warnEl = document.getElementById('room-assign-modal-warn');
       warnEl.hidden = !isChange;
@@ -4159,8 +4183,18 @@
       return map;
     }
 
+    // 清掃員名→背景色クラス（shared-utils.js の名前ハッシュ固定パレット＝'u-cleaner-N'）。
+    // 基盤（SharedUtils）が読み込まれていなければ '' を返す（暫定＝色なし）。
+    function staffColorClass_(name) {
+      return (typeof SharedUtils !== 'undefined' && SharedUtils.cleanerColorClass)
+        ? SharedUtils.cleanerColorClass(name)
+        : '';
+    }
+
     // 物件カードに出す車割りチップの HTML。乗る車がなければ空文字。
-    function buildVehicleChip_(vehicles) {
+    // エリア外（⑦）は移動なし・表示なし ＝ 車割りチップも印も出さない（outOfArea が true）。
+    function buildVehicleChip_(vehicles, outOfArea) {
+      if (outOfArea) return '';
       if (!vehicles || !vehicles.length) return '';
       var parts = vehicles.map(function(v) {
         var slotLbl = v.slot === 'AM' ? 'AM' : v.slot === 'PM' ? 'PM' : '終日';
@@ -4223,8 +4257,8 @@
         '<div class="prog-tile-nameline">' + numBadge + '<div class="prog-tile-name">' + pnEsc + '</div></div>' +
         stageLbl +
         checkinBadge +
-        '<div class="' + staffCls + '">' + esc(staffDisp) + '</div>' +
-        buildVehicleChip_(item.vehicles) +
+        '<div class="' + staffCls + (staffText ? (' ' + staffColorClass_(staffText)) : '') + '">' + esc(staffDisp) + '</div>' +
+        buildVehicleChip_(item.vehicles, item.outOfArea) +
         '<div class="prog-tile-marks">' + marks + '</div>' +
       '</button>';
     }
@@ -4251,7 +4285,8 @@
         ? '<span class="sched-type-badge-in">同日イン</span>'
         : '<span class="sched-type-badge-out">インなし</span>';
 
-      var staffCls  = item.staff ? 'sched-staff' : 'sched-staff unassigned';
+      var staffCls  = (item.staff ? 'sched-staff' : 'sched-staff unassigned') +
+                      (item.staff ? (' ' + staffColorClass_(item.staff)) : '');
       var staffDisp = esc(item.staff || '未設定');
 
       var tc = S.taskCounts[pn] || 0;
@@ -4269,7 +4304,7 @@
           taskHtml +
           marksWrap +
         '</div>' +
-        buildVehicleChip_(item.vehicles) +
+        buildVehicleChip_(item.vehicles, item.outOfArea) +
       '</div>';
     }
 
@@ -5458,7 +5493,7 @@
 
 
     // ── イベント ──────────────────────────────────────────────────────
-    document.addEventListener('DOMContentLoaded', function() {
+    if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', function() {
 
       // タブ切り替え
       document.querySelectorAll('.tab-btn').forEach(function(btn) {
@@ -6121,7 +6156,7 @@
     });
 
     // ── LIFF 初期化 ──────────────────────────────────────────────────
-    liff.init({ liffId: CFG.LIFF_ID }).then(function() {
+    if (typeof liff !== 'undefined') liff.init({ liffId: CFG.LIFF_ID }).then(function() {
       if (!liff.isLoggedIn()) { liff.login(); return; }
       S.idToken      = liff.getIDToken();
       S.boardDate    = today();
@@ -6161,6 +6196,16 @@
         '<strong>LIFF の初期化に失敗しました</strong><br>' +
         esc(e.message || '不明なエラー');
     });
+
+    // ── 純関数の公開（Node テスト用。ブラウザでは何もしない）──────────
+    if (typeof module !== 'undefined' && module.exports) {
+      module.exports = {
+        buildVehicleChip_: buildVehicleChip_,
+        busyHoursDisplay_: busyHoursDisplay_,
+        BUSY_UNRG_LEGEND: BUSY_UNRG_LEGEND,
+        staffColorClass_: staffColorClass_
+      };
+    }
   </script>
 </body>
 </html>
