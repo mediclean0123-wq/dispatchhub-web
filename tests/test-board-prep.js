@@ -1,0 +1,133 @@
+'use strict';
+
+/**
+ * board-prep.js の純関数テスト（管理ボードの「準備」①清掃員アサイン）。
+ * 完成形 §6 #6・画面仕様 §12-3 で管理ボードへ移す「自動提案（空欄のみ）」「休み入力」の中身。
+ * 保存 API（saveAssignments ほか）は既存を再利用するため、ここでは純関数だけを確かめる。
+ */
+
+const assert = require('assert');
+const BP = require('../board-prep.js');
+
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('  ✓ ' + name); }
+  catch (e) { console.error('  ✗ ' + name); console.error('    ' + (e && e.stack ? e.stack : e.message)); process.exitCode = 1; }
+}
+
+console.log('\nsuggestionsToMap');
+
+test('suggestions[] を propertyName キーのマップに畳む', function () {
+  const map = BP.suggestionsToMap([
+    { propertyName: 'P1', suggestedStaff: 'C1', reason: 'r1' },
+    { propertyName: 'P2', suggestedStaff: 'C2' }
+  ]);
+  assert.deepStrictEqual(map, {
+    P1: { staff: 'C1', reason: 'r1' },
+    P2: { staff: 'C2', reason: '' }
+  });
+});
+
+test('null・propertyName 無しは無視する', function () {
+  const map = BP.suggestionsToMap([null, { suggestedStaff: 'C1' }, { propertyName: 'P1', suggestedStaff: 'C1' }]);
+  assert.deepStrictEqual(Object.keys(map), ['P1']);
+});
+
+test('空入力でも空マップ', function () {
+  assert.deepStrictEqual(BP.suggestionsToMap(), {});
+  assert.deepStrictEqual(BP.suggestionsToMap(null), {});
+});
+
+console.log('\ncomputeSuggestionFills（空欄のみ・勝手に割り当てない）');
+
+test('空欄かつ提案ありの行だけ埋める', function () {
+  const items = [
+    { propertyName: 'P1', staff: '' },        // 空欄＋提案 → 埋める
+    { propertyName: 'P2', staff: 'X' },       // 既存あり → 触らない
+    { propertyName: 'P3', staff: '' },        // 空欄だが提案なし → 埋めない
+    { propertyName: 'P4', staff: '   ' }      // 空白のみ＝空欄扱い → 埋める
+  ];
+  const map = { P1: { staff: 'C1' }, P2: { staff: 'C9' }, P4: { staff: 'C4' } };
+  const fills = BP.computeSuggestionFills(items, map);
+  assert.deepStrictEqual(fills, [
+    { propertyName: 'P1', staff: 'C1' },
+    { propertyName: 'P4', staff: 'C4' }
+  ]);
+});
+
+test('既存担当は絶対に上書きしない（提案があっても）', function () {
+  const items = [{ propertyName: 'P1', staff: 'KEEP' }];
+  const fills = BP.computeSuggestionFills(items, { P1: { staff: 'OTHER' } });
+  assert.deepStrictEqual(fills, []);
+});
+
+test('提案の staff が空なら埋めない', function () {
+  const items = [{ propertyName: 'P1', staff: '' }];
+  const fills = BP.computeSuggestionFills(items, { P1: { staff: '' } });
+  assert.deepStrictEqual(fills, []);
+});
+
+console.log('\nbuildAssignRows（saveAssignments の rows）');
+
+test('全行を {propertyName,uid,staff,order} に整える（既定値補完）', function () {
+  const rows = BP.buildAssignRows([
+    { propertyName: 'P1', uid: 'u1', staff: 'C1', order: 2 },
+    { propertyName: 'P2' }
+  ]);
+  assert.deepStrictEqual(rows, [
+    { propertyName: 'P1', uid: 'u1', staff: 'C1', order: 2 },
+    { propertyName: 'P2', uid: '', staff: '', order: 0 }
+  ]);
+});
+
+console.log('\nabsencesToSet / absentNames');
+
+test('指定日だけを集合にする', function () {
+  const set = BP.absencesToSet([
+    { date: '2026-12-11', staffName: 'C1' },
+    { date: '2026-12-12', staffName: 'C2' },
+    { date: '2026-12-11', staffName: 'C3' }
+  ], '2026-12-11');
+  assert.deepStrictEqual(set, { C1: true, C3: true });
+});
+
+test('date 省略時は全件', function () {
+  const set = BP.absencesToSet([{ date: 'a', staffName: 'C1' }, { date: 'b', staffName: 'C2' }]);
+  assert.deepStrictEqual(set, { C1: true, C2: true });
+});
+
+test('absentNames は true の名前だけ返す', function () {
+  const names = BP.absentNames({ C1: true, C2: true });
+  assert.deepStrictEqual(names.slice().sort(), ['C1', 'C2']);
+});
+
+console.log('\ntoggleAbsence（純粋・元を変えない）');
+
+test('absent=true で追加、false で削除。元の集合は不変', function () {
+  const base = { C1: true };
+  const added = BP.toggleAbsence(base, 'C2', true);
+  assert.deepStrictEqual(added, { C1: true, C2: true });
+  assert.deepStrictEqual(base, { C1: true }); // 元は変わらない
+
+  const removed = BP.toggleAbsence(added, 'C1', false);
+  assert.deepStrictEqual(removed, { C2: true });
+  assert.deepStrictEqual(added, { C1: true, C2: true }); // 元は変わらない
+});
+
+console.log('\nactiveCleanerNames');
+
+test('active:false を除外し、重複を順序維持で1つにする', function () {
+  const names = BP.activeCleanerNames([
+    { name: 'C1', active: true },
+    { name: 'C2' },               // active 未指定は出す
+    { name: 'C3', active: false },// 休止は除外
+    { name: 'C1' }                // 重複
+  ]);
+  assert.deepStrictEqual(names, ['C1', 'C2']);
+});
+
+test('文字列の素のリストも受ける', function () {
+  assert.deepStrictEqual(BP.activeCleanerNames(['C1', 'C2', 'C1']), ['C1', 'C2']);
+});
+
+console.log('\n' + passed + ' passed');

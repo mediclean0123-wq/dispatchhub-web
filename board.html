@@ -7,6 +7,7 @@
   <script src="config.js"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="role-nav.js"></script>
+  <script src="board-prep.js"></script>
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -542,6 +543,25 @@
       font-size: 0.78rem; font-family: inherit; cursor: pointer; color: #3949ab;
     }
     .btn-order-mode:active { background: #c5cae9; }
+
+    /* 準備（①清掃員アサイン）：自動提案・休み入力 */
+    .prep-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin:.4rem 0; flex-wrap:wrap; }
+    .prep-step-title { font-weight:700; color:#1a237e; }
+    .prep-actions { display:flex; gap:.4rem; flex-wrap:wrap; }
+    .btn-prep-suggest, .btn-prep-absence { border:1px solid #9fa8da; background:#e8eaf6; color:#1a237e; border-radius:6px; padding:.35rem .7rem; font-size:.85rem; cursor:pointer; }
+    .btn-prep-suggest:disabled { opacity:.5; cursor:default; }
+    .prep-suggest-bar { display:flex; align-items:center; justify-content:space-between; gap:.5rem; background:#fff8e1; border:1px solid #ffe082; border-radius:6px; padding:.4rem .6rem; margin:.3rem 0; flex-wrap:wrap; }
+    .prep-suggest-info { font-size:.85rem; color:#795548; }
+    .btn-prep-apply { border:none; background:#2e7d32; color:#fff; border-radius:6px; padding:.35rem .8rem; cursor:pointer; }
+    .btn-prep-cancel { border:1px solid #bbb; background:#f5f5f5; color:#555; border-radius:6px; padding:.35rem .7rem; cursor:pointer; margin-left:.3rem; }
+    .prep-absence-panel { background:#fafafa; border:1px solid #e0e0e0; border-radius:6px; padding:.5rem .6rem; margin:.3rem 0; }
+    .prep-absence-title { font-size:.8rem; color:#666; margin-bottom:.35rem; }
+    .prep-absence-list { display:flex; gap:.35rem; flex-wrap:wrap; }
+    .prep-absent-chip { border:1px solid #cfd8dc; background:#fff; color:#333; border-radius:14px; padding:.25rem .7rem; font-size:.82rem; cursor:pointer; }
+    .prep-absent-chip.is-absent { background:#ffcdd2; border-color:#e57373; color:#b71c1c; font-weight:700; }
+    .prep-absence-empty { color:#999; font-size:.82rem; }
+    .ped-staff-readonly { font-weight:700; padding:.2rem 0; }
+    .ped-staff-hint { font-size:.78rem; color:#888; margin-top:.2rem; }
     /* ── 今すぐ反映 ── */
     .run-now-order-row { display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.4rem; }
     .run-now-wrap { display: flex; flex-direction: column; gap: 0.15rem; }
@@ -1191,7 +1211,7 @@
 
     <nav class="tabs">
       <button class="tab-btn active" data-tab="progress">今日の進捗確認</button>
-      <button class="tab-btn"        data-tab="schedule">清掃スケジュール</button>
+      <button class="tab-btn"        data-tab="schedule">準備</button>
       <button class="tab-btn"        data-tab="busy" id="tab-btn-busy" hidden>先の予定</button>
     </nav>
 
@@ -1232,6 +1252,24 @@
       <div class="date-row">
         <label for="board-date-sel">日付</label>
         <input type="date" id="board-date-sel">
+      </div>
+      <div id="prep-head" class="prep-head" hidden>
+        <div class="prep-step-title">① 清掃員アサイン</div>
+        <div class="prep-actions">
+          <button id="btn-auto-suggest" class="btn-prep-suggest">自動提案（空欄のみ）</button>
+          <button id="btn-absence-open" class="btn-prep-absence">清掃員の休み</button>
+        </div>
+      </div>
+      <div id="prep-suggest-bar" class="prep-suggest-bar" hidden>
+        <span id="prep-suggest-info" class="prep-suggest-info"></span>
+        <span class="prep-suggest-actions">
+          <button id="btn-suggest-apply" class="btn-prep-apply">空欄に反映</button>
+          <button id="btn-suggest-cancel" class="btn-prep-cancel">取り消し</button>
+        </span>
+      </div>
+      <div id="prep-absence-panel" class="prep-absence-panel" hidden>
+        <div class="prep-absence-title">休みの清掃員（この日付）。自動提案の候補から外れます</div>
+        <div id="prep-absence-list" class="prep-absence-list"></div>
       </div>
       <input type="search" id="sched-search" class="sched-search" placeholder="物件名で絞り込み">
       <div class="board-stats">
@@ -1572,7 +1610,8 @@
       </div>
       <div id="ped-staff-section" class="ped-section">
         <div class="ped-label">担当</div>
-        <select id="ped-staff-sel" class="form-sel"></select>
+        <div id="ped-staff-readonly" class="ped-staff-readonly">─</div>
+        <div class="ped-staff-hint">担当の変更は「準備」タブで行います</div>
       </div>
       <div id="ped-indicators-section" class="ped-section" hidden>
         <div class="ped-label">リネン・ゴミ・チェック</div>
@@ -1650,6 +1689,9 @@
       orderModeStaff:          '',     // 選択スタッフ
       orderModeTaps:           [],     // タップした uid 順リスト
       isAdmin:                 false,  // saveAssignments 権限あり
+      // 準備（①清掃員アサイン）：自動提案・休み入力（完成形 §6 #6）
+      absentSet:               {},     // { [清掃員名]: true } boardDate の休み（getAbsence/setAbsence）
+      scheduleSuggestions:     null,   // { [propertyName]: { staff, reason } } 自動提案（押したときだけ）
       // 進捗確認タップ順番モード
       progOrderMode:           null,   // null=通常 / string=順番モード中のスタッフ名
       progTapList:             [],     // タップ済み uid のリスト
@@ -1953,6 +1995,13 @@
       // 順番を決めるボタン（+今すぐ反映）: ADMIN + 単日モード + モード外
       document.getElementById('order-mode-bar').hidden =
         !S.isAdmin || isSearch || S.orderMode;
+      // 準備（①清掃員アサイン）の自動提案・休み: ADMIN + 単日モード + モード外
+      var showPrep = S.isAdmin && !isSearch && !S.orderMode;
+      document.getElementById('prep-head').hidden = !showPrep;
+      if (!showPrep) {
+        document.getElementById('prep-suggest-bar').hidden   = true;
+        document.getElementById('prep-absence-panel').hidden = true;
+      }
       renderRunNow();
       if (S.isAdmin && !S.runNow.fetchedInitial) {
         S.runNow.fetchedInitial = true;
@@ -2200,6 +2249,144 @@
           renderScheduleList();
           if (e.isUnauthorized) { handleUnauthorized(); return; }
           toast('順番の保存エラー: ' + e.message);
+        });
+    }
+
+    // ── 準備（①清掃員アサイン）：休み入力・自動提案 ──────────────────────
+    // 保存は既存 API を再利用（setAbsence/getAbsence/getAutoAssignSuggestion/saveAssignments）。
+    // 純関数は board-prep.js（window.BoardPrep）。
+
+    function renderAbsencePanel() {
+      var list = document.getElementById('prep-absence-list');
+      if (!list) return;
+      var names = BoardPrep.activeCleanerNames(S.cleaners);
+      if (!names.length) { list.innerHTML = '<span class="prep-absence-empty">清掃員がいません</span>'; return; }
+      list.innerHTML = names.map(function(n) {
+        var absent = !!S.absentSet[n];
+        return '<button type="button" class="prep-absent-chip' + (absent ? ' is-absent' : '') +
+          '" data-absent-name="' + esc(n) + '">' + esc(n) + (absent ? '（休）' : '') + '</button>';
+      }).join('');
+    }
+
+    function loadAbsenceForBoardDate() {
+      var date = S.boardDate;
+      if (!date) return;
+      callApi({ action: 'getAbsence', fromDate: date, toDate: date }).then(function(r) {
+        if (!r || !r.ok) return;
+        if (S.boardDate !== date) return;  // 日付が変わっていたら捨てる
+        S.absentSet = BoardPrep.absencesToSet(r.absences || [], date);
+        if (!document.getElementById('prep-absence-panel').hidden) renderAbsencePanel();
+      }).catch(function() {});
+    }
+
+    function togglePrepAbsence(name) {
+      if (!name) return;
+      var date      = S.boardDate;
+      var nowAbsent = !S.absentSet[name];
+      var prev      = S.absentSet;
+      S.absentSet   = BoardPrep.toggleAbsence(S.absentSet, name, nowAbsent);  // 楽観更新
+      renderAbsencePanel();
+      callApi({ action: 'setAbsence', date: date, staffName: name, absent: nowAbsent }).then(function(r) {
+        if (r && r.ok) { toast(nowAbsent ? name + ' を休みにしました' : name + ' を出勤に戻しました'); return; }
+        if (S.boardDate === date) { S.absentSet = prev; renderAbsencePanel(); }  // ロールバック
+        toast('休みの変更を保存できませんでした。元に戻しました');
+      }).catch(function(e) {
+        if (S.boardDate === date) { S.absentSet = prev; renderAbsencePanel(); }
+        if (e.isUnauthorized) { handleUnauthorized(); return; }
+        toast('休みの変更エラー: ' + e.message);
+      });
+    }
+
+    function cancelAutoSuggest() {
+      S.scheduleSuggestions = null;
+      document.getElementById('prep-suggest-bar').hidden = true;
+    }
+
+    // 自動提案（補助）：押したときだけ案を出す。勝手に割り当てない（空欄のみ）。画面仕様 §12-3。
+    function runAutoSuggest() {
+      var date     = S.boardDate;
+      var dateData = S.scheduleSearchByDate[date];
+      if (!dateData) { toast('この日付のスケジュールが未取得です'); return; }
+      var btn = document.getElementById('btn-auto-suggest');
+      btn.disabled = true;
+      callApi({ action: 'getAutoAssignSuggestion', date: date, excludeStaff: BoardPrep.absentNames(S.absentSet) })
+        .then(function(r) {
+          btn.disabled = false;
+          if (!r || !r.ok) { toast('自動提案を取得できませんでした' + (r && r.error ? '（' + r.error + '）' : '')); return; }
+          if (S.boardDate !== date) return;
+          S.scheduleSuggestions = BoardPrep.suggestionsToMap(r.suggestions || []);
+          var fills = BoardPrep.computeSuggestionFills(dateData.items, S.scheduleSuggestions);
+          if (!fills.length) {
+            S.scheduleSuggestions = null;
+            document.getElementById('prep-suggest-bar').hidden = true;
+            toast('空欄に入れられる提案はありませんでした');
+            return;
+          }
+          document.getElementById('prep-suggest-info').textContent =
+            '空欄 ' + fills.length + ' 件に提案があります（押すと反映。既存の担当は変えません）';
+          document.getElementById('prep-suggest-bar').hidden = false;
+        }).catch(function(e) {
+          btn.disabled = false;
+          if (e.isUnauthorized) { handleUnauthorized(); return; }
+          toast('自動提案エラー: ' + e.message);
+        });
+    }
+
+    function applyAutoSuggest() {
+      var date     = S.boardDate;
+      var dateData = S.scheduleSearchByDate[date];
+      if (!dateData || !S.scheduleSuggestions) { cancelAutoSuggest(); return; }
+      var fills = BoardPrep.computeSuggestionFills(dateData.items, S.scheduleSuggestions);
+      if (!fills.length) { cancelAutoSuggest(); return; }
+      if (_staffPendingSchedule) return;
+      _staffPendingSchedule = true;
+
+      var fillMap = {}, restoreMap = {};
+      fills.forEach(function(f) { fillMap[f.propertyName] = f.staff; restoreMap[f.propertyName] = ''; });
+
+      function setStaff(map) {
+        S.scheduleSearchItems.forEach(function(i) {
+          if (i.date === date && Object.prototype.hasOwnProperty.call(map, i.propertyName)) i.staff = map[i.propertyName];
+        });
+        dateData.items.forEach(function(i) {
+          if (Object.prototype.hasOwnProperty.call(map, i.propertyName)) i.staff = map[i.propertyName];
+        });
+        if (date === S.boardDate) {
+          S.scheduleItems.forEach(function(i) {
+            if (Object.prototype.hasOwnProperty.call(map, i.propertyName)) i.staff = map[i.propertyName];
+          });
+        }
+      }
+
+      var oldUpdatedAt = dateData.latestUpdatedAt;
+      setStaff(fillMap);              // 楽観更新（空欄のみ）
+      renderScheduleList();
+
+      var rows = BoardPrep.buildAssignRows(dateData.items);
+      callApi({ action: 'saveAssignments', date: date, rows: rows, knownUpdatedAt: oldUpdatedAt || '' })
+        .then(function(r) {
+          _staffPendingSchedule = false;
+          if (r.ok) {
+            if (r.latestUpdatedAt) {
+              dateData.latestUpdatedAt = r.latestUpdatedAt;
+              if (date === S.boardDate) S.scheduleAssignUpdatedAt = r.latestUpdatedAt;
+            }
+            cancelAutoSuggest();
+            toast('自動提案を空欄に反映しました。反映まで最大5分かかります');
+            return;
+          }
+          setStaff(restoreMap);        // ロールバック
+          dateData.latestUpdatedAt = oldUpdatedAt;
+          renderScheduleList();
+          if (r.error === 'conflict') { toast('他の人が先に保存しました。再読込します'); loadScheduleTab(); }
+          else toast('自動提案の反映エラー: ' + (r.error || '不明'));
+        }).catch(function(e) {
+          _staffPendingSchedule = false;
+          setStaff(restoreMap);
+          dateData.latestUpdatedAt = oldUpdatedAt;
+          renderScheduleList();
+          if (e.isUnauthorized) { handleUnauthorized(); return; }
+          toast('自動提案の反映エラー: ' + e.message);
         });
     }
 
@@ -3498,6 +3685,9 @@
         updateScheduleViewBars();
         renderScheduleList();
 
+        // 準備：この日付の休みを読み込む（自動提案の除外・休みトグル表示用）
+        loadAbsenceForBoardDate();
+
         // stale データを描画後、forceFresh で1回だけ再取得する（無限ループしない）
         if (sr.stale && !_forceFresh) loadScheduleTab(true, true);
 
@@ -4316,7 +4506,8 @@
         var remain = total - done;
         var undone = total - done;
 
-        var showOrderBtn = S.isAdmin && staffName && !extraCls && staffName !== '担当未定' && (!inOrderMode || orderStaff === staffName);
+        // ①の順番変更は「準備」タブに集約（進捗確認タブは読み取り）。完成形 §6 #6。
+        var showOrderBtn = false && S.isAdmin && staffName && !extraCls && staffName !== '担当未定' && (!inOrderMode || orderStaff === staffName);
         var orderBtnHtml = showOrderBtn
           ? '<button class="btn-prog-order" onclick="enterProgOrderMode(\'' + staffName.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')">順番を決める</button>'
           : '';
@@ -4485,22 +4676,14 @@
         }
       });
 
-      // 担当変更セレクト（DONE は非表示）
+      // 担当（読み取り）。変更は「準備」タブに集約（完成形 §6 #6）。DONE は非表示。
       var staffSection = document.getElementById('ped-staff-section');
       staffSection.hidden = (status === 'DONE');
       if (status !== 'DONE') {
         var currentItem = null;
         S.progressItems.forEach(function(i) { if (i.propertyName === pn) currentItem = i; });
         var curStaff = currentItem ? (currentItem.staff || '') : '';
-        var opts = '<option value=""' + (!curStaff ? ' selected' : '') + '>未設定</option>';
-        if (curStaff && !S.cleaners.some(function(c) { return c.name === curStaff; })) {
-          opts += '<option value="' + esc(curStaff) + '" selected>' + esc(curStaff) + '</option>';
-        }
-        S.cleaners.forEach(function(c) {
-          opts += '<option value="' + esc(c.name) + '"' +
-            (c.name === curStaff ? ' selected' : '') + '>' + esc(c.name) + '</option>';
-        });
-        document.getElementById('ped-staff-sel').innerHTML = opts;
+        document.getElementById('ped-staff-readonly').textContent = curStaff || '未設定';
       }
 
       // リネン・ゴミ・チェック（全ビュー共通）
@@ -4693,6 +4876,8 @@
     // ── 進捗確認 タップ順番モード ─────────────────────────────────────────
     function enterProgOrderMode(staffName) {
       if (_progOrderPending) return;
+      // ①の順番変更は「準備」タブに集約。進捗確認タブは読み取り（完成形 §6 #6）。
+      if (true) { toast('順番の変更は「準備」タブで行います'); return; }
       S.progOrderMode = staffName;
       S.progTapList   = [];
       rerenderProgress();
@@ -5610,12 +5795,14 @@
         }
       });
 
-      // 進捗編集ドロワー：担当変更
-      document.getElementById('ped-staff-sel').addEventListener('change', function() {
-        if (S.editDrawerProp) {
-          changeProgressStaff(S.editDrawerProp, this.value);
-        }
-      });
+      // 進捗編集ドロワーの担当は読み取り化（変更は「準備」タブへ集約。完成形 §6 #6）。
+      // セレクトは廃止したので、要素があるときだけ従来の変更を残す（防御的）。
+      var pedStaffSel = document.getElementById('ped-staff-sel');
+      if (pedStaffSel) {
+        pedStaffSel.addEventListener('change', function() {
+          if (S.editDrawerProp) changeProgressStaff(S.editDrawerProp, this.value);
+        });
+      }
 
       // 手入力予約パネル：開く / 戻る
       document.getElementById('btn-open-manual').addEventListener('click', openManualPanel);
@@ -5710,6 +5897,10 @@
         if (S.orderMode) exitOrderMode();
         S.boardDate = this.value;
         S.scheduleExpandedKey = null;
+        // 準備：日付が変わったら自動提案の下書きを捨て、休みを読み直す
+        cancelAutoSuggest();
+        S.absentSet = {};
+        loadAbsenceForBoardDate();
         if (S.scheduleSearchFetched) {
           // 範囲データ取得済み：API コールなしに切替
           applyScheduleDate(S.boardDate);
@@ -5843,6 +6034,21 @@
         document.getElementById('run-now-popup').hidden = true;
       });
       document.getElementById('run-now-popup-now').addEventListener('click', callRunNowApi);
+
+      // 準備（①清掃員アサイン）：自動提案・休み入力
+      document.getElementById('btn-auto-suggest').addEventListener('click', runAutoSuggest);
+      document.getElementById('btn-suggest-apply').addEventListener('click', applyAutoSuggest);
+      document.getElementById('btn-suggest-cancel').addEventListener('click', cancelAutoSuggest);
+      document.getElementById('btn-absence-open').addEventListener('click', function() {
+        var p = document.getElementById('prep-absence-panel');
+        p.hidden = !p.hidden;
+        if (!p.hidden) renderAbsencePanel();
+      });
+      document.getElementById('prep-absence-list').addEventListener('click', function(e) {
+        var btn = e.target.closest('[data-absent-name]');
+        if (!btn) return;
+        togglePrepAbsence(btn.getAttribute('data-absent-name'));
+      });
 
       // 今後の清掃予定タブ：順番を決めるモード
       document.getElementById('btn-order-mode').addEventListener('click', enterOrderMode);
