@@ -597,6 +597,32 @@
     }
     .btn-sm { font-size: 0.82rem; padding: 0.2rem 0.6rem; }
     .sum-row-chk { cursor: pointer; width: 1rem; height: 1rem; }
+
+    /* ── 前日の準備ステッパー（案B・P-1）──
+       計画書 §3/§4：shared-ui.css のステッパー部品が main に入るまでの「暫定クラス」。
+       部品が来たら .step-nav / .step-item / .step-no / .is-current をその部品に差し替える
+       （差し替え箇所はこのブロックと #step-nav・renderStepper_・pcadmin-stepper ブロックのみ）。 */
+    .step-nav {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem;
+      padding: 0.35rem 1rem; background: var(--card);
+      border-bottom: 1px solid var(--border); font-size: 0.82rem;
+      position: sticky; top: 0; z-index: 3;
+    }
+    .step-nav .step-lead { color: var(--muted); font-weight: bold; margin-right: 0.3rem; white-space: nowrap; }
+    .step-item {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      padding: 0.12rem 0.5rem; border-radius: 999px; color: var(--muted); white-space: nowrap;
+    }
+    .step-item .step-no {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 1.25rem; height: 1.25rem; border-radius: 50%;
+      background: var(--th-bg); color: var(--muted); font-weight: bold; font-size: 0.72rem;
+    }
+    .step-item.is-current { background: var(--row-doing-bg); color: var(--fg); font-weight: bold; }
+    .step-item.is-current .step-no { background: var(--accent); color: #fff; }
+    .step-sep { color: var(--muted); opacity: 0.55; }
+    .step-ctx { margin-left: auto; color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
+    @media (max-width: 600px) { .step-ctx { margin-left: 0; width: 100%; } }
   </style>
 </head>
 <body>
@@ -657,6 +683,10 @@
       <!-- メインコンテンツ -->
       <div class="main-content">
 
+        <!-- 前日の準備ステッパー（案B・P-1）。中身は switchTab / 起動時に renderStepper_ が描く。
+             ①清掃員アサイン → ②ドライバーアサイン → ③移動タスク割り振り。pc-admin は①が中心。 -->
+        <div id="step-nav" class="step-nav" aria-label="前日の準備の流れ"></div>
+
         <!-- 今日の一覧パネル -->
         <div class="panel" id="panel-summary">
           <div id="summary-view-row" class="sum-view-row"></div>
@@ -687,7 +717,7 @@
             <div class="sum-map-toolbar">
               <span class="sum-map-tb-label">ピンの色：</span>
               <button id="map-mode-area" class="mode-btn active" type="button">エリア色</button>
-              <button id="map-mode-assignee" class="mode-btn" type="button">担当者別</button>
+              <button id="map-mode-assignee" class="mode-btn" type="button">清掃員別</button>
               <div id="map-legend"></div>
             </div>
             <div id="map-status" class="sum-map-status" hidden></div>
@@ -820,7 +850,7 @@
           <option value="OUT_OF_STOCK">在庫切れ</option>
           <option value="FORGOT">持ち忘れ</option>
           <option value="NOT_NEEDED">今回は不要と判断</option>
-          <option value="DEFERRED">次の担当者に持ち越し</option>
+          <option value="DEFERRED">次の清掃員に持ち越し</option>
           <option value="OTHER">その他</option>
         </select>
       </div>
@@ -832,6 +862,53 @@
       </div>
     </div>
   </div>
+
+  <!-- 前日の準備ステッパー（案B・P-1）の純ロジック。暫定実装。
+       Node テスト（tests/test-pc-admin-stepper.js）が下の pcadmin-stepper ブロックだけを
+       取り出して検証するので、window/document/liff などには一切触れないこと。 -->
+  <script>
+  /* pcadmin-stepper:start （Node テストが参照。DOM/ネットワークに触れない純ロジックだけ） */
+  // ①②③の正式名（ガイド §2-3）。pc-admin は「① 清掃員アサイン」が中心。
+  var PC_ADMIN_STEPS = [
+    { no: 1, label: '清掃員アサイン' },
+    { no: 2, label: 'ドライバーアサイン' },
+    { no: 3, label: '移動タスク割り振り' }
+  ];
+
+  // 現在のタブが①②③のどのステップに当たるかを返す（当たらなければ 0＝現在地なし）。
+  // アサインタブ＝①（現在地）、配車タブ＝②。今日の一覧（結果）やその他のタブは参考表示で 0。
+  // ③（移動タスク割り振り）は operator の担当なので pc-admin では現在地にしない。
+  function pcAdminStepForTab_(tab) {
+    if (tab === 'assign')  return 1;
+    if (tab === 'vehicle') return 2;
+    return 0;
+  }
+
+  // ステッパー描画用の配列（番号・ラベル・現在地フラグ）。current は高々1つ。
+  function buildPcAdminStepper_(tab) {
+    var cur = pcAdminStepForTab_(tab);
+    return PC_ADMIN_STEPS.map(function (s) {
+      return { no: s.no, label: s.label, current: s.no === cur };
+    });
+  }
+
+  // 現在タブと①②③の関係を示す補足ラベル（右側）。空なら出さない。
+  function pcAdminStepContext_(tab) {
+    if (tab === 'summary') return '結果の確認（①②③の実行状況）';
+    if (tab === 'assign' || tab === 'vehicle') return '';
+    return '参考（この画面は① 清掃員アサイン が中心）';
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      PC_ADMIN_STEPS: PC_ADMIN_STEPS,
+      pcAdminStepForTab_: pcAdminStepForTab_,
+      buildPcAdminStepper_: buildPcAdminStepper_,
+      pcAdminStepContext_: pcAdminStepContext_
+    };
+  }
+  /* pcadmin-stepper:end */
+  </script>
 
   <script>
     var CFG = window.DISPATCH_CONFIG || {};
@@ -1090,6 +1167,24 @@
         assignRulesMounted = true;
         window.PcAssignRules.mount(document.getElementById('panel-assignrules'), callApi);
       }
+      renderStepper_();
+    }
+
+    // ── 前日の準備ステッパー（案B・P-1）の描画 ──
+    // 純ロジック（buildPcAdminStepper_ / pcAdminStepContext_）は上の pcadmin-stepper ブロック。
+    // ここは DOM への糊付けだけ（暫定クラス。shared-ui.css が来たら部品に差し替える）。
+    function renderStepper_() {
+      var host = document.getElementById('step-nav');
+      if (!host || typeof buildPcAdminStepper_ !== 'function') return;
+      var html = '<span class="step-lead">前日の準備</span>';
+      buildPcAdminStepper_(S.currentTab).forEach(function (s, i) {
+        if (i > 0) html += '<span class="step-sep">→</span>';
+        html += '<span class="step-item' + (s.current ? ' is-current' : '') + '">' +
+                '<span class="step-no">' + s.no + '</span>' + esc(s.label) + '</span>';
+      });
+      var ctx = pcAdminStepContext_(S.currentTab);
+      if (ctx) html += '<span class="step-ctx">' + esc(ctx) + '</span>';
+      host.innerHTML = html;
     }
 
     function callApi(body) {
@@ -1297,7 +1392,7 @@
         '</colgroup>' +
         '<thead><tr>' +
         '<th><input type="checkbox" id="sum-select-all" onclick="toggleSelectAll()"' + selAllAttr + '></th>' +
-        '<th>順</th><th>物件</th><th>担当者</th><th>状態</th><th>開始</th><th>完了</th><th>エリア</th>' +
+        '<th>順</th><th>物件</th><th>清掃員</th><th>状態</th><th>開始</th><th>完了</th><th>エリア</th>' +
         '</tr></thead><tbody>';
 
       if (problemRows.length) {
@@ -1308,7 +1403,7 @@
       if (unassignedRows.length) {
         var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
         html += '<tr class="sum-sec-hd sum-sec-hd--unassigned"><td colspan="' + COLS + '">' +
-          '⚠ 担当未定 ' + uSorted.length + ' 件 ' +
+          '⚠ 清掃員未定 ' + uSorted.length + ' 件 ' +
           '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>' +
           '</td></tr>';
         uSorted.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
@@ -1389,7 +1484,7 @@
         chipEl.innerHTML =
           '<button class="sum-chip' + (ch.incomplete  ? ' active' : '') + '" onclick="toggleChip(\'incomplete\')">未完了のみ</button>' +
           '<button class="sum-chip sum-chip--problem' + (ch.problem    ? ' active' : '') + '" onclick="toggleChip(\'problem\')">問題</button>' +
-          '<button class="sum-chip sum-chip--unassigned' + (ch.unassigned ? ' active' : '') + '" onclick="toggleChip(\'unassigned\')">担当未定</button>';
+          '<button class="sum-chip sum-chip--unassigned' + (ch.unassigned ? ' active' : '') + '" onclick="toggleChip(\'unassigned\')">清掃員未定</button>';
       }
 
       // 地図ビュー（M4）：常設ホストを出し、初回だけ Leaflet 地図を init（以降は invalidateSize）。
@@ -1529,7 +1624,7 @@
       }
       if (unassignedRows.length) {
         var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
-        html += section('<span>⚠ 担当未定 ' + uSorted.length + ' 件</span>' +
+        html += section('<span>⚠ 清掃員未定 ' + uSorted.length + ' 件</span>' +
           '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>',
           'sum-tsec-hd--unassigned', uSorted);
       }
@@ -1604,7 +1699,7 @@
           sbtn('DONE', '完了', 'act-done') +
         '</div></div>' +
         problemHtml +
-        '<div class="drw-sec"><div class="drw-label">担当</div>' +
+        '<div class="drw-sec"><div class="drw-label">清掃員</div>' +
           buildStaffSelect_(prop, row.assignedStaff || '') +
         '</div>' +
         marksHtml +
@@ -1749,6 +1844,7 @@
         }
 
         document.getElementById('app').hidden = false;
+        renderStepper_();
         applySummaryData(r);
         loadProgressData_();
         loadVehicleBoard_();
@@ -1838,8 +1934,8 @@
       var time = fmtTime(S.summaryLatestUpdatedAt);
       if (time === '—') { el.textContent = ''; return; }
       el.textContent = S.summaryLatestUpdatedBy
-        ? '担当更新: ' + S.summaryLatestUpdatedBy + ' ' + time
-        : '担当更新: ' + time;
+        ? '清掃員更新: ' + S.summaryLatestUpdatedBy + ' ' + time
+        : '清掃員更新: ' + time;
     }
 
     // ── 一括割り当て（D-2） ───────────────────────────────────────────
@@ -1850,7 +1946,7 @@
       var selectedCount = Object.keys(S.summarySelected).length;
       if (selectedCount === 0) { bulkBar.hidden = true; bulkBar.innerHTML = ''; return; }
       var pendingDis = S.staffChangePending ? ' disabled' : '';
-      var opts = '<option value="">担当者を選ぶ</option>';
+      var opts = '<option value="">清掃員を選ぶ</option>';
       S.cleaners.forEach(function(c) {
         opts += '<option value="' + esc(c) + '">' + esc(c) + '</option>';
       });
@@ -1882,7 +1978,7 @@
       if (S.staffChangePending) return;
       var sel = document.getElementById('bulk-staff-sel');
       var newStaff = sel ? sel.value : '';
-      if (!newStaff) { showToast('担当者を選んでください'); return; }
+      if (!newStaff) { showToast('清掃員を選んでください'); return; }
       var props = Object.keys(S.summarySelected);
       if (!props.length) return;
       if (!confirm(props.length + ' 件を「' + newStaff + '」に変更しますか？')) return;
@@ -1908,7 +2004,7 @@
             S.summarySelected = {};
             renderSummary();
             updateAssignUpdatedLabel_();
-            showToast(n + ' 件の担当を変更しました。反映まで最大5分かかります');
+            showToast(n + ' 件の清掃員を変更しました。反映まで最大5分かかります');
             return;
           }
           S.summaryRows.forEach(function(r) { r.assignedStaff = oldStaffByProp[r.propertyName]; });
@@ -1965,7 +2061,7 @@
 
       var oldLabel = oldStaff || '（未定）';
       var newLabel = newStaff || '（未定）';
-      if (!confirm(propName + ' の担当を「' + oldLabel + '」→「' + newLabel + '」に変更しますか？')) {
+      if (!confirm(propName + ' の清掃員を「' + oldLabel + '」→「' + newLabel + '」に変更しますか？')) {
         sel.value = oldStaff;
         return;
       }
@@ -1992,7 +2088,7 @@
         if (res.ok) {
           if (res.latestUpdatedAt) S.summaryLatestUpdatedAt = res.latestUpdatedAt;
           updateAssignUpdatedLabel_();
-          showToast('担当を変更しました。反映まで最大5分かかります');
+          showToast('清掃員を変更しました。反映まで最大5分かかります');
           return;
         }
         S.summaryRows.forEach(function(r) {
@@ -2003,7 +2099,7 @@
         if (res.error === 'conflict') {
           showToast('他の人が先に保存しました。再読込してください');
         } else {
-          showToast('担当変更エラー: ' + (res.error || '不明'));
+          showToast('清掃員変更エラー: ' + (res.error || '不明'));
         }
       }).catch(function(e) {
         S.staffChangePending = false;
@@ -2030,7 +2126,7 @@
         if (r.propertyName === propName) oldStaff = r.assignedStaff || '';
       });
       if (newStaff === oldStaff) {
-        showToast('すでに前回と同じ担当者です');
+        showToast('すでに前回と同じ清掃員です');
         return;
       }
 
@@ -2050,7 +2146,7 @@
           if (res.ok) {
             if (res.latestUpdatedAt) S.summaryLatestUpdatedAt = res.latestUpdatedAt;
             updateAssignUpdatedLabel_();
-            showToast('前回と同じ担当者を割り当てました');
+            showToast('前回と同じ清掃員を割り当てました');
             return;
           }
           S.summaryRows.forEach(function(r) {
@@ -2061,7 +2157,7 @@
           if (res.error === 'conflict') {
             showToast('他の人が先に保存しました。再読込してください');
           } else {
-            showToast('担当変更エラー: ' + (res.error || '不明'));
+            showToast('清掃員変更エラー: ' + (res.error || '不明'));
           }
         }).catch(function(e) {
           S.staffChangePending = false;
