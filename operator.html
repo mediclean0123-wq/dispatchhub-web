@@ -155,6 +155,14 @@
     }
     .casg-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 0.35rem; }
     .casg-prop { flex: 1 1 auto; min-width: 0; font-size: 0.84rem; font-weight: bold; word-break: break-word; line-height: 1.2; }
+    /* 清掃員の進捗バッジ（開始／残り20分／完了＋時刻）。状態ごとに色を変える。 */
+    .prog-badge { display: inline-flex; align-items: center; gap: 0.2rem; margin-left: 0.3rem; vertical-align: middle;
+      font-size: 0.68rem; font-weight: bold; border-radius: 999px; padding: 0.05rem 0.4rem; white-space: nowrap; }
+    .prog-badge .prog-at { font-weight: normal; opacity: 0.85; }
+    .prog-arrived { color: #1d4ed8; background: #e7efff; }
+    .prog-doing   { color: #9a3412; background: #fff4e5; }
+    .prog-almost  { color: #92400e; background: #fde68a; }
+    .prog-done    { color: #166534; background: #dcfce7; }
     .casg-lead { flex: 0 0 auto; }
     .casg-lead select {
       max-width: 8rem; border: 1px solid var(--border); border-radius: 7px;
@@ -884,6 +892,25 @@
   function isTomorrow_(viewDate, today) {
     return String(viewDate || '') === addDaysIso_(today, 1);
   }
+  // ISO 文字列を HH:mm に。空・不正は ''（進捗の時刻表示用）。
+  function fmtHm_(iso) {
+    var s = String(iso == null ? '' : iso).trim();
+    if (!s) return '';
+    var d = new Date(s);
+    if (isNaN(d.getTime())) return '';
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  // 清掃員の進捗バッジ（物件の行に出す）。開始／残り20分／完了（＋到着）と、その時刻。
+  // p＝board.progress[物件名]（{status,startedAt,finishedAt,updatedAt}）。TODO・無しはバッジを出さない。
+  function progressBadge_(p) {
+    if (!p) return null;
+    var s = String(p.status == null ? '' : p.status).trim();
+    if (s === 'DONE')    return { cls: 'done',    label: '完了',    at: fmtHm_(p.finishedAt) };
+    if (s === 'ALMOST')  return { cls: 'almost',  label: '残り20分', at: fmtHm_(p.startedAt) };
+    if (s === 'DOING')   return { cls: 'doing',   label: '開始',    at: fmtHm_(p.startedAt) };
+    if (s === 'ARRIVED') return { cls: 'arrived', label: '到着',    at: '' };
+    return null;   // TODO・空はバッジ無し
+  }
   // kind='error' のときは赤い短文で出す（失敗の表示）。既定は通常のトースト。
   function toast(msg, kind) {
     var el = $('toast');
@@ -1094,7 +1121,9 @@
       legsUpdatedAt:        real.legsUpdatedAt || '',
       // 車ごとの縦タイムライン（GAS の timeline を使う。無い古い GAS は手元で併合してフォールバック）
       timeline:             normalizeTimeline_(
-                              (real.timeline && real.timeline.length) ? real.timeline : buildVehicleTimeline_(real))
+                              (real.timeline && real.timeline.length) ? real.timeline : buildVehicleTimeline_(real)),
+      // 清掃員の進捗（物件名→{status,startedAt,finishedAt,updatedAt}）。無ければ空（切れ目D・GAS 契約）。
+      progress:             (real.progress && typeof real.progress === 'object') ? real.progress : {}
     };
   }
 
@@ -3171,7 +3200,11 @@
     // 物件名は画面では短く見せる（タップ・保存には元の a.propertyName を使う）。長い正式名は title で確認できる。
     var propShort = shortPropName_(a.propertyName) || '—';
     var propTitle = (a.propertyName && propShort !== a.propertyName) ? ' title="' + esc(a.propertyName) + '"' : '';
-    body.innerHTML = '<div class="casg-prop"' + propTitle + '>' + esc(propShort) + '</div>' +
+    // 清掃員の進捗バッジ（開始／残り20分／完了＋時刻）。物件名で引く（board.progress[物件名]）。
+    var pg = progressBadge_((b.progress || {})[a.propertyName]);
+    var pgHtml = pg ? '<span class="prog-badge prog-' + pg.cls + '">' + esc(pg.label) +
+      (pg.at ? ' <span class="prog-at">' + esc(pg.at) + '</span>' : '') + '</span>' : '';
+    body.innerHTML = '<div class="casg-prop"' + propTitle + '>' + esc(propShort) + pgHtml + '</div>' +
       '<div class="casg-lead"><select class="lead-select' + (inactive ? ' inactive' : '') + '">' + opts + '</select></div>';
     body.querySelector('.lead-select').addEventListener('change', function () { changeCleanerLead(a, this.value); });
 
@@ -3762,7 +3795,13 @@
             returnReason: 'ごみがいっぱい', anchorType: 'stop', anchorRef: '車B|AM|2', anchorSub: 1, source: 'auto' }
         ],
         linenTasks: [],
-        loadByVehicle: {}
+        loadByVehicle: {},
+        // 清掃員の進捗（物件名→{status,startedAt,finishedAt,updatedAt}）。切れ目D の GAS 契約と同じ形。架空ラベルのみ。
+        progress: {
+          'A01': { status: 'DONE',   startedAt: date + 'T08:30:00', finishedAt: date + 'T09:10:00', updatedAt: date + 'T09:10:00' },
+          'A02': { status: 'DOING',  startedAt: date + 'T09:20:00', finishedAt: '',                 updatedAt: date + 'T09:20:00' },
+          'B01': { status: 'ALMOST', startedAt: date + 'T09:40:00', finishedAt: '',                 updatedAt: date + 'T10:00:00' }
+        }
       };
     }
 
@@ -4051,6 +4090,8 @@
       buildDriverChanges_: buildDriverChanges_,
       addDaysIso_: addDaysIso_,
       isTomorrow_: isTomorrow_,
+      fmtHm_: fmtHm_,
+      progressBadge_: progressBadge_,
       buildVehicleTimeline_: buildVehicleTimeline_,
       mergeTimelineItems_: mergeTimelineItems_,
       normalizeTimeline_: normalizeTimeline_,
