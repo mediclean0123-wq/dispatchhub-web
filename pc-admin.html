@@ -18,6 +18,11 @@
   <script src="pc-assign-rules.js"></script>
   <script src="pc-assign-car.js"></script>
   <link rel="stylesheet" href="pc-assign-car.css">
+  <!-- 共通 UI 基盤（dispatchhub docs/reports/2026-12-10-shared-ui-foundation.md §4 の手順で取り込み）。
+       クラスは u- 接頭辞で既存と衝突せず、読み込んだだけでは見た目は変わらない。
+       shared-ui.css：ステッパー等の共通部品／shared-utils.js：日付・時刻などの純関数（window.SharedUtils）。 -->
+  <link rel="stylesheet" href="shared-ui.css">
+  <script src="shared-utils.js"></script>
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -599,28 +604,29 @@
     .sum-row-chk { cursor: pointer; width: 1rem; height: 1rem; }
 
     /* ── 前日の準備ステッパー（案B・P-1）──
-       計画書 §3/§4：shared-ui.css のステッパー部品が main に入るまでの「暫定クラス」。
-       部品が来たら .step-nav / .step-item / .step-no / .is-current をその部品に差し替える
-       （差し替え箇所はこのブロックと #step-nav・renderStepper_・pcadmin-stepper ブロックのみ）。 */
-    .step-nav {
-      display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem;
+       共通部品（shared-ui.css の .u-stepper / .u-step / .u-step__num / .u-step__name / .u-step__sep）へ差し替え済み。
+       .step-nav は pc-admin 専用の「事務系（紺）チップ＋上部固定バー」の見た目を部品の上に重ねる上書き
+       （共通部品は現場系＝緑・枠付き丸番号なので、ここで従来の見た目に戻す。見た目は従来と同一）。
+       .step-lead / .step-ctx は共通部品に対応物が無い pc-admin 専用の付随ラベル。 */
+    .step-nav {   /* コンテナ：.u-stepper に上部固定バーの装飾と pc-admin の間隔を重ねる */
+      flex-wrap: wrap; gap: 0.3rem;
       padding: 0.35rem 1rem; background: var(--card);
       border-bottom: 1px solid var(--border); font-size: 0.82rem;
       position: sticky; top: 0; z-index: 3;
     }
     .step-nav .step-lead { color: var(--muted); font-weight: bold; margin-right: 0.3rem; white-space: nowrap; }
-    .step-item {
-      display: inline-flex; align-items: center; gap: 0.3rem;
-      padding: 0.12rem 0.5rem; border-radius: 999px; color: var(--muted); white-space: nowrap;
+    /* 以下、共通部品 .u-step* を pc-admin の従来チップ（丸み・淡色・紺×青の現在地）に上書き */
+    .step-nav .u-step {
+      gap: 0.3rem; padding: 0.12rem 0.5rem; border-radius: 999px;
+      color: var(--muted); white-space: nowrap;
     }
-    .step-item .step-no {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 1.25rem; height: 1.25rem; border-radius: 50%;
+    .step-nav .u-step__num {
+      width: 1.25rem; height: 1.25rem; border: none;
       background: var(--th-bg); color: var(--muted); font-weight: bold; font-size: 0.72rem;
     }
-    .step-item.is-current { background: var(--row-doing-bg); color: var(--fg); font-weight: bold; }
-    .step-item.is-current .step-no { background: var(--accent); color: #fff; }
-    .step-sep { color: var(--muted); opacity: 0.55; }
+    .step-nav .u-step.is-current { background: var(--row-doing-bg); color: var(--fg); font-weight: bold; }
+    .step-nav .u-step.is-current .u-step__num { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .step-nav .u-step__sep { color: var(--muted); opacity: 0.55; }
     .step-ctx { margin-left: auto; color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
     @media (max-width: 600px) { .step-ctx { margin-left: 0; width: 100%; } }
   </style>
@@ -685,7 +691,7 @@
 
         <!-- 前日の準備ステッパー（案B・P-1）。中身は switchTab / 起動時に renderStepper_ が描く。
              ①清掃員アサイン → ②ドライバーアサイン → ③移動タスク割り振り。pc-admin は①が中心。 -->
-        <div id="step-nav" class="step-nav" aria-label="前日の準備の流れ"></div>
+        <div id="step-nav" class="u-stepper step-nav" aria-label="前日の準備の流れ"></div>
 
         <!-- 今日の一覧パネル -->
         <div class="panel" id="panel-summary">
@@ -951,28 +957,34 @@
       other:       'その他'
     };
 
+    /* pcadmin-fmt:start （Node テストが参照。SharedUtils に委譲し、DOM/ネットワークに触れない純関数）
+       計画書 §4 手順2：日付・時刻の自前計算（JST・24時間）を共通部品 SharedUtils に寄せる。
+       出力は従来実装と完全に同一（— や解釈不可時の先頭5文字フォールバックも保つ）。 */
     function todayJst() {
-      var d = new Date();
-      var jst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
-      return jst.toISOString().slice(0, 10);
+      // JST の yyyy-mm-dd。従来の toISOString(+9h).slice(0,10) と同じ結果。
+      return SharedUtils.ymd(new Date());
     }
 
     function nowHHMM() {
-      var now = new Date(Date.now() + 9 * 60 * 60 * 1000);
-      return String(now.getUTCHours()).padStart(2, '0') + ':' + String(now.getUTCMinutes()).padStart(2, '0');
+      // JST の HH:mm。従来の getUTCHours/getUTCMinutes(+9h) と同じ結果。
+      return SharedUtils.fmtTime(new Date());
     }
 
     function fmtTime(isoStr) {
+      // 空は「—」、解釈できない文字列は従来どおり先頭5文字で素通し、
+      // 解釈できる時刻だけ SharedUtils.fmtTime（JST・HH:mm）に委譲する。
       if (!isoStr) return '—';
       var s = String(isoStr).trim();
       if (!s) return '—';
-      var d = new Date(s);
-      if (isNaN(d.getTime())) return s.length >= 5 ? s.slice(0, 5) : s;
-      var jst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
-      var hh  = String(jst.getUTCHours()).padStart(2, '0');
-      var mm  = String(jst.getUTCMinutes()).padStart(2, '0');
-      return hh + ':' + mm;
+      var t = SharedUtils.fmtTime(s);
+      if (t) return t;
+      return s.length >= 5 ? s.slice(0, 5) : s;
     }
+
+    if (typeof module !== 'undefined' && module.exports) {
+      module.exports = { todayJst: todayJst, nowHHMM: nowHHMM, fmtTime: fmtTime };
+    }
+    /* pcadmin-fmt:end */
 
     function esc(s) {
       return String(s || '')
@@ -1172,15 +1184,17 @@
 
     // ── 前日の準備ステッパー（案B・P-1）の描画 ──
     // 純ロジック（buildPcAdminStepper_ / pcAdminStepContext_）は上の pcadmin-stepper ブロック。
-    // ここは DOM への糊付けだけ（暫定クラス。shared-ui.css が来たら部品に差し替える）。
+    // ここは DOM への糊付けだけ。共通部品（shared-ui.css の .u-step*）を使い、
+    // 見た目は .step-nav の上書きで従来どおり（.step-lead / .step-ctx は pc-admin 専用の付随ラベル）。
     function renderStepper_() {
       var host = document.getElementById('step-nav');
       if (!host || typeof buildPcAdminStepper_ !== 'function') return;
       var html = '<span class="step-lead">前日の準備</span>';
       buildPcAdminStepper_(S.currentTab).forEach(function (s, i) {
-        if (i > 0) html += '<span class="step-sep">→</span>';
-        html += '<span class="step-item' + (s.current ? ' is-current' : '') + '">' +
-                '<span class="step-no">' + s.no + '</span>' + esc(s.label) + '</span>';
+        if (i > 0) html += '<span class="u-step__sep">→</span>';
+        html += '<span class="u-step' + (s.current ? ' is-current' : '') + '">' +
+                '<span class="u-step__num">' + s.no + '</span>' +
+                '<span class="u-step__name">' + esc(s.label) + '</span></span>';
       });
       var ctx = pcAdminStepContext_(S.currentTab);
       if (ctx) html += '<span class="step-ctx">' + esc(ctx) + '</span>';
