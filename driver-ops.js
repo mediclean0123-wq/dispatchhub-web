@@ -601,11 +601,18 @@
   var USE_MOCK = (CFG.DRIVER_OPS_MOCK === true);
 
   var S = {
-    idToken: null, today: null, view: null, dataFetchedAt: null,
+    // today＝実際の今日（操作可否の判定の基準）。viewDate＝画面で選んでいる日付（取得・描画の対象）。
+    // 日付送り（driver.js の ◀ 今日 ▶）で viewDate だけが動く。today は固定。
+    idToken: null, today: null, viewDate: null, view: null, dataFetchedAt: null,
     refreshSec: 15, timer: null, busy: false, msg: '', okMsg: '', sample: 'linen',
     // 倉庫に戻るのパネル状態。vehicles=null のときはボードの車（S.view.vehicles）を使う。
     ret: { open: false, reason: '', memo: '', vehicleId: '', vehicles: null, msg: '', busy: false }
   };
+  // 今日を見ているか。今日以外（明日・昨日）は閲覧専用（出発・到着・倉庫に戻るを出さない）。
+  // viewDate 未設定（boot 前）は today 扱い＝従来どおり操作可。
+  function isViewToday_() { return !S.viewDate || S.viewDate === S.today; }
+  // 今日以外のときに画面上部へ出す文言。既存の清掃員画面（cleaner.html）の readonlyNote に合わせる。
+  var VIEW_ONLY_NOTE = '閲覧のみ（今日ではありません）';
   function freshRet_() { return { open: false, reason: '', memo: '', vehicleId: '', vehicles: null, msg: '', busy: false }; }
 
   var mockInstance = makeMock_(S.sample);
@@ -636,6 +643,7 @@
       '#driver-ops-root .ops-dot.on { animation: opsPulse .9s ease-out; }' +
       '@keyframes opsPulse { 0%{transform:scale(.5);opacity:.4} 100%{transform:scale(1);opacity:1} }' +
       '#driver-ops-root .ops-msg { background:#fef2f2; border:1px solid #ef4444; color:#991b1b; border-radius:10px; padding:8px 10px; font-size:13px; margin:8px 0; }' +
+      '#driver-ops-root .ops-viewonly { background:#fffbeb; border:1px solid #f59e0b; color:#92400e; border-radius:10px; padding:8px 10px; font-size:14px; font-weight:700; text-align:center; margin:8px 0; }' +
       '#driver-ops-root .ops-card { background:#1d4ed8; color:#fff; border-radius:14px; padding:16px; margin:10px 0; box-shadow:0 1px 3px rgba(0,0,0,.12); }' +
       '#driver-ops-root .ops-card.none { background:#6b7280; }' +
       '#driver-ops-root .ops-card .lbl { font-size:13px; opacity:.85; display:flex; justify-content:space-between; align-items:center; gap:6px; }' +
@@ -720,6 +728,8 @@
 
     var okMsg = S.okMsg ? '<div class="ops-ok">✓ ' + esc_(S.okMsg) + '</div>' : '';
     var msg = S.msg ? '<div class="ops-msg">⚠ ' + esc_(S.msg) + '</div>' : '';
+    // 今日以外は閲覧専用。画面上部に案内を出す（文言は清掃員画面に合わせる）。
+    var viewOnly = isViewToday_() ? '' : '<div class="ops-viewonly">' + esc_(VIEW_ONLY_NOTE) + '</div>';
 
     var card, btns = '', note = '';
     if (instr) {
@@ -749,14 +759,17 @@
           propBlock + mapBtn +
         '</div>';
 
-      var bs = buttonStates_(state);
-      btns = '<div class="ops-btns">' +
-        ADVANCE_BUTTONS.map(function (b) {
-          return btn_(b.id, b.kind, bs[b.kind], b.label, b.toStateKey);
-        }).join('') +
-        '</div>';
+      // 今日だけ操作ボタン（出発・到着）を出す。今日以外（閲覧専用）は出さない。
+      if (isViewToday_()) {
+        var bs = buttonStates_(state);
+        btns = '<div class="ops-btns">' +
+          ADVANCE_BUTTONS.map(function (b) {
+            return btn_(b.id, b.kind, bs[b.kind], b.label, b.toStateKey);
+          }).join('') +
+          '</div>';
 
-      if (instr.isLinen) note = '<div class="ops-note">「到着」を押すと（＝完了）、進捗ボードに「リネン搬入済み」が反映されます。</div>';
+        if (instr.isLinen) note = '<div class="ops-note">「到着」を押すと（＝完了）、進捗ボードに「リネン搬入済み」が反映されます。</div>';
+      }
     } else {
       card = '<div class="ops-card none"><div class="lbl"><span>いまの指示</span></div>' +
              '<div class="instr">指示なし（待機）</div></div>';
@@ -773,7 +786,7 @@
     var refresh = '<div class="ops-refresh">自動更新 ' + S.refreshSec + 's' +
       '<span class="ops-dot" id="ops-dot"></span>　最終取得 ' + clock_(S.dataFetchedAt) + '</div>';
 
-    root.innerHTML = sampleBar + okMsg + msg + refresh + card + btns + note +
+    root.innerHTML = sampleBar + viewOnly + okMsg + msg + refresh + card + btns + note +
       returnSectionHtml_() + timeline + '<hr class="ops-divider">';
     root.hidden = false;
     wire_();
@@ -782,6 +795,7 @@
   // 「倉庫に戻る」セクション。運転者の車が無ければ出さない。
   // 閉じているときはボタン1つ。開いているときは理由5択＋（その他は）メモ＋（2台以上なら）車選択。
   function returnSectionHtml_() {
+    if (!isViewToday_()) return '';          // 今日以外は閲覧専用＝倉庫に戻るは出さない
     var boardVehicles = (S.view && S.view.vehicles) || [];
     if (!boardVehicles.length) return '';   // 運転者でない日は出さない
     if (!S.ret.open) {
@@ -881,6 +895,7 @@
   // 成功で緑の確認を出しパネルを閉じて getMyDriverOps を再取得。
   // ambiguous_vehicle は候補を出して選ばせ（再送）、他のエラーは理由を添えて出す。
   function submitReturn_() {
+    if (!isViewToday_()) return;   // 今日以外は閲覧専用（安全ガード）
     if (S.ret.busy) return;
     if (!isReturnReason_(S.ret.reason)) {
       S.ret.msg = returnErrorMessage_({ ok: false, error: 'bad_reason' }); render_(); return;
@@ -924,6 +939,7 @@
   // dataTo はボタンの data-to（状態キー：moving/arrived/done）。そのまま toStateKey に渡す
   // （stateKeyFromWire_ を噛ませる二重変換をしない＝toStatus が '' に化けるのを防ぐ）。
   function advance_(dataTo) {
+    if (!isViewToday_()) return;   // 今日以外は閲覧専用（安全ガード：ボタンは出さないが二重で守る）
     var instr = S.view && S.view.instruction;
     if (!instr) return;
     api.advance(advanceOptsFromButton_(dataTo, instr, S.today)).then(function (res) {
@@ -941,7 +957,8 @@
     if (S.busy) return Promise.resolve();
     S.busy = true;
     pulse_();
-    return api.getMine(S.today).then(function (board) {
+    // 取得は「画面で選んだ日付」で行う（自動更新も同じ日付で続く）。
+    return api.getMine(S.viewDate).then(function (board) {
       S.dataFetchedAt = new Date();
       if (board && board.ok === false) {
         // 失敗の理由（エラーの種類）を画面に出す。枠は出し、予定は空にする。
@@ -990,9 +1007,24 @@
     })();
   }
 
+  // driver.js の日付送り（◀ 今日 ▶）から呼ばれる橋渡し。選んだ日付で取り直す。
+  // location.href は使わず、同じ画面のまま viewDate だけ切り替えて getMyDriverOps を呼び直す。
+  // 自動更新（startAutoRefresh_）は load_ が S.viewDate を読むので、以後は選んだ日付で続く。
+  function setViewDate_(date) {
+    var d = String(date || '');
+    if (!d || d === S.viewDate) return;   // 同じ日付なら何もしない（余計な再取得を避ける）
+    S.viewDate = d;
+    S.msg = ''; S.okMsg = ''; S.ret = freshRet_();   // 日付を変えたら一時状態（エラー・倉庫に戻る）をリセット
+    load_();
+  }
+
   function boot_() {
     injectStyle_();
     S.today = mockToday_();
+    S.viewDate = S.today;   // 初期は今日。以後 driver.js の日付送りで setViewDate_ が動かす。
+    // driver.js へ公開（window.RoleNav と同じ作法）。フラグ off ならこの行まで来ないので未公開＝従来どおり。
+    window.DriverOps = window.DriverOps || {};
+    window.DriverOps.setViewDate = setViewDate_;
     var liffId = CFG.DRIVER_LIFF_ID;
     if (typeof liff === 'undefined' || !liffId) { S.idToken = 'MOCK'; return startAfterAuth_(); }
     // driver.js の liff.init＋login が済んで idToken が取れるまで待つ（ここでは init を呼ばない）。
