@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>共通部品の見本（v2・確認用）</title>
+  <!--
+    共通 UI 基盤 v2「A：共通の部品を足す」の見本ページ（確認用）。
+    設計の正本：dispatchhub docs/plans/2026-12-12-ui-unification-v2.md（§2・§4）。
+
+    - これはテスト専用（tests/ フォルダ）で、公開ページ（main）には出さない。
+    - 社内情報（物件名・住所・個人名）は入れない。例はすべて「物件A」「清掃員1」など一般名。
+    - shared-ui.css を読み込むだけで、既存画面には影響しない（新クラスのみ使用）。
+  -->
+  <link rel="stylesheet" href="../shared-ui.css">
+  <style>
+    body { margin: 0; background: var(--ui-bg); color: var(--ui-fg);
+           font: var(--fs)/1.5 -apple-system, "Hiragino Kaku Gothic ProN", sans-serif; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 0 12px 64px; }
+    h2 { font-size: var(--fs-lg); color: var(--ui-header); margin: 28px 0 10px;
+         border-bottom: 2px solid var(--ui-border); padding-bottom: 4px; }
+    .demo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+    .panel { background: var(--ui-card); border: 1px solid var(--ui-border);
+             border-radius: var(--radius); overflow: hidden; }
+    .note { color: var(--ui-muted); font-size: var(--fs-sm); margin: 2px 0 8px; }
+  </style>
+</head>
+<body>
+  <!-- u-header（紺）：画面名・右側のボタン領域 -->
+  <div class="u-header u-header--office">
+    <span class="u-header__title">配車ボード（見本）</span>
+    <span class="u-header__spacer"></span>
+    <span class="u-header__actions">
+      <button class="u-btn u-btn--secondary u-btn--office" type="button">設定</button>
+      <button class="u-btn u-btn--primary u-btn--office" type="button">反映</button>
+    </span>
+  </div>
+
+  <!-- u-datebar -->
+  <div class="u-datebar">
+    <button class="u-datebar__btn" type="button">←</button>
+    <button class="u-datebar__btn" type="button">今日</button>
+    <span class="u-datebar__label">2026-12-12(土)</span>
+    <button class="u-datebar__btn" type="button">→</button>
+  </div>
+
+  <div class="wrap">
+    <p class="note">共通部品の見本（確認用）。例はすべてダミー（物件A・清掃員1 など）。</p>
+
+    <h2>u-stat（件数の箱）</h2>
+    <div class="demo">
+      <span class="u-stat"><span class="u-stat__num">12</span><span class="u-stat__label">物件</span></span>
+      <span class="u-stat"><span class="u-stat__num">5</span><span class="u-stat__label">未指示</span></span>
+      <span class="u-stat"><span class="u-stat__num">3</span><span class="u-stat__label">移動中</span></span>
+      <span class="u-stat"><span class="u-stat__num">4</span><span class="u-stat__label">完了</span></span>
+    </div>
+
+    <h2>u-badge（状態・種類）</h2>
+    <div class="demo">
+      <span class="u-badge u-badge--todo">未指示</span>
+      <span class="u-badge u-badge--assigned">指示済み</span>
+      <span class="u-badge u-badge--moving">移動中</span>
+      <span class="u-badge u-badge--arrived">到着</span>
+      <span class="u-badge u-badge--done">完了</span>
+      <span class="u-badge u-badge--problem">問題</span>
+    </div>
+    <div class="demo">
+      <span class="u-badge u-badge--type-move">移動タスク</span>
+      <span class="u-badge u-badge--type-return">倉庫に戻る</span>
+      <span class="u-badge u-badge--type-linen">リネン搬入</span>
+    </div>
+
+    <h2>u-btn（主＝緑／副＝紺枠／取消＝灰／破壊的＝赤枠）</h2>
+    <div class="demo">
+      <button class="u-btn u-btn--primary u-btn--office" type="button">反映</button>
+      <button class="u-btn u-btn--secondary u-btn--office" type="button">編集</button>
+      <button class="u-btn u-btn--cancel u-btn--office" type="button">キャンセル</button>
+      <button class="u-btn u-btn--danger u-btn--office" type="button">削除</button>
+    </div>
+    <p class="note">現場系の大きなボタン（高さ48px・17px）</p>
+    <div class="demo">
+      <button class="u-btn u-btn--primary u-btn--field" type="button">保存</button>
+      <button class="u-btn u-btn--secondary u-btn--field" type="button">戻る</button>
+    </div>
+
+    <h2>u-seg（2〜3個の切り替え・選択中が緑）</h2>
+    <div class="demo">
+      <span class="u-seg">
+        <button class="u-seg__btn is-active" type="button">準備</button>
+        <button class="u-seg__btn" type="button">進行</button>
+        <button class="u-seg__btn" type="button">完了</button>
+      </span>
+    </div>
+
+    <h2>u-tabs</h2>
+    <div class="demo" style="width:100%">
+      <nav class="u-tabs" style="width:100%">
+        <button class="u-tabs__tab is-active" type="button">① 清掃員</button>
+        <button class="u-tabs__tab" type="button">② ドライバー・移動</button>
+        <button class="u-tabs__tab" type="button">③ 割り振り</button>
+      </nav>
+    </div>
+
+    <h2>u-card（1行＝1項目・左に状態の縦ボーダー）</h2>
+    <div class="panel">
+      <div class="u-card u-card--assigned">
+        <div class="u-card__body"><strong>物件A</strong> ／ 清掃員1 <span class="u-badge u-badge--assigned">指示済み</span></div>
+        <div class="u-card__actions"><button class="u-btn u-btn--secondary u-btn--office" type="button">編集</button></div>
+      </div>
+      <div class="u-card u-card--done" style="margin-top:8px">
+        <div class="u-card__body"><strong>物件B</strong> ／ 清掃員2 <span class="u-badge u-badge--done">完了</span></div>
+        <div class="u-card__actions"><button class="u-btn u-btn--cancel u-btn--office" type="button">取消</button></div>
+      </div>
+    </div>
+
+    <h2>u-row（一覧の行）</h2>
+    <div class="panel">
+      <div class="u-row">
+        <div class="u-row__main">物件C <span class="u-row__sub">ドライバー1 ・ 09:30</span></div>
+        <span class="u-badge u-badge--moving">移動中</span>
+        <div class="u-row__actions"><button class="u-btn u-btn--primary u-btn--office" type="button">到着</button></div>
+      </div>
+      <div class="u-row">
+        <div class="u-row__main">物件D <span class="u-row__sub">ドライバー2 ・ 10:00</span></div>
+        <span class="u-badge u-badge--todo">未指示</span>
+        <div class="u-row__actions"><button class="u-btn u-btn--secondary u-btn--office" type="button">割当</button></div>
+      </div>
+    </div>
+
+    <h2>u-collapse（折りたたみ・最初は閉じる）</h2>
+    <details class="u-collapse">
+      <summary>詳細を開く</summary>
+      <div class="u-collapse__body">
+        <div class="u-row"><div class="u-row__main">物件E <span class="u-row__sub">リネン搬入</span></div>
+          <span class="u-badge u-badge--type-linen">リネン搬入</span></div>
+      </div>
+    </details>
+
+    <h2>u-empty</h2>
+    <div class="panel"><div class="u-empty">この日の予定はありません</div></div>
+
+    <h2>u-toast（位置の見本・固定表示）</h2>
+    <p class="note">※ 実際は画面下部に固定表示。ここでは見本として静的に置く。</p>
+    <div class="demo">
+      <span class="u-toast" style="position:static; transform:none; display:inline-block">保存しました</span>
+      <span class="u-toast u-toast--done" style="position:static; transform:none; display:inline-block">反映しました</span>
+      <span class="u-toast u-toast--error" style="position:static; transform:none; display:inline-block">通信に失敗しました</span>
+    </div>
+  </div>
+</body>
+</html>

@@ -166,3 +166,149 @@
 }
 .u-step.is-current .u-step__num { background: var(--header-field); color: #fff; border-color: var(--header-field); }
 .u-step__sep { color: #cfcfcf; }                   /* ステップ間の区切り（›）*/
+
+/* ══════════════════════════════════════════════════════════════════════
+ * v2 追加（2026-12-12）：全画面の見た目の一新「A：共通の部品を足す」。
+ *   設計の正本：dispatchhub `docs/plans/2026-12-12-ui-unification-v2.md`（§2・§4）。
+ *   ここより上（既存のトークン・クラス）は一切変えない。新しいトークン
+ *   （--ui-*／--fs-xs／--fs-xl／現場系の大きさ）と、u- 接頭辞の部品だけを足す。
+ *   既存画面（shared-ui.css を読み込む driver / pc-admin を含む）は、ここで足す
+ *   新クラスをマークアップで一切使っていないので、足しても見た目は変わらない。
+ *   公開リポジトリのため、社内情報（物件名・住所・個人名など）は入れない。
+ * ════════════════════════════════════════════════════════════════════ */
+:root {
+  /* ── 管理ボードの配色（事務系の基調。既存の --header-*／--st-*／--type-* とは別系統）─ */
+  --ui-bg:      #eef5fb;   /* 画面の地色（淡い青）*/
+  --ui-card:    #ffffff;   /* カード・パネルの地色 */
+  --ui-border:  #c8dded;   /* 枠線・区切り線 */
+  --ui-fg:      #1e2d3d;   /* 本文の文字色 */
+  --ui-muted:   #4a6480;   /* 補助テキスト */
+  --ui-accent:  #2d8fd5;   /* 強調（リンク・選択の縁など）*/
+  --ui-header:  #16315a;   /* ヘッダーの紺（事務系）*/
+  --ui-primary: #00a84f;   /* 主ボタン・選択中（緑）*/
+
+  /* ── 文字サイズ5段階（--fs-sm/--fs/--fs-lg は既存値のまま。xs/xl を足すだけ）── */
+  --fs-xs: 12px;
+  --fs-xl: 20px;
+
+  /* ── 現場系の押しやすい大きさ ────────────────────────────────────── */
+  --ui-field-fs:     17px;  /* 現場系の入力・本文の基準サイズ */
+  --ui-btn-h-field:  48px;  /* 現場系：指で押すボタンの高さ */
+  --ui-btn-h-office: 44px;  /* 事務系：クリックのボタンの高さ */
+}
+
+/* ── ヘッダーの領域（既存 .u-header を紺 .u-header--office で使い、中身を3領域に分ける）─
+ *   画面名＝.u-header__title ／ すきま＝.u-header__spacer ／ 右のボタン＝.u-header__actions */
+.u-header__title   { font-size: var(--fs-lg); font-weight: 700; white-space: nowrap; }
+.u-header__spacer  { flex: 1 1 auto; }
+.u-header__actions { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+
+/* ── 日付バー：［←］［今日］［→］と日付 ─────────────────────────────── */
+.u-datebar {
+  display: flex; align-items: center; justify-content: center; gap: var(--gap);
+  padding: var(--gap) 12px; background: var(--ui-bg);
+}
+.u-datebar__btn {
+  min-height: var(--ui-btn-h-office); padding: 0 14px;
+  border: 1px solid var(--ui-border); background: var(--ui-card); color: var(--ui-fg);
+  border-radius: var(--radius); font-size: var(--fs); cursor: pointer;
+}
+.u-datebar__label {
+  min-width: 8em; text-align: center;
+  font-size: var(--fs-lg); font-weight: 700; color: var(--ui-fg);
+}
+
+/* ── 件数の箱（u-stat）：大きな数字＋小さなラベル ──────────────────────── */
+.u-stat {
+  display: inline-flex; flex-direction: column; align-items: center;
+  min-width: 64px; padding: 8px 12px;
+  border: 1px solid var(--ui-border); border-radius: var(--radius); background: var(--ui-card);
+}
+.u-stat__num   { font-size: var(--fs-xl); font-weight: 700; line-height: 1.1; color: var(--ui-header); }
+.u-stat__label { font-size: var(--fs-xs); color: var(--ui-muted); }
+
+/* ── バッジ（u-badge）：状態・種類。色は既存トークン（--st-*／--type-*）を使う ──
+ *   状態＝淡い地色＋濃い文字（軸1）／種類＝枠線＋文字（軸2）。*/
+.u-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 8px; border-radius: 999px; border: 1px solid transparent;
+  font-size: var(--fs-xs); font-weight: 700; line-height: 1.6; white-space: nowrap;
+}
+.u-badge--todo     { background: var(--st-todo-bg);     color: var(--st-todo);     border-color: var(--st-todo); }
+.u-badge--assigned { background: var(--st-assigned-bg); color: var(--st-assigned); border-color: var(--st-assigned); }
+.u-badge--moving   { background: var(--st-moving-bg);   color: var(--st-moving);   border-color: var(--st-moving); }
+.u-badge--arrived  { background: var(--st-arrived-bg);  color: var(--st-arrived);  border-color: var(--st-arrived); }
+.u-badge--done     { background: var(--st-done-bg);     color: var(--st-done);     border-color: var(--st-done); }
+.u-badge--problem  { background: var(--st-problem-bg);  color: var(--st-problem);  border-color: var(--st-problem); }
+.u-badge--type-move   { background: #fff; color: var(--type-move);   border-color: var(--type-move); }
+.u-badge--type-return { background: #fff; color: var(--type-return); border-color: var(--type-return); }
+.u-badge--type-linen  { background: #fff; color: var(--type-linen);  border-color: var(--type-linen); }
+
+/* ── ボタン（u-btn）の役割の追加：主＝緑／副＝紺枠（取消＝灰・破壊的＝赤枠は既存）──
+ *   既存の .u-btn（上の§）を土台に、色の役割と現場系/事務系の大きさを足す。*/
+.u-btn--primary   { background: var(--ui-primary); color: #fff; border-color: var(--ui-primary); }
+.u-btn--secondary { background: #fff; color: var(--ui-header); border-color: var(--ui-header); }
+.u-btn--field  { min-height: var(--ui-btn-h-field);  font-size: var(--ui-field-fs); padding: 0 16px; }
+.u-btn--office { min-height: var(--ui-btn-h-office); padding: 0 14px; }
+
+/* ── セグメント切り替え（u-seg）：2〜3個。選択中が緑 ───────────────────── */
+.u-seg {
+  display: inline-flex; background: var(--ui-card);
+  border: 1px solid var(--ui-border); border-radius: var(--radius); overflow: hidden;
+}
+.u-seg__btn {
+  appearance: none; -webkit-appearance: none; border: 0; background: transparent;
+  min-height: var(--ui-btn-h-office); padding: 0 16px;
+  border-left: 1px solid var(--ui-border);
+  font-size: var(--fs); color: var(--ui-fg); cursor: pointer;
+}
+.u-seg__btn:first-child { border-left: 0; }
+.u-seg__btn.is-active   { background: var(--ui-primary); color: #fff; font-weight: 700; }
+
+/* ── タブ（u-tabs）：下線で現在地を示す ─────────────────────────────── */
+.u-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--ui-border); }
+.u-tabs__tab {
+  appearance: none; -webkit-appearance: none; border: 0; background: transparent;
+  padding: 8px 14px; margin-bottom: -2px; border-bottom: 3px solid transparent;
+  font-size: var(--fs); color: var(--ui-muted); cursor: pointer;
+}
+.u-tabs__tab.is-active { color: var(--ui-header); font-weight: 700; border-bottom-color: var(--ui-primary); }
+
+/* ── 折りたたみ（u-collapse）：<details> を使い、最初は閉じる（open を付けない）── */
+.u-collapse {
+  border: 1px solid var(--ui-border); border-radius: var(--radius);
+  background: var(--ui-card); overflow: hidden;
+}
+.u-collapse > summary {
+  list-style: none; cursor: pointer;
+  display: flex; align-items: center; gap: 6px;
+  padding: 10px 12px; font-weight: 700; color: var(--ui-fg);
+}
+.u-collapse > summary::-webkit-details-marker { display: none; }
+.u-collapse > summary::before { content: "\25B8"; color: var(--ui-muted); }  /* ▸ 閉 */
+.u-collapse[open] > summary::before { content: "\25BE"; }                     /* ▾ 開 */
+.u-collapse__body { padding: 0 12px 12px; }
+
+/* ── 空の表示（u-empty）───────────────────────────────────────────── */
+.u-empty { padding: 32px 16px; text-align: center; color: var(--ui-muted); font-size: var(--fs); }
+
+/* ── トースト（u-toast）：短い通知。既定は紺、完了=緑、エラー=赤 ───────── */
+.u-toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  max-width: 92vw; padding: 10px 16px; border-radius: var(--radius);
+  background: var(--ui-header); color: #fff; font-size: var(--fs);
+  box-shadow: 0 2px 8px rgba(0,0,0,.2); z-index: 10000;
+}
+.u-toast--done  { background: var(--st-done); }
+.u-toast--error { background: var(--st-problem); }
+
+/* ── 一覧の行（u-row）：本文＋補助＋右の操作 ───────────────────────────── */
+.u-row {
+  display: flex; align-items: center; gap: var(--gap);
+  padding: 8px var(--card-pad); border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-card); font-size: var(--fs); color: var(--ui-fg);
+}
+.u-row:last-child   { border-bottom: 0; }
+.u-row__main    { flex: 1 1 auto; min-width: 0; }
+.u-row__sub     { color: var(--ui-muted); font-size: var(--fs-sm); }
+.u-row__actions { flex: 0 0 auto; display: flex; gap: 6px; }
