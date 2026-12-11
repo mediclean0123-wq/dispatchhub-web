@@ -1008,7 +1008,17 @@
     S.msg = 'ログインの確認に時間がかかっています。アプリを開き直すか、画面を再読み込みしてください。';
     render_();
   }
-  function startAfterAuth_() { load_().then(startAutoRefresh_); }
+  function startAfterAuth_() {
+    // 入口ガード：driver.js と同じ判定（whoami は role-nav.js が1回だけ呼び共有する）。
+    // 弾かれたら指示カードを描画しない。role-nav.js 未ロード・古い応答は true で通す。
+    var check = (window.RoleNav && window.RoleNav.accessCheck)
+      ? window.RoleNav.accessCheck('driver')
+      : Promise.resolve(true);
+    check.then(function (allowed) {
+      if (allowed === false) return;
+      load_().then(startAutoRefresh_);
+    });
+  }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot_);
   else boot_();

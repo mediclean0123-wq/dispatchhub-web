@@ -213,6 +213,21 @@
     });
   }
 
+  // 入口ガードで弾かれたときの表示（中身は読み込まない）。
+  function renderBlocked_() {
+    var app = document.getElementById('app');
+    if (app) app.innerHTML = '<div class="empty">この画面は使えません</div>';
+    var dl = document.getElementById('date-label');
+    if (dl) dl.textContent = '';
+  }
+
+  function startApp_() {
+    S.today    = ymd_(new Date());
+    S.viewDate = S.today;
+    attachNav_();
+    load_();
+  }
+
   function boot_() {
     if (typeof liff === 'undefined') { setTimeout(boot_, 150); return; }
     liff.init({ liffId: CFG.DRIVER_LIFF_ID }).then(function () {
@@ -223,10 +238,15 @@
       if (window.history && window.history.replaceState) {
         window.history.replaceState(null, '', cleanLiffUrl_(window.location));
       }
-      S.today    = ymd_(new Date());
-      S.viewDate = S.today;
-      attachNav_();
-      load_();
+      // 入口ガード：drive も admin も operate も無い人は中身を読み込まない。
+      // caps が無い古い応答・role-nav.js 未ロード時は accessCheck が true を返す（従来どおり通す）。
+      var check = (window.RoleNav && window.RoleNav.accessCheck)
+        ? window.RoleNav.accessCheck('driver')
+        : Promise.resolve(true);
+      check.then(function (allowed) {
+        if (allowed === false) { renderBlocked_(); return; }
+        startApp_();
+      });
     }).catch(function (err) {
       document.getElementById('app').innerHTML =
         '<div class="empty">初期化に失敗しました（' + esc_(err && err.message) + '）</div>';
