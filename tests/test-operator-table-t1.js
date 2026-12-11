@@ -4,7 +4,7 @@
  * オペレーター画面 段階T1（ドライバー別テーブルの表示）の不変条件テスト。
  *
  * T1 は「表示のみ」の変更（CSS ＋ 高さ合わせの小さな JS）なので、ここでは
- *  (A) 新レイアウトの CSS 契約（横並び・40vw・スナップ・ヘッダー固定・旧レーン切替の撤去）
+ *  (A) 新レイアウトの CSS 契約（横並び・45vw・スナップ・ヘッダー固定・旧レーン切替の撤去）
  *  (B) 列の縦スクロール域を保つ fitTimelineHeight_ が仕込まれていること
  *  (C) 既存の純関数（アダプタ層）がそのまま読み込める＝描画ロジックを壊していないこと
  * を、operator.html の実ファイルに対して確かめる。
@@ -45,9 +45,9 @@ test('.timeline は横スクロールのスナップ＋iOS 慣性スクロール
   assert.ok(/-webkit-overflow-scrolling:\s*touch/.test(body), '慣性スクロール');
 });
 
-test('.tl-col は 1画面に約2.5人分（40vw）・列ごとにスナップ・列の中だけ縦スクロール', function () {
+test('.tl-col は 1画面に約2人分（45vw）・列ごとにスナップ・列の中だけ縦スクロール', function () {
   var body = ruleBody('\\.tl-col');
-  assert.ok(/flex:\s*0\s+0\s+40vw/.test(body), '列幅 40vw（約2.5人分）');
+  assert.ok(/flex:\s*0\s+0\s+45vw/.test(body), '列幅 45vw（約2人分）');
   assert.ok(/scroll-snap-align:\s*start/.test(body), 'scroll-snap-align: start');
   assert.ok(/overflow:\s*hidden\s+auto/.test(body) || /overflow-y:\s*auto/.test(body), '列の中は縦スクロール');
 });
