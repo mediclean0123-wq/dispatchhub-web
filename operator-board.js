@@ -44,7 +44,9 @@
   function $(id) { return (typeof document !== 'undefined' && document) ? document.getElementById(id) : null; }
 
   // ── 依存注入 ───────────────────────────────────────────────────────────
-  var deps = { mount: null, getIdToken: null, apiBase: '', onAfterSave: null };
+  // onDraftChange は任意。下書き（移動・運転者・同乗の清掃員・車の追加外し）が変わるたびに呼ぶ。
+  // board は「未反映」印の更新に使う。operator は渡さない（挙動不変）。
+  var deps = { mount: null, getIdToken: null, apiBase: '', onAfterSave: null, onDraftChange: null };
 
   // ── モジュール内の状態（operator.html のグローバル S とは別物）──────────
   function freshState_() {
@@ -1015,7 +1017,17 @@
   }
 
   function canAddTask_(col) {
-    var driver = String((col && col.driver) == null ? '' : col.driver).trim();
+    // 下書きで選んだドライバーも「決まっている」と扱う（反映の前でも清掃員・移動を足せる）。
+    // 下書きがあればそれを優先（未定に戻したら空＝不可）。なければ保存済みの col.driver を見る。
+    // 反映のとき、ドライバーの変更と、その車の移動・同乗の清掃員は saveOperatorBatch に一緒に乗る
+    // （buildBatchPayload_ が driverChanges を見て、移動・レッグの持ち主＝その運転者にそろえる）。
+    var vid = String((col && col.vehicleId) == null ? '' : col.vehicleId).trim();
+    var driver;
+    if (vid && S.draftDrivers && Object.prototype.hasOwnProperty.call(S.draftDrivers, vid)) {
+      driver = String(S.draftDrivers[vid] || '').trim();                    // 下書きが優先
+    } else {
+      driver = String((col && col.driver) == null ? '' : col.driver).trim(); // 保存済み
+    }
     if (driver) return { ok: true, message: '' };
     return { ok: false, message: '先にこの車のドライバーを決めてください' };
   }
@@ -1470,6 +1482,20 @@
     return mergeVehicleChanges_(S.vehicleOps, currentDriverChanges_());
   }
 
+  // 反映できない車＝ドライバーが未定（下書きで未定に戻した／もともと未定）なのに、
+  // その車に下書きの移動（レーンの中身）・同乗の清掃員（carry）が残っている車。
+  // ドライバーが決まらないと移動・同乗者を保存できないので、理由を出して反映を止める。
+  function vehiclesBlockingReflect_() {
+    var out = [];
+    vehicleVids_().forEach(function (vid) {
+      if (String(effectiveDriverOf_(vid) || '').trim()) return;   // ドライバーが決まっていれば問題なし
+      var hasCarry = !!(S.carry && (S.carry[vid] || []).length);
+      var hasTask  = !!(S.draft && S.draft.columns && (S.draft.columns[vid] || []).length);
+      if (hasCarry || hasTask) out.push(vid);
+    });
+    return out;
+  }
+
   function vehicleNameMap_() {
     var map = {};
     ((S.model && S.model.vehicleMaster) || []).forEach(function (v) { if (v.vehicleId) map[v.vehicleId] = v.name || v.vehicleId; });
@@ -1534,7 +1560,14 @@
     afterDraftChange_();
   }
 
-  function afterDraftChange_() { renderTimeline(S.model); renderDraftBar_(); }
+  function afterDraftChange_() { renderTimeline(S.model); renderDraftBar_(); notifyDraftChange_(); }
+
+  // 下書きが変わったことをホスト（board）に知らせる（任意の onDraftChange）。operator は未指定＝何もしない。
+  function notifyDraftChange_() {
+    if (typeof deps.onDraftChange === 'function') {
+      try { deps.onDraftChange(hasUnreflected_()); } catch (e) {}
+    }
+  }
 
   function renderTimelineColumn(col, refMap, idx, total) {
     var vid = col.vehicleId;
@@ -1700,10 +1733,21 @@
     var showUndo = !!(S.undoKey && S.draft && S.draft.items[S.undoKey]);
     if (S.lane !== 'vehicles' || (!diff.dirty && dcount === 0 && !showUndo)) { bar.hidden = true; bar.innerHTML = ''; return; }
     bar.hidden = false;
+    // ドライバー未定の車に下書きの移動・同乗者が残っていれば、反映できない理由を出して反映を止める（保存させない）。
+    var blocked = vehiclesBlockingReflect_();
+    var blockMsg = '';
+    if (blocked.length) {
+      var nmap = vehicleNameMap_();
+      blockMsg = 'ドライバーが未定の車に移動・同乗の清掃員が残っています（' +
+        blocked.map(function (v) { return nmap[v] || v; }).join('、') +
+        '）。ドライバーを決めてから反映してください。';
+    }
+    var reflectDisabled = S.saving || blocked.length > 0;
     bar.innerHTML =
+      (blockMsg ? '<div class="draft-block-msg" style="flex:1 1 100%;color:#b42318;font-size:0.78rem;font-weight:bold;margin-bottom:0.25rem;">' + esc(blockMsg) + '</div>' : '') +
       '<span class="draft-bar-text">未反映 ' + (diff.count + dcount) + ' 件</span>' +
       (showUndo ? '<button class="draft-undo" id="draft-undo">元に戻す</button>' : '') +
-      '<button class="draft-reflect" id="draft-reflect" title="他の画面・LINE に流す"' + (S.saving ? ' disabled' : '') + '>' + (S.saving ? '反映中…' : '反映') + '</button>' +
+      '<button class="draft-reflect" id="draft-reflect" title="他の画面・LINE に流す"' + (reflectDisabled ? ' disabled' : '') + '>' + (S.saving ? '反映中…' : '反映') + '</button>' +
       '<button class="draft-discard" id="draft-discard"' + (S.saving ? ' disabled' : '') + '>破棄</button>';
     if (showUndo) $('draft-undo').addEventListener('click', function () {
       draftRestoreOrigin_(S.draft, S.undoKey, S.moveOrigin); clearUndo_(); afterDraftChange_(); toast('元の列に戻しました');
@@ -1719,6 +1763,15 @@
 
   function doReflect_() {
     if (S.saving || !S.draft || !S.baseline) return;
+    // ドライバー未定の車に下書きの移動・同乗者が残っていれば保存しない（理由は draft-bar に出る）。
+    var blocked = vehiclesBlockingReflect_();
+    if (blocked.length) {
+      var nmap = vehicleNameMap_();
+      toast('ドライバーが未定の車があります：' + blocked.map(function (v) { return nmap[v] || v; }).join('、') +
+        '。ドライバーを決めてから反映してください', 'error');
+      renderDraftBar_();
+      return;
+    }
     var sum = draftChangeSummary_(S.draft, S.baseline);
     var driverChanges = allVehicleChanges_();               // 車の追加・外す＋運転者・乗せる人（contract：payload.driverChanges）
     if (!sum.total && !driverChanges.length) { toast('未反映の変更はありません'); return; }
@@ -2293,7 +2346,8 @@
       mount:       (opts.mount != null) ? opts.mount : null,
       getIdToken:  (typeof opts.getIdToken === 'function') ? opts.getIdToken : null,
       apiBase:     String(opts.apiBase == null ? '' : opts.apiBase),
-      onAfterSave: (typeof opts.onAfterSave === 'function') ? opts.onAfterSave : null
+      onAfterSave: (typeof opts.onAfterSave === 'function') ? opts.onAfterSave : null,
+      onDraftChange: (typeof opts.onDraftChange === 'function') ? opts.onDraftChange : null
     };
     S = freshState_();
     return deps;
@@ -2354,6 +2408,7 @@
     renderVehicleOpsBar_();
     renderDraftBar_();
     renderDriverWarnings_();
+    notifyDraftChange_();
   }
 
   // 読み込みに失敗したとき（unauthorized 等）、マウント内に短い案内を出す。
@@ -2460,6 +2515,7 @@
     vehicleVids_: vehicleVids_,
     currentDriverChanges_: currentDriverChanges_,
     allVehicleChanges_: allVehicleChanges_,
+    vehiclesBlockingReflect_: vehiclesBlockingReflect_,
     vehicleNameMap_: vehicleNameMap_,
     addVehicleOp_: addVehicleOp_,
     removeVehicleOp_: removeVehicleOp_,
