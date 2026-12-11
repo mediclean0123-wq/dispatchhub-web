@@ -93,7 +93,7 @@ test('インライン script が今も読み込め、純関数がそのまま ex
   var m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
   assert.ok(m, 'インライン script');
   var mod = { exports: {} };
-  new Function('module', m[1])(mod);   // document/window 無しでも boot しない（guard 済み）
+  new Function('module', 'OperatorBoard', m[1])(mod, require(path.join(__dirname, '..', 'operator-board.js')));   // document/window 無しでも boot しない（guard 済み）
   var A = mod.exports;
   // T1 で触っていない代表的な純関数が健在なこと（描画の土台が壊れていない）
   ['buildVehicleTimeline_', 'boardFromReal_', 'classifyMovementKind_', 'anchorAfterItem_'].forEach(function (fn) {

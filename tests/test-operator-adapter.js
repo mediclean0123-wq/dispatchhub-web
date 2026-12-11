@@ -27,7 +27,7 @@ const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
 assert.ok(m, 'インライン script が見つからない');
 const mod = { exports: {} };
 // Node グローバル（Promise/Date/JSON）はそのまま使える。document/window/liff/fetch は未定義でよい（guard 済み）。
-new Function('module', m[1])(mod);
+new Function('module', 'OperatorBoard', m[1])(mod, require(path.join(__dirname, '..', 'operator-board.js')));
 const A = mod.exports;
 
 let passed = 0;

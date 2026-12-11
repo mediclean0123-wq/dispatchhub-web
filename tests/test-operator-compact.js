@@ -90,7 +90,7 @@ console.log('\nインライン script が今も読み込める（ロジック不
 test('純関数モジュールがそのまま export される', function () {
   var m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
   var mod = { exports: {} };
-  new Function('module', m[1])(mod);
+  new Function('module', 'OperatorBoard', m[1])(mod, require(path.join(__dirname, '..', 'operator-board.js')));
   ['buildVehicleTimeline_', 'buildBatchPayload_', 'buildMovePool_'].forEach(function (fn) {
     assert.strictEqual(typeof mod.exports[fn], 'function', fn);
   });

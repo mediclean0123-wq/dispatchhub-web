@@ -13,6 +13,8 @@
   <script src="linkify.js?v=20261208b"></script>
   <!-- 役割切り替えバー（ADMIN のときだけ上部に「管理/オペレーター/ドライバー/清掃員」を出す。他画面と共通）。 -->
   <script src="role-nav.js?v=20261208b"></script>
+  <!-- ②（ドライバー・移動）の純関数を切り出した共通モジュール。管理ボードからも同じものを使う。 -->
+  <script src="operator-board.js?v=20261211"></script>
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -719,6 +721,22 @@
 (function () {
 
   var CFG = (typeof window !== 'undefined' && window.DISPATCH_CONFIG) || {};
+
+  // ②（ドライバー・移動）の純関数は operator-board.js（共通モジュール）に切り出した。
+  // ここでは窓口を取り込み、従来どおりの名前で使えるよう別名を張るだけ（呼び出し箇所は不変）。
+  // ブラウザ：window.OperatorBoard／Node テスト：new Function の第2引数で注入される。
+  var OB = (typeof window !== 'undefined' && window.OperatorBoard) ? window.OperatorBoard
+         : (typeof OperatorBoard !== 'undefined' ? OperatorBoard : {});
+  var legCardText_       = OB.legCardText_;
+  var CLEANER_COLORS     = OB.CLEANER_COLORS;
+  var cleanerColorIndex_ = OB.cleanerColorIndex_;
+  var cleanerColor_      = OB.cleanerColor_;
+  var driverChoices_     = OB.driverChoices_;
+  var vehicleOrderIds_   = OB.vehicleOrderIds_;
+  var anchorAfterItem_   = OB.anchorAfterItem_;
+  var chainAnchors_      = OB.chainAnchors_;
+  var applyRowAnchor_    = OB.applyRowAnchor_;
+  var buildBatchPayload_ = OB.buildBatchPayload_;
 
   // ═══════════════════════════════════════════════════════════════════
   //  動きの状態・種類（DispatchHub の src/TaskLink.js と文字列まで一致させる）
@@ -1563,10 +1581,7 @@
     if (kind === '移動')       return propCode ? (p + 'へ移動') : '移動';
     return (memo && String(memo).trim()) ? String(memo).trim() : (kind || '動き');
   }
-  function legCardText_(cleaner, fromPlace, toPlace, dependsOn) {
-    var base = (cleaner || '') + '：' + (fromPlace || '') + ' → ' + (toPlace || '');
-    return dependsOn ? (base + '（清掃が終わりしだい出発）') : base;
-  }
+  // legCardText_ は operator-board.js へ移設（冒頭で別名として取り込み済み）。
 
   // ── タスク種類の色（ガイド (1)）────────────────────────────────────
   // 状態＝カード左の色帯、種類＝右の細い色帯で両立させる（地色＝状態と干渉させない）。
@@ -1585,18 +1600,7 @@
   // ── 清掃員ごとの色（ガイド (1f)）──────────────────────────────────
   // 名前から固定で決める（名前のハッシュ→固定パレット。乱数にしない＝開くたびに同じ色）。
   // 背景に敷くと濃いので、名前の前の小さな丸・見出しの左帯に使う（状態の地色とは別軸）。
-  var CLEANER_COLORS = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#ca8a04', '#dc2626'];
-  function cleanerColorIndex_(name) {
-    name = String(name == null ? '' : name).trim();
-    if (!name) return -1;
-    var h = 0;
-    for (var i = 0; i < name.length; i++) { h = (h * 31 + name.charCodeAt(i)) >>> 0; }
-    return h % CLEANER_COLORS.length;
-  }
-  function cleanerColor_(name) {
-    var i = cleanerColorIndex_(name);
-    return i < 0 ? '' : CLEANER_COLORS[i];
-  }
+  // CLEANER_COLORS・cleanerColorIndex_・cleanerColor_ は operator-board.js へ移設（冒頭で別名として取り込み済み）。
 
   // ── 物件名を画面表示用に短くする ──────────────────────────────────
   // 例：「IK 宿家 松が谷【Matsugaya】(旅館業)Max6」→「IK 宿家 松が谷」。
@@ -1627,18 +1631,7 @@
   // ── 運転者の選択肢（見出しの運転者名タップで出す一覧）──────────────
   // driverCandidates（運転できる人）を一意に並べ、今の運転者に current:true を付ける。
   // 今の運転者が候補に無くても先頭に入れる（選び直せるように）。
-  function driverChoices_(driverCandidates, currentDriver) {
-    var cur = String(currentDriver == null ? '' : currentDriver).trim();
-    var seen = {}, out = [];
-    function add(name) {
-      var n = String(name == null ? '' : name).trim();
-      if (!n || seen[n]) return;
-      seen[n] = true; out.push({ name: n, current: n === cur });
-    }
-    if (cur) add(cur);
-    (driverCandidates || []).forEach(add);
-    return out;
-  }
+  // driverChoices_ は operator-board.js へ移設（冒頭で別名として取り込み済み）。
 
   // ?debug=1 のとき true（サーバーのバージョン serverBuild を隅に出す）。
   function isDebug_(search) {
@@ -1701,9 +1694,7 @@
   }
 
   // タイムライン（レーン）の表示順の vehicleId 配列（並び順 ◀ ▶・saveVehicleOrder に渡す「全順序」）。
-  function vehicleOrderIds_(timeline) {
-    return (timeline || []).map(function (c) { return String(c && c.vehicleId || '').trim(); }).filter(Boolean);
-  }
+  // vehicleOrderIds_ は operator-board.js へ移設（冒頭で別名として取り込み済み）。
 
   // 位置 idx の要素を隣と入れ替えた新しい配列を返す（dir=-1 左／+1 右）。端より外・dir=0 は null。
   // 元の配列は壊さない。レーン（timeline）も並び順 ID 配列も同じやり方で入れ替えるために位置で扱う。
@@ -2043,10 +2034,7 @@
   }
 
   // 「このアイテムの後ろに来る」アンカーを作る（prev が null なら列の先頭＝head）。
-  function anchorAfterItem_(prev, sub) {
-    if (!prev) return { type: 'head', ref: '', sub: sub || 1 };
-    return { type: prev.kind, ref: prev.ref, sub: sub || 1 };
-  }
+  // anchorAfterItem_ は operator-board.js へ移設（冒頭で別名として取り込み済み）。
 
   // タスクを追加してよい車か（軽①）。ドライバー未定の車に移動/リネン搬入を足すと、併合条件
   // （driver 一致）から外れて画面に出ないため、追加前に弾いて担当を先に決めさせる。
@@ -2092,14 +2080,7 @@
   // 列の並び（items）を「チェーン」のアンカーに正規化する：先頭=head、以降は直前タスクの後ろ。
   // こうすると、1件動かしても（前後のつなぎ替えを含め）列全体が押し出し式の正しい順番になる。
   // 返り値：[{ key, kind, ref, anchor:{type,ref,sub} }]（各タスクの新しいアンカー）。
-  function chainAnchors_(items) {
-    var prev = null;
-    return (items || []).map(function (it) {
-      var a = anchorAfterItem_(prev);
-      prev = it;
-      return { key: it.key, kind: it.kind, ref: it.ref, anchor: a };
-    });
-  }
+  // chainAnchors_ は operator-board.js へ移設（冒頭で別名として取り込み済み）。
   function sameAnchor_(a, b) {
     a = a || {}; b = b || {};
     return String(a.type || '') === String(b.type || '') &&
@@ -2466,13 +2447,7 @@
   // ══════════════════════════════════════════════════════════════════
 
   // 行にアンカー・持ち主・（レッグなら）seq を当て込んだ新しい行（source=manual）。持ち主が空なら据え置き。
-  function applyRowAnchor_(row, anchor, owner, ownerField, seq) {
-    var c = {}; for (var k in row) if (Object.prototype.hasOwnProperty.call(row, k)) c[k] = row[k];
-    c.anchorType = anchor.type; c.anchorRef = anchor.ref; c.anchorSub = anchor.sub; c.source = 'manual';
-    if (owner != null && owner !== '') c[ownerField] = owner;
-    if (seq != null) c.seq = seq;
-    return c;
-  }
+  // applyRowAnchor_ は operator-board.js へ移設（冒頭で別名として取り込み済み）。
 
   // 下書き（columns[]）を saveOperatorBatch の payload に翻訳する。
   //  - 各列を chainAnchors_ で正規化（先頭=head、以降は直前タスクの後ろ＝押し出し式の順番）。
@@ -2481,60 +2456,7 @@
   //  - 下書きに出ていないタスク（どの列にも無い orphan）はそのまま温存（勝手に消さない）。
   //  - 新規候補（key が 'cand:…'）は新しいレッグ行として足す（legId 空＝GAS が採番）。
   //  payload は assignments を含めない（下書きは担当を変えないため。lead_mismatch も避ける）。
-  function buildBatchPayload_(draft, baseline, real, driverChanges) {
-    draft = draft || { columns: {}, items: {}, order: [] };
-    real = real || {};
-    var driverOfCol = {};
-    (real.vehicles || []).forEach(function (v) {
-      var id = String(v.vehicleId || '').trim();
-      if (id && driverOfCol[id] == null) driverOfCol[id] = String(v.driver || '').trim();
-    });
-    // 運転者を変える車は、その列のレッグの持ち主（driver）も新しい運転者に合わせる（列ごと一貫させる）。
-    (driverChanges || []).forEach(function (dc) {
-      var id = String(dc && dc.vehicleId || '').trim();
-      if (id && Object.prototype.hasOwnProperty.call(dc, 'driver')) driverOfCol[id] = String(dc.driver || '').trim();
-    });
-    var anchorByKey = {}, ownerByKey = {}, legSeqByKey = {};
-    (draft.order || []).forEach(function (vid) {
-      var drv = driverOfCol[vid] != null ? driverOfCol[vid] : '';
-      var items = (draft.columns[vid] || []).map(function (k) { return draft.items[k]; }).filter(Boolean);
-      var legN = 0;
-      chainAnchors_(items).forEach(function (e) {
-        anchorByKey[e.key] = e.anchor;
-        ownerByKey[e.key] = (e.kind === 'leg') ? drv : (drv || vid);
-        if (e.kind === 'leg') legSeqByKey[e.key] = ++legN;
-      });
-    });
-    var baseKeys = {};
-    Object.keys((baseline || {}).columns || {}).forEach(function (vid) {
-      (baseline.columns[vid] || []).forEach(function (k) { baseKeys[k] = true; });
-    });
-    var movements = [];
-    (real.movements || []).forEach(function (m) {
-      var key = 'move:' + String(m.moveId == null ? '' : m.moveId).trim();
-      if (anchorByKey[key]) movements.push(applyRowAnchor_(m, anchorByKey[key], ownerByKey[key], 'vehicleOrDriver', null));
-      else if (baseKeys[key]) return;      // 下書きで削除
-      else movements.push(m);              // 下書き外＝温存
-    });
-    var legs = [];
-    (real.legs || []).forEach(function (l) {
-      var key = 'leg:' + String(l.legId == null ? '' : l.legId).trim();
-      if (anchorByKey[key]) legs.push(applyRowAnchor_(l, anchorByKey[key], ownerByKey[key], 'driver', legSeqByKey[key]));
-      else if (baseKeys[key]) return;
-      else legs.push(l);
-    });
-    Object.keys(draft.items).forEach(function (key) {
-      if (key.indexOf('cand:') !== 0 || !anchorByKey[key]) return;   // 新規候補で、どこかの列に入っているものだけ
-      var it = draft.items[key], a = anchorByKey[key];
-      legs.push({ legId: '', cleaner: it.cleaner || '', fromPlace: it.fromPlace || '', toPlace: it.toPlace || '',
-        driver: ownerByKey[key] || '', seq: legSeqByKey[key] || 0, status: '', memo: '',
-        dependsOn: it.waiting ? 'auto' : '', source: 'manual',
-        anchorType: a.type, anchorRef: a.ref, anchorSub: a.sub });
-    });
-    var payload = { taskLink: { crew: real.crew || [], route: real.route || [], movements: movements }, legs: legs };
-    if (driverChanges && driverChanges.length) payload.driverChanges = driverChanges;   // 運転者・乗せる人の変更
-    return payload;
-  }
+  // buildBatchPayload_ は operator-board.js へ移設（冒頭で別名として取り込み済み）。
 
   // 反映する件数（追加・移動・削除）。確認ダイアログに出す。
   function draftChangeSummary_(draft, baseline) {
@@ -4098,6 +4020,11 @@
     saveLane_(S.lane);
     wireEvents();
     renderDateSwitch_();                 // 今日／明日の見た目を初期化（読み込み前でも出す）
+
+    // ②の共通モジュール（operator-board.js）へ依存注入（段階2：窓口の確立。描画・API は後段で移す）。
+    if (typeof OperatorBoard !== 'undefined' && OperatorBoard.init) {
+      OperatorBoard.init({ mount: $('timeline'), getIdToken: function () { return S.idToken; }, apiBase: CFG.GAS_API_URL });
+    }
 
     var liffId = CFG.OPERATOR_LIFF_ID;   // オペレーター専用 LIFF（PC管理用 ADMIN_LIFF_ID は使わない）
     if (typeof liff === 'undefined' || !liffId) {
