@@ -234,6 +234,18 @@
     }
     .veh-move:active { background: #eef4ff; border-color: var(--blue); }
     .veh-move:disabled { opacity: 0.3; cursor: default; }
+    /* ドライバー列の見出しは、車名・V○○バッジが ◀ ▶ と同じ行に収まるようにして、
+       全車で見出しの高さをそろえる（長い車名＝黒エクストレイル等は … で省略する）。 */
+    .tl-col .veh-head { gap: 0.3rem; padding: 0.5rem 0.5rem; flex-wrap: wrap; }
+    .tl-col .veh-move { min-width: 1.4rem; min-height: 1.4rem; }
+    .tl-col .veh-name { display: flex; align-items: baseline; min-width: 0; flex: 1 1 0;
+      font-size: 0.82rem; overflow: hidden; }
+    .tl-col .veh-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tl-col .veh-id { flex: 0 0 auto; font-size: 0.64rem; padding: 0.03rem 0.3rem; margin-left: 0.2rem; }
+    /* 運転者チップは見出しの2段目に回す（◀ ▶＋車名＋バッジを1段目に全幅で見せ、車名を読めるようにする）。
+       行は全幅にして改行させ、チップ自体は中身ぶんの幅のまま左に置く。 */
+    .tl-col .veh-driver-row { flex: 1 1 100%; display: flex; justify-content: flex-start; min-width: 0; }
+    .tl-col .veh-driver { font-size: 0.76rem; max-width: 100%; }
     /* 見出しの2ボタン（＋清掃員・＋移動タスク）はスマホの狭い列でも折り返して全部見せる。 */
     .veh-acts { margin-left: auto; display: flex; gap: 0.2rem; flex-wrap: wrap; justify-content: flex-end; }
     .col-carry-btn, .col-add-btn {
@@ -261,9 +273,9 @@
     .tl-items { display: flex; flex-direction: column; padding: 0.1rem 0; min-height: 2rem; }
     /* 2段カードで縦を詰める。左端の色帯＝状態（未反映は tl-new で黄色帯＋点）。 */
     .tl-item {
-      display: flex; flex-direction: column; gap: 0.05rem;
-      padding: 0.12rem 0.35rem; border-left: 4px solid #cfd8dc; border-right: 3px solid transparent; border-radius: 6px;
-      margin: 0.1rem 0.28rem; background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,.05);
+      display: flex; flex-direction: column; gap: 0.02rem;
+      padding: 0.05rem 0.35rem; border-left: 4px solid #cfd8dc; border-right: 3px solid transparent; border-radius: 6px;
+      margin: 0.04rem 0.28rem; background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,.05);
     }
     /* タスク種類の色（右の細い帯）。状態＝左帯と両立。移動/倉庫に戻る/リネン搬入を分ける。 */
     .tl-item.type-move   { border-right-color: var(--type-move); }
@@ -282,19 +294,19 @@
     .tl-head { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
     /* 順番番号（直接入力で並べ替え）。小さめだがタップできる大きさ */
     .tl-num {
-      flex: 0 0 auto; width: 1.5rem; height: 1.4rem; text-align: center;
+      flex: 0 0 auto; width: 1.5rem; height: 1.2rem; text-align: center;
       border: 1px solid var(--border); border-radius: 6px; background: #eef4ff; color: var(--blue);
-      font-size: 0.8rem; font-weight: bold; padding: 0; -moz-appearance: textfield;
+      font-size: 0.74rem; font-weight: bold; padding: 0; -moz-appearance: textfield;
     }
     .tl-num::-webkit-outer-spin-button, .tl-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     /* 清掃員の名前（ドライバー列・清掃員タブ・候補で共通の見た目：太字・濃い色・前に色の丸）。 */
-    .tl-cleaner { flex: 1 1 auto; min-width: 0; font-size: 0.8rem; font-weight: bold; color: #333;
+    .tl-cleaner { flex: 1 1 auto; min-width: 0; font-size: 0.72rem; font-weight: bold; color: #333;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cname-dot { display: inline-block; flex: 0 0 auto; width: 0.55rem; height: 0.55rem;
       border-radius: 50%; margin-right: 0.28rem; vertical-align: middle; }
     /* 2段目＝「出発 → 到着」を1つの文として最大2行で折り返す（… で切らない）。動きは本文（cardText）。 */
     .tl-route-line {
-      flex: 1 1 auto; min-width: 0; font-size: 0.84rem; font-weight: bold; color: #111; line-height: 1.15; word-break: break-word;
+      flex: 1 1 auto; min-width: 0; font-size: 0.72rem; font-weight: bold; color: #111; line-height: 1.06; word-break: break-word;
       display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer;
     }
     /* 移動タスク（清掃員の送り）は常に2行：上＝出発地、下＝到着先（先頭に小さく →）。各行は1行で …。 */
@@ -306,15 +318,15 @@
     .tl-arrow { color: var(--blue); margin: 0 0.05rem; }
     .tl-wait { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.05rem 0.35rem; }
     .tl-remove {
-      flex: 0 0 auto; width: 1.4rem; height: 1.4rem; border: none; background: transparent;
-      color: var(--muted); font-size: 1rem; line-height: 1; cursor: pointer;
+      flex: 0 0 auto; width: 1.2rem; height: 1.2rem; border: none; background: transparent;
+      color: var(--muted); font-size: 0.9rem; line-height: 1; cursor: pointer;
     }
     .tl-remove:active { color: var(--red); }
     /* ギャップ（挿入位置）：高さ14px ほどの細い線状のボタン（丸い大きなボタンはやめる） */
     .tl-gap { display: flex; align-items: center; padding: 0 0.3rem; }
     .tl-add-gap {
-      width: 100%; height: 14px; border: none; border-top: 1px dashed #cdddf2; background: transparent;
-      color: #9bb8d8; font-size: 0.7rem; line-height: 12px; cursor: pointer; padding: 0;
+      width: 100%; height: 8px; border: none; border-top: 1px dashed #cdddf2; background: transparent;
+      color: #9bb8d8; font-size: 0.62rem; line-height: 7px; cursor: pointer; padding: 0;
     }
     .tl-add-gap:active { color: var(--blue); border-top-color: var(--blue); }
     .sw-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0; font-size: 0.86rem; }
@@ -2992,12 +3004,12 @@
       '<button type="button" class="veh-move veh-move-left" title="左へ（並び順を前に）" aria-label="左へ"' + (idx <= 0 ? ' disabled' : '') + '>◀</button>' +
       '<button type="button" class="veh-move veh-move-right" title="右へ（並び順を後ろに）" aria-label="右へ"' + (idx < 0 || idx >= total - 1 ? ' disabled' : '') + '>▶</button>' +
       '</span>' +
-      '<span class="veh-name">' + esc(vlabel.primary) +
+      '<span class="veh-name"><span class="veh-name-text">' + esc(vlabel.primary) + '</span>' +
       (vlabel.aux ? '<span class="veh-id">' + esc(vlabel.aux) + '</span>' : '') + '</span>' +
-      '<span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人・乗せる清掃員を変える">' +
+      '<span class="veh-driver-row"><span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人・乗せる清掃員を変える">' +
       '<span class="driver-val">' + esc(effDriver || '未定') + '</span>' +
       (pending ? '<span class="veh-unsaved">未反映</span>' : '') +
-      '<span class="driver-caret" aria-hidden="true">▾</span></span>';
+      '<span class="driver-caret" aria-hidden="true">▾</span></span></span>';
     // ◀ ▶ → 隣の車と入れ替えて saveVehicleOrder で保存（見出しの他のタップには伝播させない）。
     var leftBtn = head.querySelector('.veh-move-left');
     if (leftBtn) leftBtn.addEventListener('click', function (e) { e.stopPropagation(); moveVehicle_(idx, -1); });

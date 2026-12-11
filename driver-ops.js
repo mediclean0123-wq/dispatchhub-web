@@ -99,6 +99,19 @@
     });
   }
 
+  // 清掃員の移動（レッグ）の表示文言＝「{清掃員名}の移動：{出発} → {到着}」。
+  // 清掃員名が空のときだけ「清掃員の移動：{出発} → {到着}」にして、誰の・どこからどこへかを出す
+  //（GAS の cardText と同じ体裁。movements[] の cleaner / fromPlace / toPlace を使う）。
+  function legLabel_(m) {
+    m = m || {};
+    var who  = String(m.cleaner  == null ? '' : m.cleaner).trim();
+    var from = String(m.fromPlace == null ? '' : m.fromPlace).trim();
+    var to   = String(m.toPlace   == null ? '' : m.toPlace).trim();
+    var whoLabel = who ? (who + 'の移動') : '清掃員の移動';
+    var route = (from || to) ? (from + ' → ' + to) : '';
+    return route ? (whoLabel + '：' + route) : whoLabel;
+  }
+
   // D-4：地図を開くときの対象＝「行き先の物件」。指示（停車/動き）の destination property を返す。
   // instructionFromMovement_／instructionFromStop_ が property に行き先を入れているので、それを地図対象にする。
   // 出発地・倉庫ではなく「行き先」を開くことをここで一本化する（render も wire もこの property を使う）。
@@ -296,7 +309,9 @@
     movements.forEach(function (m) {
       var kind = m.kind || '動き';
       var pc = m.propertyCode || '';
-      var label = pc ? (kind + '：物件〔' + pc + '〕') : kind;
+      // 清掃員の移動（レッグ）は「{清掃員名}の移動：{出発} → {到着}」。それ以外は従来どおり。
+      var label = (m.kind === '清掃員の移動') ? legLabel_(m)
+                : (pc ? (kind + '：物件〔' + pc + '〕') : kind);
       timeline.push({ seq: null, propCode: pc, kind: m.kind || '', type: 'move',
                       label: label, state: stateKeyFromWire_(m.status) });
     });
@@ -560,6 +575,7 @@
       displayStateKey_: displayStateKey_,
       buttonStates_: buttonStates_,
       buildTimeline_: buildTimeline_,
+      legLabel_: legLabel_,
       mapUrl_: mapUrl_,
       mapTargetProperty_: mapTargetProperty_,
       instructionCardLines_: instructionCardLines_,
