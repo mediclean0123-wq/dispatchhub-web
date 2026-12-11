@@ -201,15 +201,25 @@
     }).then(function () { S.busy = false; });
   }
 
+  // 日付送りは「車の表示」と「移動タスク（driver-ops.js）」の両方に効かせる。
+  // driver-ops.js は CFG.DRIVER_OPS_UI===true のときだけ window.DriverOps.setViewDate を公開する
+  // （window.RoleNav と同じ作法）。未公開（フラグ off）なら何もしない＝従来の見え方のまま。
+  // location.href は使わない（履歴を汚さず、同じ画面のまま日付だけ切り替える）。
+  function notifyOps_() {
+    if (window.DriverOps && typeof window.DriverOps.setViewDate === 'function') {
+      window.DriverOps.setViewDate(S.viewDate);
+    }
+  }
+
   function attachNav_() {
     document.getElementById('nav-prev').addEventListener('click', function () {
-      S.viewDate = addDays_(S.viewDate, -1); load_();
+      S.viewDate = addDays_(S.viewDate, -1); load_(); notifyOps_();
     });
     document.getElementById('nav-today').addEventListener('click', function () {
-      S.viewDate = S.today; load_();
+      S.viewDate = S.today; load_(); notifyOps_();
     });
     document.getElementById('nav-next').addEventListener('click', function () {
-      S.viewDate = addDays_(S.viewDate, 1); load_();
+      S.viewDate = addDays_(S.viewDate, 1); load_(); notifyOps_();
     });
   }
 
