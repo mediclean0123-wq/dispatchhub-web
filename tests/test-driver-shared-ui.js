@@ -46,8 +46,11 @@ test('ROUTE_EMPTY の文言は従来と同一（まだ移動タスクはあり�
   assert.ok(ROUTE_EMPTY.indexOf('送り順') < 0 && ROUTE_EMPTY.indexOf('停車') < 0);
 });
 
-// ── 追加4 ヘッダー：共通トークンに寄せても色は不変 ───────────────────
-console.log('\n現場系の緑ヘッダーを共通トークンに寄せる（色は不変）');
+// ── v2 ヘッダー：緑→紺（u-header の office 版）。色はトークンのまま。────
+// 見た目の一新 v2（設計の正本 2026-12-12-ui-unification-v2.md §2・§3-3）で、
+// 全画面の見出しを管理ボードと同じ紺（#16315a）にそろえる。driver の見出しは
+// 共通部品 .u-header--office（紺）を使い、日付の切り替えは .u-datebar を使う。
+console.log('\n見出しを紺に（u-header office）・日付は u-datebar');
 
 // shared-ui.css の :root から CSS 変数の値を1つ取り出す小さなヘルパ。
 function cssVar(name) {
@@ -56,25 +59,34 @@ function cssVar(name) {
   return m ? m[1].trim() : null;
 }
 
-test('shared-ui.css の --header-field は従来のベタ書き緑 #00a84f と同じ', function () {
-  assert.strictEqual(cssVar('header-field'), '#00a84f');
+test('shared-ui.css の --header-office は紺 #16315a', function () {
+  assert.strictEqual(cssVar('header-office'), '#16315a');
 });
 
-test('shared-ui.css の --header-fg は従来の文字色 白と同じ', function () {
+test('shared-ui.css の --header-fg は白', function () {
   const fg = cssVar('header-fg');
   assert.ok(fg === '#ffffff' || fg === '#fff', '白（#ffffff / #fff）であること: ' + fg);
 });
 
-test('driver.html の header は --header-field / --header-fg トークンを使う', function () {
-  assert.ok(/header\s*\{[^}]*background:\s*var\(--header-field/.test(html),
-    'header の背景が var(--header-field...) であること');
-  assert.ok(/header\s*\{[^}]*color:\s*var\(--header-fg/.test(html),
-    'header の文字色が var(--header-fg...) であること');
+test('driver.html の見出しは u-header の office 版（紺）を使う', function () {
+  assert.ok(/<header[^>]*class="[^"]*\bu-header\b[^"]*\bu-header--office\b/.test(html),
+    'header が u-header u-header--office であること');
+  assert.ok(/\.u-header--office\s*\{[^}]*background:\s*var\(--header-office/.test(html),
+    '見出しの背景が var(--header-office...) であること');
+  // 旧・現場系の緑ヘッダー（--header-field）を見出しに使っていないこと。
+  assert.ok(!/background:\s*var\(--header-field/.test(html), '見出しに緑（--header-field）を使わない');
 });
 
-test('フォールバック値は従来のベタ書き色と同じ（未読込でも見た目不変）', function () {
-  assert.ok(/var\(--header-field,\s*#00a84f\)/.test(html), 'background のフォールバックが #00a84f');
+test('フォールバック値はトークンと同じ紺・白（未読込でも紺のまま）', function () {
+  assert.ok(/var\(--header-office,\s*#16315a\)/.test(html), 'background のフォールバックが #16315a');
   assert.ok(/var\(--header-fg,\s*#fff\)/.test(html), 'color のフォールバックが #fff');
+});
+
+test('日付の切り替えは共通部品 u-datebar（id はそのまま）', function () {
+  assert.ok(/class="u-datebar"/.test(html), 'u-datebar を使う');
+  ['nav-prev', 'nav-today', 'nav-next', 'date-label'].forEach(function (id) {
+    assert.ok(html.indexOf('id="' + id + '"') >= 0, 'id=' + id + ' を保つ（driver.js が使う）');
+  });
 });
 
 // ── 取り込み：driver.html が基盤を読み込む（順序も）────────────────

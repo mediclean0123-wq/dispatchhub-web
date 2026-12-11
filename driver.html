@@ -57,43 +57,39 @@
   <script src="driver-ops.js?v=20261208b" defer></script>
   <link rel="stylesheet" href="shared-ui.css?v=20261208b">
   <style>
+    /* 見た目の値は shared-ui.css のトークン（--ui-*／--st-*／--fs-*）だけを使い、
+       画面の中に直接の色・サイズを新しく書かない。見出しの紺・白だけ、shared-ui.css が
+       未読込（LINE アプリ内ブラウザのキャッシュ等）でも破綻しないよう、トークンと同じ値の
+       フォールバックを添える（＝新しい色ではなく、トークンの控え）。 */
     :root { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", sans-serif; }
     * { box-sizing: border-box; }
-    body { margin: 0; color: #111827; background: #f3f4f6; }
-    /* 追加4：現場系（オペレーター・清掃員）と同じ緑のヘッダーにそろえる（事務系の紺とは分ける）。
-       色は共通基盤のトークンに寄せる（--header-field=#00a84f／--header-fg=#fff）。
-       shared-ui.css が未読込でも同じ見た目になるようフォールバック値を同じ色で付ける。 */
-    header { background: var(--header-field, #00a84f); color: var(--header-fg, #fff); padding: 12px 14px; position: sticky; top: 0; z-index: 20; }
-    h1 { font-size: 18px; margin: 0 0 8px; }
-    .datebar { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
-    .datebar button { padding: 6px 12px; border: 1px solid #d1d5db; background: #fff; color: #111827; border-radius: 8px; font-size: 15px; }
-    #date-label { font-weight: 700; font-size: 16px; min-width: 7em; text-align: center; }
-    #app { padding: 0 14px 24px; }
-    .slot { background: #fff; border-radius: 12px; padding: 12px 14px; margin: 10px 0; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
-    .slot-head { font-weight: 700; font-size: 16px; margin-bottom: 6px; }
-    .slot.driver .slot-head { color: #1d4ed8; }
-    .meta { color: #374151; font-size: 14px; }
-    .note { color: #6b7280; font-size: 14px; }
-    .stops-title { margin: 8px 0 4px; font-size: 13px; color: #6b7280; }
-    ol.stops { margin: 0; padding-left: 1.4em; }
-    ol.stops li { margin: 2px 0; }
-    ol.stops li.cutoff { font-weight: 600; }
-    .cl { color: #6b7280; font-size: 13px; }
-    .cut { color: #b45309; font-size: 13px; }
-    .linen { margin-top: 8px; font-weight: 600; color: #065f46; }
-    .empty { padding: 32px 14px; text-align: center; color: #6b7280; }
+    body { margin: 0; color: var(--ui-fg); background: var(--ui-bg); }
+    /* 見出し＝管理ボードと同じ紺（u-header の office 版）。日付の切り替え＝u-datebar（shared-ui.css）。 */
+    .u-header--office { position: sticky; top: 0; z-index: 20; background: var(--header-office, #16315a); color: var(--header-fg, #fff); }
+    #app { padding: 0 14px 24px; font-size: var(--fs-lg); }
+    /* 乗車割り当てカード（u-card）内の補助要素。色・サイズは共通トークンのみ。 */
+    .drv-slot + .drv-slot { margin-top: 10px; }
+    .drv-slot__head { font-weight: 700; font-size: var(--fs-lg); color: var(--ui-fg); margin-bottom: 4px; }
+    .drv-slot__head.is-driver { color: var(--st-moving); }
+    .drv-meta { color: var(--ui-muted); font-size: var(--fs-sm); margin: 2px 0; }
+    .drv-stops-title { margin: 8px 0 4px; font-size: var(--fs-sm); color: var(--ui-muted); }
+    .drv-stops .u-row { padding: 6px var(--card-pad); }
+    .drv-cl { color: var(--ui-muted); font-size: var(--fs-sm); }
+    .drv-cut { color: var(--st-arrived); font-size: var(--fs-sm); font-weight: 700; }
+    .drv-linen { margin-top: 8px; font-weight: 700; color: var(--st-done); font-size: var(--fs); }
   </style>
 </head>
 <body>
-  <header>
-    <h1>ドライバー画面</h1>
-    <div class="datebar">
-      <button id="nav-prev" type="button">←</button>
-      <button id="nav-today" type="button">今日</button>
-      <span id="date-label"></span>
-      <button id="nav-next" type="button">→</button>
-    </div>
+  <header class="u-header u-header--office">
+    <h1 class="u-header__title">ドライバー画面</h1>
   </header>
+  <!-- 日付の切り替え（［←］［今日］［→］と日付）＝共通部品 u-datebar。 id は driver.js がそのまま使う。 -->
+  <div class="u-datebar">
+    <button class="u-datebar__btn" id="nav-prev" type="button">←</button>
+    <button class="u-datebar__btn" id="nav-today" type="button">今日</button>
+    <span class="u-datebar__label" id="date-label"></span>
+    <button class="u-datebar__btn" id="nav-next" type="button">→</button>
+  </div>
   <!-- 新セクション（CFG.DRIVER_OPS_UI===true のときだけ driver-ops.js が描画。
        off のときは空・hidden のまま＝いまの閲覧専用画面と同じ見た目） -->
   <section id="driver-ops-root" hidden></section>

@@ -649,74 +649,75 @@
     d = d || new Date();
     return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
   }
+  // タイムラインの状態キー（plan/assigned/moving/done）→ u-badge の修飾子。
+  // 「予定（plan）」は状態トークンの「未指示（todo）」の見た目を借りる。他はそのまま対応。
+  function tlBadgeMod_(cls) { return cls === 'plan' ? 'todo' : cls; }
 
   function injectStyle_() {
     if (document.getElementById('driver-ops-style')) return;
+    // 見た目の値は shared-ui.css のトークン（--ui-*／--st-*／--fs-*／--ui-btn-h-*）だけを使う。
+    // 直接の色・サイズは新しく書かない（白は var(--header-fg)、影は中立の rgba のみ）。
     var css =
       '#driver-ops-root { padding: 0 14px; }' +
-      '#driver-ops-root .ops-refresh { color:#6b7280; font-size:12px; text-align:right; margin:2px 0 8px; }' +
-      '#driver-ops-root .ops-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#16a34a; margin-left:4px; vertical-align:middle; }' +
+      '#driver-ops-root .ops-refresh { color:var(--ui-muted); font-size:var(--fs-xs); text-align:right; margin:2px 0 8px; }' +
+      '#driver-ops-root .ops-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--st-done); margin-left:4px; vertical-align:middle; }' +
       '#driver-ops-root .ops-dot.on { animation: opsPulse .9s ease-out; }' +
       '@keyframes opsPulse { 0%{transform:scale(.5);opacity:.4} 100%{transform:scale(1);opacity:1} }' +
-      '#driver-ops-root .ops-msg { background:#fef2f2; border:1px solid #ef4444; color:#991b1b; border-radius:10px; padding:8px 10px; font-size:13px; margin:8px 0; }' +
-      '#driver-ops-root .ops-viewonly { background:#fffbeb; border:1px solid #f59e0b; color:#92400e; border-radius:10px; padding:8px 10px; font-size:14px; font-weight:700; text-align:center; margin:8px 0; }' +
-      '#driver-ops-root .ops-card { background:#1d4ed8; color:#fff; border-radius:14px; padding:16px; margin:10px 0; box-shadow:0 1px 3px rgba(0,0,0,.12); }' +
-      '#driver-ops-root .ops-card.none { background:#6b7280; }' +
-      '#driver-ops-root .ops-card .lbl { font-size:13px; opacity:.85; display:flex; justify-content:space-between; align-items:center; gap:6px; }' +
-      '#driver-ops-root .ops-card .state-badge { background:rgba(255,255,255,.22); border-radius:999px; padding:2px 10px; font-weight:700; font-size:13px; white-space:nowrap; }' +
-      '#driver-ops-root .ops-card .sameday { background:#f59e0b; color:#1f2937; border-radius:999px; padding:2px 10px; font-weight:800; font-size:12px; white-space:nowrap; }' +
-      '#driver-ops-root .ops-card .preface { font-size:14px; font-weight:700; opacity:.85; margin:4px 0 0; }' +
-      '#driver-ops-root .ops-card .instr { font-size:28px; font-weight:800; line-height:1.25; margin:4px 0 6px; }' +
-      '#driver-ops-root .ops-card .detail { font-size:16px; margin-bottom:8px; }' +
-      '#driver-ops-root .ops-prop { background:rgba(255,255,255,.12); border-radius:10px; padding:8px 10px; margin:8px 0 2px; font-size:14px; }' +
+      '#driver-ops-root .ops-msg { background:var(--st-problem-bg); border:1px solid var(--st-problem); color:var(--st-problem); border-radius:var(--radius); padding:8px 10px; font-size:var(--fs-sm); margin:8px 0; }' +
+      '#driver-ops-root .ops-viewonly { background:var(--st-assigned-bg); border:1px solid var(--st-assigned); color:var(--ui-fg); border-radius:var(--radius); padding:8px 10px; font-size:var(--fs); font-weight:700; text-align:center; margin:8px 0; }' +
+      '#driver-ops-root .ops-ok { background:var(--st-done-bg); border:1px solid var(--st-done); color:var(--st-done); border-radius:var(--radius); padding:8px 10px; font-size:var(--fs-sm); margin:8px 0; }' +
+      // いまの指示カード：状態の色（地色＋左ボーダー）で出す。文字は現場系の大きさ。
+      '#driver-ops-root .ops-card { background:var(--ui-card); color:var(--ui-fg); border:1px solid var(--ui-border); border-left:6px solid var(--st-todo); border-radius:var(--radius); padding:16px; margin:10px 0; font-size:var(--ui-field-fs); box-shadow:0 1px 3px rgba(0,0,0,.08); }' +
+      '#driver-ops-root .ops-card.is-assigned { border-left-color:var(--st-assigned); background:var(--st-assigned-bg); }' +
+      '#driver-ops-root .ops-card.is-moving { border-left-color:var(--st-moving); background:var(--st-moving-bg); }' +
+      '#driver-ops-root .ops-card.is-done { border-left-color:var(--st-done); background:var(--st-done-bg); }' +
+      '#driver-ops-root .ops-card.none { border-left-color:var(--st-todo); background:var(--st-todo-bg); }' +
+      '#driver-ops-root .ops-card .lbl { font-size:var(--fs-sm); color:var(--ui-muted); display:flex; justify-content:space-between; align-items:center; gap:6px; }' +
+      '#driver-ops-root .ops-card .state-badge { background:var(--ui-card); border:1px solid var(--ui-border); color:var(--ui-fg); border-radius:999px; padding:2px 10px; font-weight:700; font-size:var(--fs-xs); white-space:nowrap; }' +
+      '#driver-ops-root .ops-card .sameday { background:var(--st-assigned); color:var(--header-fg); border-radius:999px; padding:2px 10px; font-weight:800; font-size:var(--fs-xs); white-space:nowrap; }' +
+      '#driver-ops-root .ops-card .preface { font-size:var(--fs); font-weight:700; color:var(--ui-muted); margin:4px 0 0; }' +
+      '#driver-ops-root .ops-card .instr { font-size:var(--fs-xl); font-weight:800; line-height:1.25; margin:4px 0 6px; }' +
+      '#driver-ops-root .ops-card .detail { font-size:var(--fs-lg); margin-bottom:8px; }' +
+      '#driver-ops-root .ops-prop { background:var(--ui-bg); border:1px solid var(--ui-border); border-radius:var(--radius); padding:8px 10px; margin:8px 0 2px; font-size:var(--fs); }' +
       '#driver-ops-root .ops-prop .row { display:flex; gap:8px; margin:2px 0; }' +
-      '#driver-ops-root .ops-prop .k { opacity:.8; flex:0 0 4.5em; }' +
+      '#driver-ops-root .ops-prop .k { color:var(--ui-muted); flex:0 0 4.5em; }' +
       '#driver-ops-root .ops-prop .v { font-weight:700; flex:1 1 auto; word-break:break-all; }' +
-      '#driver-ops-root .ops-map { display:inline-block; margin-top:8px; background:#fff; color:#1d4ed8; border:none; border-radius:10px; padding:10px 14px; font-size:15px; font-weight:800; }' +
+      '#driver-ops-root .ops-map { display:inline-block; margin-top:8px; background:var(--ui-card); color:var(--ui-header); border:1px solid var(--ui-header); border-radius:var(--radius); padding:10px 14px; font-size:var(--fs-lg); font-weight:800; }' +
+      // 出発・到着＝主ボタン（緑）。高さは現場系の 48px 以上（--ui-btn-h-field）。済み=灰、先の手順=淡く。
       '#driver-ops-root .ops-btns { display:flex; gap:8px; margin:10px 0 4px; }' +
-      '#driver-ops-root .ops-btn { flex:1 1 0; min-height:64px; border:none; border-radius:12px; font-size:17px; font-weight:800; color:#fff; padding:6px 4px; }' +
-      '#driver-ops-root .ops-btn.move { background:#2563eb; }' +
-      '#driver-ops-root .ops-btn.arrive { background:#059669; }' +
-      '#driver-ops-root .ops-btn.is-done { background:#9ca3af; }' +
+      '#driver-ops-root .ops-btn { flex:1 1 0; min-height:var(--ui-btn-h-field); border:none; border-radius:var(--radius); font-size:var(--fs-lg); font-weight:800; color:var(--header-fg); padding:6px 4px; background:var(--ui-primary); }' +
+      '#driver-ops-root .ops-btn.is-done { background:var(--st-todo); }' +
       '#driver-ops-root .ops-btn.is-future { opacity:.45; }' +
-      '#driver-ops-root .ops-btn.is-current { outline:3px solid rgba(29,78,216,.25); }' +
       '#driver-ops-root .ops-btn:active { filter:brightness(.92); }' +
-      '#driver-ops-root .ops-note { font-size:13px; color:#6b7280; margin:4px 2px 2px; }' +
-      '#driver-ops-root .ops-tl-title { font-size:13px; color:#6b7280; margin:14px 0 6px; }' +
-      '#driver-ops-root ol.ops-tl { list-style:none; margin:0; padding:0; }' +
-      '#driver-ops-root ol.ops-tl li { display:flex; align-items:center; gap:10px; padding:10px 12px; background:#fff; border-radius:10px; margin:6px 0; box-shadow:0 1px 2px rgba(0,0,0,.05); }' +
-      '#driver-ops-root ol.ops-tl li .tx { flex:1 1 auto; }' +
-      '#driver-ops-root ol.ops-tl li .st { font-size:12px; font-weight:700; border-radius:999px; padding:2px 10px; flex:0 0 auto; }' +
-      '#driver-ops-root ol.ops-tl li.plan .st { background:#eef2ff; color:#6366f1; }' +
-      '#driver-ops-root ol.ops-tl li.assigned .st { background:#f3f4f6; color:#6b7280; }' +
-      '#driver-ops-root ol.ops-tl li.moving { outline:2px solid #2563eb; }' +
-      '#driver-ops-root ol.ops-tl li.moving .st { background:#dbeafe; color:#1d4ed8; }' +
-      '#driver-ops-root ol.ops-tl li.arrived { outline:2px solid #059669; }' +
-      '#driver-ops-root ol.ops-tl li.arrived .st { background:#d1fae5; color:#047857; }' +
-      '#driver-ops-root ol.ops-tl li.done .tx { color:#9ca3af; }' +
-      '#driver-ops-root ol.ops-tl li.done .st { background:#dcfce7; color:#16a34a; }' +
-      '#driver-ops-root .ops-sample { background:#263238; color:#cfd8dc; font-size:12px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 8px; border-radius:8px; margin:8px 0; }' +
-      '#driver-ops-root .ops-sample b { color:#fff; }' +
-      '#driver-ops-root .ops-sample button { border:1px solid #546e7a; background:#37474f; color:#eceff1; border-radius:6px; padding:3px 8px; font-size:12px; }' +
-      '#driver-ops-root .ops-sample button.active { background:#f59e0b; color:#222; border-color:#f59e0b; font-weight:700; }' +
-      '#driver-ops-root .ops-divider { border:0; border-top:1px dashed #d1d5db; margin:14px 0 4px; }' +
-      '#driver-ops-root .ops-ok { background:#ecfdf5; border:1px solid #10b981; color:#065f46; border-radius:10px; padding:8px 10px; font-size:13px; margin:8px 0; }' +
+      '#driver-ops-root .ops-note { font-size:var(--fs-sm); color:var(--ui-muted); margin:4px 2px 2px; }' +
+      // 今日の予定（タイムライン）＝共通部品 u-row＋u-badge。状態の色はトークン。
+      '#driver-ops-root .ops-tl-title { font-size:var(--fs-sm); color:var(--ui-muted); margin:14px 0 6px; }' +
+      '#driver-ops-root .ops-tl { border:1px solid var(--ui-border); border-radius:var(--radius); overflow:hidden; background:var(--ui-card); }' +
+      '#driver-ops-root .ops-tl-row.is-moving { outline:2px solid var(--st-moving); outline-offset:-2px; }' +
+      '#driver-ops-root .ops-tl-row.is-done .u-row__main { color:var(--ui-muted); }' +
+      // サンプルバー（モック時のみ・開発確認用）
+      '#driver-ops-root .ops-sample { background:var(--ui-header); color:var(--ui-card); font-size:var(--fs-xs); display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 8px; border-radius:var(--radius); margin:8px 0; }' +
+      '#driver-ops-root .ops-sample b { color:var(--ui-card); }' +
+      '#driver-ops-root .ops-sample button { border:1px solid var(--ui-border); background:var(--ui-card); color:var(--ui-fg); border-radius:6px; padding:3px 8px; font-size:var(--fs-xs); }' +
+      '#driver-ops-root .ops-sample button.active { background:var(--ui-primary); color:var(--header-fg); border-color:var(--ui-primary); font-weight:700; }' +
+      '#driver-ops-root .ops-divider { border:0; border-top:1px dashed var(--ui-border); margin:14px 0 4px; }' +
+      // 倉庫に戻る：開く=副ボタン（紺枠）、送信=主（緑）、取消=灰。選択中=緑。
       '#driver-ops-root .ops-return { margin:12px 0 4px; }' +
-      '#driver-ops-root .ops-return-open { width:100%; min-height:52px; border:2px solid #b45309; background:#fff; color:#b45309; border-radius:12px; font-size:16px; font-weight:800; }' +
+      '#driver-ops-root .ops-return-open { width:100%; min-height:var(--ui-btn-h-field); border:1px solid var(--ui-header); background:var(--ui-card); color:var(--ui-header); border-radius:var(--radius); font-size:var(--fs-lg); font-weight:800; }' +
       '#driver-ops-root .ops-return-open:active { filter:brightness(.95); }' +
-      '#driver-ops-root .ops-return-panel { background:#fff7ed; border:1px solid #fdba74; border-radius:14px; padding:12px 14px; margin:12px 0 4px; }' +
-      '#driver-ops-root .ops-return-h { font-size:15px; font-weight:800; color:#9a3412; margin:0 0 8px; }' +
-      '#driver-ops-root .ops-return-sub { font-size:13px; font-weight:700; color:#9a3412; margin:10px 0 4px; }' +
-      '#driver-ops-root .ops-return-reason { display:block; width:100%; text-align:left; min-height:44px; border:1px solid #fdba74; background:#fff; color:#7c2d12; border-radius:10px; padding:8px 12px; margin:6px 0; font-size:15px; }' +
-      '#driver-ops-root .ops-return-reason.active { background:#b45309; color:#fff; border-color:#b45309; font-weight:800; }' +
-      '#driver-ops-root .ops-return-memo { width:100%; box-sizing:border-box; border:1px solid #fdba74; border-radius:10px; padding:8px 10px; font-size:15px; margin:6px 0; font-family:inherit; }' +
-      '#driver-ops-root .ops-return-vehicle { display:inline-block; min-height:44px; border:1px solid #fdba74; background:#fff; color:#7c2d12; border-radius:10px; padding:8px 14px; margin:6px 6px 0 0; font-size:15px; font-weight:700; }' +
-      '#driver-ops-root .ops-return-vehicle.active { background:#b45309; color:#fff; border-color:#b45309; }' +
-      '#driver-ops-root .ops-return-msg { background:#fef2f2; border:1px solid #ef4444; color:#991b1b; border-radius:10px; padding:8px 10px; font-size:13px; margin:8px 0 0; }' +
+      '#driver-ops-root .ops-return-panel { background:var(--ui-card); border:1px solid var(--ui-border); border-radius:var(--radius); padding:12px 14px; margin:12px 0 4px; }' +
+      '#driver-ops-root .ops-return-h { font-size:var(--fs-lg); font-weight:800; color:var(--ui-fg); margin:0 0 8px; }' +
+      '#driver-ops-root .ops-return-sub { font-size:var(--fs-sm); font-weight:700; color:var(--ui-muted); margin:10px 0 4px; }' +
+      '#driver-ops-root .ops-return-reason { display:block; width:100%; text-align:left; min-height:var(--ui-btn-h-office); border:1px solid var(--ui-border); background:var(--ui-card); color:var(--ui-fg); border-radius:var(--radius); padding:8px 12px; margin:6px 0; font-size:var(--fs); }' +
+      '#driver-ops-root .ops-return-reason.active { background:var(--ui-primary); color:var(--header-fg); border-color:var(--ui-primary); font-weight:800; }' +
+      '#driver-ops-root .ops-return-memo { width:100%; box-sizing:border-box; border:1px solid var(--ui-border); border-radius:var(--radius); padding:8px 10px; font-size:var(--fs); margin:6px 0; font-family:inherit; }' +
+      '#driver-ops-root .ops-return-vehicle { display:inline-block; min-height:var(--ui-btn-h-office); border:1px solid var(--ui-border); background:var(--ui-card); color:var(--ui-fg); border-radius:var(--radius); padding:8px 14px; margin:6px 6px 0 0; font-size:var(--fs); font-weight:700; }' +
+      '#driver-ops-root .ops-return-vehicle.active { background:var(--ui-primary); color:var(--header-fg); border-color:var(--ui-primary); }' +
+      '#driver-ops-root .ops-return-msg { background:var(--st-problem-bg); border:1px solid var(--st-problem); color:var(--st-problem); border-radius:var(--radius); padding:8px 10px; font-size:var(--fs-sm); margin:8px 0 0; }' +
       '#driver-ops-root .ops-return-actions { display:flex; gap:8px; margin-top:12px; }' +
-      '#driver-ops-root .ops-return-actions button { flex:1 1 0; min-height:52px; border:none; border-radius:12px; font-size:16px; font-weight:800; }' +
-      '#driver-ops-root .ops-return-cancel { background:#e5e7eb; color:#374151; }' +
-      '#driver-ops-root .ops-return-submit { background:#b45309; color:#fff; }' +
+      '#driver-ops-root .ops-return-actions button { flex:1 1 0; min-height:var(--ui-btn-h-office); border:none; border-radius:var(--radius); font-size:var(--fs); font-weight:800; }' +
+      '#driver-ops-root .ops-return-cancel { background:var(--btn-cancel); color:var(--header-fg); }' +
+      '#driver-ops-root .ops-return-submit { background:var(--ui-primary); color:var(--header-fg); }' +
       '#driver-ops-root .ops-return-submit:disabled { opacity:.5; }';
     var st = document.createElement('style');
     st.id = 'driver-ops-style'; st.textContent = css;
@@ -765,7 +766,7 @@
       var prefaceHtml = lines.preface ? '<div class="preface">' + esc_(lines.preface) + '</div>' : '';
 
       card =
-        '<div class="ops-card">' +
+        '<div class="ops-card is-' + displayStateKey_(state) + '">' +
           '<div class="lbl"><span>いまの指示</span>' +
             (instr.sameDayIn ? '<span class="sameday">同日イン</span>' : '') +
             '<span class="state-badge">' + esc_(stateLabel_(displayStateKey_(state))) + '</span></div>' +
@@ -791,13 +792,15 @@
              '<div class="instr">指示なし（待機）</div></div>';
     }
 
+    // 今日の予定＝共通部品の行（u-row）＋状態バッジ（u-badge）。空は u-empty。
     var timeline = '<div class="ops-tl-title">今日の予定</div>' +
       (tl.length
-        ? '<ol class="ops-tl">' + tl.map(function (t) {
-            return '<li class="' + t.cls + '"><span class="tx">' + esc_(t.label) + '</span>' +
-              '<span class="st">' + esc_(t.stateLabel) + '</span></li>';
-          }).join('') + '</ol>'
-        : '<div class="note">予定はまだありません</div>');
+        ? '<div class="ops-tl">' + tl.map(function (t) {
+            return '<div class="u-row ops-tl-row is-' + t.cls + '">' +
+              '<span class="u-row__main">' + esc_(t.label) + '</span>' +
+              '<span class="u-badge u-badge--' + tlBadgeMod_(t.cls) + '">' + esc_(t.stateLabel) + '</span></div>';
+          }).join('') + '</div>'
+        : '<div class="u-empty">予定はまだありません</div>');
 
     var refresh = '<div class="ops-refresh">自動更新 ' + S.refreshSec + 's' +
       '<span class="ops-dot" id="ops-dot"></span>　最終取得 ' + clock_(S.dataFetchedAt) + '</div>';

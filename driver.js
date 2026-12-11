@@ -150,39 +150,42 @@
     });
   }
 
+  // 乗車割り当ては共通部品に寄せる：カード＝u-card、停車の一覧＝u-row、空＝u-empty。
+  // 色・サイズは driver.html の drv-* 補助クラス（中身は共通トークン）で付ける。
   function slotHtml_(sv) {
-    var head = '<div class="slot-head">' + esc_(slotHeadText_(sv)) + '</div>';
+    var head = '<div class="drv-slot__head' + (sv.isDriver ? ' is-driver' : '') + '">' +
+      esc_(slotHeadText_(sv)) + '</div>';
     if (!sv.isDriver) {
-      return '<section class="slot passenger">' + head +
-        '<div class="note">同乗（運転者：' + esc_(sv.driverName || '-') + '）</div></section>';
+      return '<section class="u-card drv-slot"><div class="u-card__body">' + head +
+        '<div class="drv-meta">同乗（運転者：' + esc_(sv.driverName || '-') + '）</div></div></section>';
     }
     var meta =
-      '<div class="meta">あなたは運転者です</div>' +
-      (sv.passengers.length ? '<div class="meta">同乗者：' + esc_(sv.passengers.join(' / ')) + '</div>' : '') +
-      (sv.areaCode ? '<div class="meta">エリア：' + esc_(sv.areaCode) + '</div>' : '');
+      '<div class="drv-meta">あなたは運転者です</div>' +
+      (sv.passengers.length ? '<div class="drv-meta">同乗者：' + esc_(sv.passengers.join(' / ')) + '</div>' : '') +
+      (sv.areaCode ? '<div class="drv-meta">エリア：' + esc_(sv.areaCode) + '</div>' : '');
 
     var stops = sv.stops.length
-      ? '<ol class="stops">' + sv.stops.map(function (st) {
-          return '<li' + (st.isLinenCutoff ? ' class="cutoff"' : '') + '>' +
+      ? '<div class="drv-stops">' + sv.stops.map(function (st) {
+          return '<div class="u-row"><span class="u-row__main">' +
             esc_(st.propertyName) +
-            (st.cleaner ? ' <span class="cl">（' + esc_(st.cleaner) + '）</span>' : '') +
-            (st.isLinenCutoff ? ' <span class="cut">← ここまでリネンを積む</span>' : '') +
-          '</li>';
-        }).join('') + '</ol>'
-      : '<div class="note">' + ROUTE_EMPTY + '</div>';
+            (st.cleaner ? ' <span class="drv-cl">（' + esc_(st.cleaner) + '）</span>' : '') +
+            (st.isLinenCutoff ? ' <span class="drv-cut">← ここまでリネンを積む</span>' : '') +
+          '</span></div>';
+        }).join('') + '</div>'
+      : '<div class="drv-meta">' + ROUTE_EMPTY + '</div>';
 
     var linen = sv.stops.length
-      ? '<div class="linen">積むリネン：停車' + sv.linenCount + '件ぶん（区切りまで）</div>' : '';
+      ? '<div class="drv-linen">積むリネン：停車' + sv.linenCount + '件ぶん（区切りまで）</div>' : '';
 
-    return '<section class="slot driver">' + head + meta +
-      '<div class="stops-title">' + ROUTE_TITLE + '</div>' + stops + linen + '</section>';
+    return '<section class="u-card drv-slot"><div class="u-card__body">' + head + meta +
+      '<div class="drv-stops-title">' + ROUTE_TITLE + '</div>' + stops + linen + '</div></section>';
   }
 
   function render_(view) {
     var app = document.getElementById('app');
     document.getElementById('date-label').textContent = view.date || '';
     if (!view.hasAssignment) {
-      app.innerHTML = '<div class="empty">本日の乗車割り当てはありません</div>';
+      app.innerHTML = '<div class="u-empty">本日の乗車割り当てはありません</div>';
       return;
     }
     app.innerHTML = view.slots.map(slotHtml_).join('');
@@ -192,11 +195,11 @@
     if (S.busy) return;
     S.busy = true;
     var app = document.getElementById('app');
-    app.innerHTML = '<div class="empty">読み込み中…</div>';
+    app.innerHTML = '<div class="u-empty">読み込み中…</div>';
     callApi_({ action: 'getMyVehicle', date: S.viewDate }).then(function (resp) {
       render_(buildDayView_(resp));
     }).catch(function (err) {
-      app.innerHTML = '<div class="empty">読み込みに失敗しました' +
+      app.innerHTML = '<div class="u-empty">読み込みに失敗しました' +
         (err && err.message ? '（' + esc_(err.message) + '）' : '') + '</div>';
     }).then(function () { S.busy = false; });
   }
@@ -226,7 +229,7 @@
   // 入口ガードで弾かれたときの表示（中身は読み込まない）。
   function renderBlocked_() {
     var app = document.getElementById('app');
-    if (app) app.innerHTML = '<div class="empty">この画面は使えません</div>';
+    if (app) app.innerHTML = '<div class="u-empty">この画面は使えません</div>';
     var dl = document.getElementById('date-label');
     if (dl) dl.textContent = '';
   }
@@ -259,7 +262,7 @@
       });
     }).catch(function (err) {
       document.getElementById('app').innerHTML =
-        '<div class="empty">初期化に失敗しました（' + esc_(err && err.message) + '）</div>';
+        '<div class="u-empty">初期化に失敗しました（' + esc_(err && err.message) + '）</div>';
     });
   }
 

@@ -151,8 +151,8 @@ test('(4) 理由を選んで送信 → 成功。パネルが閉じ、タイム�
   const html = env.root.innerHTML;
   assert.ok(html.indexOf('Added “Return to warehouse”') >= 0, '成功メッセージが出ていない');
   assert.ok(html.indexOf('Reason / 理由') < 0, '成功後もパネルが開いたまま');
-  // 追記は getMyDriverOps 再取得でタイムラインに反映（タイムライン専用の span で確かめる）。
-  assert.ok(html.indexOf('<span class="tx">倉庫に戻る</span>') >= 0, 'タイムラインに「倉庫に戻る」が出ていない');
+  // 追記は getMyDriverOps 再取得でタイムラインに反映（v2：タイムラインは u-row＝u-row__main で確かめる）。
+  assert.ok(html.indexOf('<span class="u-row__main">倉庫に戻る</span>') >= 0, 'タイムラインに「倉庫に戻る」が出ていない');
 });
 
 console.log('\n運転者でない日（cars 空）はボタンを出さない');
