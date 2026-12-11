@@ -8,6 +8,8 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="role-nav.js"></script>
   <script src="board-prep.js"></script>
+  <!-- ②ドライバー・移動の共通モジュール（オペレーター②と同じ実装。別実装は作らない。段階3） -->
+  <script src="operator-board.js"></script>
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1185,6 +1187,288 @@
       }
     }
 
+  /* ═══ ② ドライバー・移動（operator.html の②から移設した共通スタイル。段階3・別実装は作らない）═══ */
+/* ②ドライバー・移動の入口の案内（②のときだけ出す）。 */
+    .step2-hint {
+      margin: 0.4rem 0.5rem 0; padding: 0.4rem 0.55rem;
+      background: #eef4ff; border: 1px solid #cfe0ff; border-radius: 8px;
+      font-size: 0.75rem; color: #2a4a7a; line-height: 1.35;
+    }
+.legs-group .veh-head { background: #eef4ff; }
+.leg-row { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.55rem 0.65rem; border-top: 1px solid #f0f0f0; }
+.leg-row:first-child { border-top: none; }
+.leg-body { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
+.leg-route { font-size: 0.88rem; font-weight: bold; }
+.leg-sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.1rem; }
+.leg-driver { margin-top: 0.3rem; }
+.leg-driver select {
+      width: 100%; max-width: 12rem; border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.35rem 0.4rem; font-size: 0.82rem; background: #fff;
+    }
+.leg-manual { font-size: 0.72rem; color: #8a6d00; font-weight: bold; }
+.leg-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem; }
+/* ── 車ごとの縦タイムライン ── */
+    .car-tabs {
+      display: flex; gap: 0.4rem; overflow-x: auto; padding: 0.5rem 0.6rem 0.2rem;
+      -webkit-overflow-scrolling: touch;
+    }
+.car-tabs button {
+      flex: 0 0 auto; border: 1px solid var(--border); background: #fff; color: #444;
+      border-radius: 999px; padding: 0.4rem 0.75rem; font-size: 0.82rem; font-weight: bold; cursor: pointer;
+    }
+.car-tabs button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+/* 車の切り替えタブは出さない（列を全員ぶん横並びにするので不要）。「前日から初期値」ボタンだけ残す。 */
+    #car-tabs .car-tab:not(.tl-init-btn) { display: none; }
+/* ── 車ごとの横並びテーブル（T1：列＝ドライバー・ヘッダー固定・横スクロール＋スナップ）──
+       スマホ（iPhone / LINE ブラウザ）でも全ドライバーの列を横に並べ、1画面に約2人分（45vw）。
+       3列目は少しだけのぞく（横スクロールできる合図）。左に時刻・ラベルの固定列は無く、
+       幅はすべてドライバー列に使う。
+       横スクロールはこのコンテナだけ・縦スクロールは各列の中だけ（縦横の競合を避ける）。
+       列の高さは画面下まで（fitTimelineHeight_）。 */
+    .timeline {
+      padding: 0.6rem; display: flex; flex-direction: row; flex-wrap: nowrap;
+      align-items: stretch; gap: 0.6rem;
+      overflow-x: auto; overflow-y: hidden;
+      scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+    }
+.tl-col {
+      flex: 0 0 45vw; max-width: 45vw; scroll-snap-align: start;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden auto; -webkit-overflow-scrolling: touch;
+      display: flex; flex-direction: column;
+    }
+/* 列の名前バー（ドライバー名）は列の中で上に固定：縦に長くても誰の列か分かる */
+    .tl-col .veh-head { position: sticky; top: 0; z-index: 2; padding: 0.3rem 0.45rem; gap: 0.25rem; }
+.tl-col.is-editing { border-color: var(--green); box-shadow: 0 0 0 2px rgba(0,168,79,.35); }
+.tl-col.is-editing .veh-head { background: #e9f8ef; }
+.tl-col .veh-name { font-size: 0.82rem; }
+.tl-col .veh-driver { font-size: 0.8rem; }
+/* 並び順の ◀ ▶（Vehicles.SortOrder を入れ替える）。見出しの左端。 */
+    .veh-order { flex: 0 0 auto; display: flex; gap: 0.15rem; }
+.veh-move {
+      border: 1px solid var(--border); background: #fff; color: var(--blue);
+      border-radius: 6px; min-width: 1.5rem; min-height: 1.5rem; font-size: 0.82rem; line-height: 1;
+      padding: 0; cursor: pointer;
+    }
+.veh-move:active { background: #eef4ff; border-color: var(--blue); }
+.veh-move:disabled { opacity: 0.3; cursor: default; }
+/* ドライバー列の見出しは、車名・V○○バッジが ◀ ▶ と同じ行に収まるようにして、
+       全車で見出しの高さをそろえる（長い車名＝黒エクストレイル等は … で省略する）。 */
+    .tl-col .veh-head { gap: 0.3rem; padding: 0.5rem 0.5rem; flex-wrap: wrap; }
+.tl-col .veh-move { min-width: 1.4rem; min-height: 1.4rem; }
+.tl-col .veh-name { display: flex; align-items: baseline; min-width: 0; flex: 1 1 0;
+      font-size: 0.82rem; overflow: hidden; }
+.tl-col .veh-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-col .veh-id { flex: 0 0 auto; font-size: 0.64rem; padding: 0.03rem 0.3rem; margin-left: 0.2rem; }
+/* 運転者チップは見出しの2段目に回す（◀ ▶＋車名＋バッジを1段目に全幅で見せ、車名を読めるようにする）。
+       行は全幅にして改行させ、チップ自体は中身ぶんの幅のまま左に置く。 */
+    .tl-col .veh-driver-row { flex: 1 1 100%; display: flex; justify-content: flex-start; min-width: 0; }
+.tl-col .veh-driver { font-size: 0.76rem; max-width: 100%; }
+/* 見出しの2ボタン（＋清掃員・＋移動タスク）はスマホの狭い列でも折り返して全部見せる。 */
+    .veh-acts { margin-left: auto; display: flex; gap: 0.2rem; flex-wrap: wrap; justify-content: flex-end; }
+.col-carry-btn, .col-add-btn {
+      border: 1px solid var(--green); background: #fff; color: var(--green);
+      border-radius: 999px; padding: 0.14rem 0.4rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; white-space: nowrap;
+    }
+/* 車の追加・外す予定（未反映）の帯 */
+    .vehicle-ops-bar { margin: 0.4rem 0.5rem 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.vehicle-ops-bar[hidden] { display: none; }
+.veh-op-chip {
+      display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem;
+      border-radius: 999px; padding: 0.12rem 0.2rem 0.12rem 0.5rem; border: 1px solid var(--border); background: #fff;
+    }
+.veh-op-add { border-color: var(--green); color: var(--green); }
+.veh-op-remove { border-color: var(--red); color: var(--red); }
+.veh-op-cancel { border: none; background: transparent; color: inherit; font-size: 0.95rem; line-height: 1; cursor: pointer; padding: 0 0.2rem; }
+.tl-items { display: flex; flex-direction: column; padding: 0.1rem 0; min-height: 2rem; }
+/* 2段カードで縦を詰める。左端の色帯＝状態（未反映は tl-new で黄色帯＋点）。 */
+    .tl-item {
+      display: flex; flex-direction: column; gap: 0.02rem;
+      padding: 0.05rem 0.35rem; border-left: 4px solid #cfd8dc; border-right: 3px solid transparent; border-radius: 6px;
+      margin: 0.04rem 0.28rem; background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,.05);
+    }
+/* タスク種類の色（右の細い帯）。状態＝左帯と両立。移動/倉庫に戻る/リネン搬入を分ける。 */
+    .tl-item.type-move { border-right-color: var(--type-move); }
+.tl-item.type-return { border-right-color: var(--type-return); }
+.tl-item.type-linen { border-right-color: var(--type-linen); }
+.tl-item.is-manual { background: var(--manual); }
+.tl-item.st-cand { border-left-color: var(--amber); }
+.tl-item.st-running { border-left-color: var(--blue); }
+.tl-item.st-late { border-left-color: #b26a00; }
+.tl-item.st-done { border-left-color: var(--green); background: #f6fdf8; }
+.tl-item.st-plan { border-left-color: #cfd8dc; }
+/* 未反映は札をやめ、カード左端の黄色帯＋清掃員名の前の小さな点で示す */
+    .tl-item.tl-new { border-left-color: var(--amber); }
+.tl-item.tl-new .tl-cleaner::before { content: '●'; color: var(--amber); font-size: 0.6rem; margin-right: 0.2rem; vertical-align: middle; }
+/* 1段目＝番号＋清掃員名（＋待機）＋右端× */
+    .tl-head { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
+/* 順番番号（直接入力で並べ替え）。小さめだがタップできる大きさ */
+    .tl-num {
+      flex: 0 0 auto; width: 1.5rem; height: 1.2rem; text-align: center;
+      border: 1px solid var(--border); border-radius: 6px; background: #eef4ff; color: var(--blue);
+      font-size: 0.74rem; font-weight: bold; padding: 0; -moz-appearance: textfield;
+    }
+.tl-num::-webkit-outer-spin-button, .tl-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+/* 清掃員の名前（ドライバー列・清掃員タブ・候補で共通の見た目：太字・濃い色・前に色の丸）。 */
+    .tl-cleaner { flex: 1 1 auto; min-width: 0; font-size: 0.72rem; font-weight: bold; color: #333;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 2段目＝「出発 → 到着」を1つの文として最大2行で折り返す（… で切らない）。動きは本文（cardText）。 */
+    .tl-route-line {
+      flex: 1 1 auto; min-width: 0; font-size: 0.72rem; font-weight: bold; color: #111; line-height: 1.06; word-break: break-word;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer;
+    }
+/* 移動タスク（清掃員の送り）は常に2行：上＝出発地、下＝到着先（先頭に小さく →）。各行は1行で …。 */
+    .tl-route-line.tl-route-2 { display: block; -webkit-line-clamp: none; }
+.tl-route-2 .tl-route-from, .tl-route-2 .tl-route-to {
+      display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+.tl-route-2 .tl-route-to .tl-arrow { margin: 0 0.15rem 0 0; }
+.tl-arrow { color: var(--blue); margin: 0 0.05rem; }
+.tl-wait { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.05rem 0.35rem; }
+.tl-remove {
+      flex: 0 0 auto; width: 1.2rem; height: 1.2rem; border: none; background: transparent;
+      color: var(--muted); font-size: 0.9rem; line-height: 1; cursor: pointer;
+    }
+.tl-remove:active { color: var(--red); }
+/* ギャップ（挿入位置）：高さ14px ほどの細い線状のボタン（丸い大きなボタンはやめる） */
+    .tl-gap { display: flex; align-items: center; padding: 0 0.3rem; }
+.tl-add-gap {
+      width: 100%; height: 8px; border: none; border-top: 1px dashed #cdddf2; background: transparent;
+      color: #9bb8d8; font-size: 0.62rem; line-height: 7px; cursor: pointer; padding: 0;
+    }
+.tl-add-gap:active { color: var(--blue); border-top-color: var(--blue); }
+/* T2：下書き帯（未反映の件数・破棄） */
+    .draft-bar {
+      display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem;
+      background: #fff7ed; border-bottom: 1px solid #fed7aa; font-size: 0.82rem;
+    }
+.draft-bar[hidden] { display: none; }
+.draft-bar-text { flex: 1 1 auto; font-weight: bold; color: #9a3412; }
+.draft-reflect { border: 1px solid var(--green); background: var(--green); color: #fff; border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
+.draft-reflect:disabled { border-color: var(--border); background: #f3f4f6; color: var(--muted); cursor: default; }
+.draft-discard { border: 1px solid var(--red); background: #fff; color: var(--red); border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
+.draft-undo { border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 8px; padding: 0.3rem 0.55rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
+.pool-group { margin: 0.25rem 0 0.45rem; }
+.pool-area { font-size: 0.8rem; font-weight: bold; color: var(--muted); margin: 0.3rem 0 0.2rem; }
+.pool-cleaner-head { display: flex; align-items: center; font-size: 0.8rem; font-weight: bold; color: #333; background: #f3f5f8; border-radius: 6px; padding: 0.18rem 0.4rem; margin: 0.3rem 0 0.2rem; }
+/* 担当（乗せる清掃員）の区切り見出し。上＝このドライバー、下＝他のドライバー */
+    .pool-section-head { font-size: 0.82rem; font-weight: bold; color: var(--green); margin: 0.45rem 0 0.25rem; padding-top: 0.25rem; border-top: 1px solid var(--border); }
+.pool-section-head.other { color: #9a3412; }
+.pool-section-head:first-child { border-top: none; padding-top: 0; }
+/* 候補カード（＋倉庫→○○）。清掃員の順番カード（.casg）と同じ圧縮スタイル・文字サイズ・余白に揃える。 */
+    .pool-pick {
+      display: flex; align-items: center; gap: 0.35rem; width: 100%; text-align: left;
+      border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 0.28rem 0.45rem; margin-bottom: 0.2rem;
+      font-size: 0.84rem; cursor: pointer;
+    }
+.pool-pick:active { background: #eef4ff; }
+.pool-pick.picked { border-color: var(--green); background: #f1fbf4; }
+.pool-badge {
+      flex: 0 0 auto; width: 1.3rem; height: 1.3rem; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.8rem;
+    }
+.pool-badge.in { background: var(--green); color: #fff; }
+.pool-badge.add { background: #eef4ff; color: var(--blue); }
+.pool-owner { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #9a3412; background: #fff4e5; border-radius: 999px; padding: 0.1rem 0.4rem; }
+.pool-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.pool-cleaner { font-size: 0.8rem; color: var(--muted); }
+.pool-route { font-size: 0.84rem; font-weight: bold; word-break: break-word; }
+.pool-wait { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.08rem 0.4rem; }
+/* T2c：「乗せる人」複数選択シート */
+    .carry-list { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.4rem 0; }
+.carry-row { display: flex; align-items: center; gap: 0.5rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.6rem; font-size: 0.9rem; }
+.carry-cb { width: 1.2rem; height: 1.2rem; flex: 0 0 auto; }
+.carry-name { flex: 1 1 auto; min-width: 0; font-weight: bold; }
+/* ── レッグ直し候補の確認リスト ── */
+    .cand-list { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.4rem 0; }
+.cand-item { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.6rem; font-size: 0.84rem; }
+.cand-item .cand-route { font-weight: bold; }
+.cand-note { font-size: 0.78rem; color: var(--muted); margin-top: 0.1rem; }
+.veh-head {
+      display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+      padding: 0.55rem 0.65rem; background: #f1f6ff; border-bottom: 1px solid var(--border);
+    }
+.veh-name { font-weight: bold; font-size: 0.92rem; }
+/* 車名の横の小さな補助表示（V01 など）。主は車名。 */
+    .veh-id { font-weight: normal; font-size: 0.72rem; color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.05rem 0.4rem; margin-left: 0.35rem; vertical-align: middle; }
+.veh-driver { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; min-width: 0; }
+.veh-driver .driver-val { font-weight: bold; }
+/* 運転者名はタップで変えられる（一覧が出る）。それが分かる見た目にする。 */
+    .veh-driver.tappable { cursor: pointer; border: 1px solid var(--border); background: #fff;
+      border-radius: 999px; padding: 0.12rem 0.5rem; }
+.veh-driver.tappable:active { background: #eef4ff; }
+.veh-driver .driver-caret { color: var(--muted); font-size: 0.7rem; }
+/* 運転者・乗せる人に未反映の変更がある車の見出し */
+    .veh-driver.pending { border-color: var(--amber); background: #fff7ed; }
+.veh-unsaved { font-size: 0.68rem; font-weight: bold; color: #fff; background: var(--amber);
+      border-radius: 999px; padding: 0.02rem 0.35rem; }
+/* 運転者変更の警告（同じ人が2台） */
+    .driver-warn { margin: 0.4rem 0.5rem 0; padding: 0.4rem 0.55rem; background: #fef2f2;
+      border: 1px solid #fecaca; border-radius: 8px; font-size: 0.78rem; color: #991b1b; }
+.driver-warn[hidden] { display: none; }
+.driver-warn-title { font-weight: bold; margin-bottom: 0.15rem; }
+.driver-warn-row { line-height: 1.4; }
+/* 運転者の選択シート */
+    .driver-list { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.4rem 0; }
+.driver-pick { display: flex; align-items: center; gap: 0.4rem; width: 100%; text-align: left;
+      border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 0.55rem 0.6rem;
+      font-size: 0.9rem; font-weight: bold; cursor: pointer; }
+.driver-pick:active { background: #eef4ff; }
+.driver-pick.current { border-color: var(--green); background: #f1fbf4; }
+.veh-slot { font-size: 0.72rem; color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.15rem 0.45rem; }
+.veh-load {
+      padding: 0.4rem 0.65rem; background: #fffbeb; border-bottom: 1px dashed #fde68a;
+      font-size: 0.78rem; color: #92400e; line-height: 1.4;
+    }
+.stop-seq {
+      flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+      background: #eef1f4; color: var(--muted); font-size: 0.8rem; font-weight: bold;
+      display: flex; align-items: center; justify-content: center;
+    }
+.stop-body { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
+.stop-line1 { display: flex; align-items: baseline; gap: 0.4rem; flex-wrap: wrap; }
+.stop-prop { font-size: 0.9rem; font-weight: bold; }
+.stop-line2 { font-size: 0.8rem; color: #444; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+/* ── 停車の操作（1タップ指示・上/下の並び替え。スマホで押しやすい大きさ） ── */
+    .stop-actions {
+      flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem;
+      align-items: stretch; margin-left: 0.2rem;
+    }
+.movements .veh-head { background: #f3f0ff; }
+.prop-card .linen-pill { font-weight: bold; }
+/* ── モーダル（下から出るシート） ── */
+    .sheet-backdrop {
+      position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,0.4);
+      display: flex; align-items: flex-end;
+    }
+.sheet-backdrop[hidden] { display: none; }
+.sheet {
+      background: #fff; width: 100%; max-height: 85vh; overflow-y: auto;
+      border-radius: 16px 16px 0 0; padding: 0.9rem 0.9rem 1.4rem;
+      animation: slideup 0.18s ease-out;
+    }
+.sheet-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.7rem; }
+.sheet-title { font-size: 1rem; font-weight: bold; flex: 1 1 auto; }
+.sheet-sub { font-size: 0.8rem; color: var(--muted); margin-top: -0.5rem; margin-bottom: 0.8rem; }
+.sheet-close { border: none; background: #eef1f4; border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.9rem; cursor: pointer; }
+.sheet-sec-title { font-size: 0.8rem; font-weight: bold; color: var(--muted); margin: 0.7rem 0 0.35rem; }
+.linen-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.linen-actions button {
+      flex: 1 1 0; border: 1px solid var(--border); background: #fff; border-radius: 8px;
+      padding: 0.55rem; font-size: 0.82rem; font-weight: bold; cursor: pointer;
+    }
+.linen-actions .order { color: var(--blue);  border-color: #bcd9f7; }
+.linen-actions .done { color: var(--green); border-color: #bfe8cf; }
+
+  /* ② の紺トーン寄せ（管理ボード基準）。細かな見た目は黒木が実機で最終調整（計画 §10-3・段階4）。 */
+  #prep-driver-section { border-top: 2px solid var(--border); margin-top: 10px; padding-top: 8px; }
+  #prep-driver-section .prep-step-title { color: var(--band-fg); font-weight: 700; margin: 6px 0; }
+  #prep-driver-section .tl-col .veh-head { background: var(--header-bg); color: #fff; }
+  #prep-driver-section .draft-reflect { background: var(--header-bg); border-color: var(--header-bg); color:#fff; }
+  #prep-driver-section .car-tabs .tl-init-btn { border-color: var(--accent); color: var(--accent); }
+  #prep-driver-section .timeline { max-height: 70vh; }
+
+
   </style>
 </head>
 
@@ -1270,6 +1554,18 @@
       <div id="prep-absence-panel" class="prep-absence-panel" hidden>
         <div class="prep-absence-title">休みの清掃員（この日付）。自動提案の候補から外れます</div>
         <div id="prep-absence-list" class="prep-absence-list"></div>
+      </div>
+      <!-- ② ドライバー・移動：オペレーター②と同じ共通モジュール（operator-board.js）をマウント。
+           ①清掃員アサインの下にインラインで出す。日付は管理ボードで選んでいる日付（S.boardDate）を渡す。
+           保存（反映）は operator と同じ saveOperatorBatch 経路・同じ確認。新しい LINE 通知は作らない。 -->
+      <div id="prep-driver-section" class="prep-driver-section" hidden>
+        <div class="prep-step-title">② ドライバー・移動</div>
+        <div class="step2-hint" id="step2-hint">車の見出しの<b>運転者名をタップ</b>で運転者を変更、<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動を足し、番号で並べ替えて<b>反映</b>します。車の見出しの<b>◀ ▶</b>で並び順を変えられます。</div>
+        <div class="car-tabs" id="car-tabs"></div>
+        <div class="vehicle-ops-bar" id="vehicle-ops-bar" hidden></div>
+        <div class="draft-bar" id="draft-bar" hidden></div>
+        <div class="driver-warn" id="driver-warn" hidden></div>
+        <div class="timeline" id="timeline"></div>
       </div>
       <input type="search" id="sched-search" class="sched-search" placeholder="物件名で絞り込み">
       <div class="board-stats">
@@ -1591,6 +1887,10 @@
     </div>
   </div>
 
+  <!-- ②（ドライバー・移動）のシート（運転者ピッカー・移動候補プール・乗せる人・停車/動きの編集）。operator と同じ部品。 -->
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden>
+    <div class="sheet" id="sheet"></div>
+  </div>
   <div id="toast" hidden></div>
 
   <!-- 進捗編集ドロワー -->
@@ -3602,6 +3902,15 @@
       }).catch(function(e) {
         toast('キャンセルエラー: ' + e.message);
       });
+    }
+
+    // ② ドライバー・移動：準備タブの①の下に、選んでいる日付（S.boardDate）で共通モジュールを読み込んで描画する。
+    // board の idToken で getOperatorBoard を呼ぶ（operator と同じ API）。失敗時はモジュールが枠内に案内を出す。
+    function loadDriverSection(silent) {
+      var sec = document.getElementById('prep-driver-section');
+      if (!sec || !window.OperatorBoard || !OperatorBoard.load) return Promise.resolve();
+      sec.hidden = false;
+      return OperatorBoard.load(S.boardDate);
     }
 
     // ── 今後の清掃予定タブ ────────────────────────────────────────────
@@ -5666,6 +5975,7 @@
           }
           if (tab === 'schedule') {
             if (Date.now() - S.scheduleFetchedAt >= FRESH_MS) loadScheduleTab();
+            loadDriverSection();   // ②（ドライバー・移動）を①の下に出す
             startBoardTimer();
           }
           if (tab === 'busy') {
@@ -5909,6 +6219,7 @@
         } else {
           loadScheduleTab();
         }
+        loadDriverSection();   // ②（ドライバー・移動）も選んだ日付で読み直す
       });
 
       // タスク登録モーダル内部イベント
@@ -6330,6 +6641,19 @@
     liff.init({ liffId: CFG.LIFF_ID }).then(function() {
       if (!liff.isLoggedIn()) { liff.login(); return; }
       S.idToken      = liff.getIDToken();
+      // ②（ドライバー・移動）の共通モジュールを初期化。board の idToken で getOperatorBoard を呼ぶ（同一 LINE チャネル）。
+      // 反映（保存）後は②だけ読み直す（①や進捗の自動更新は board 側のタイマーが行う）。新しい LINE 通知は作らない。
+      if (window.OperatorBoard && OperatorBoard.init) {
+        OperatorBoard.init({
+          mount:       document.getElementById('timeline'),
+          getIdToken:  function () { return S.idToken; },
+          apiBase:     CFG.GAS_API_URL,
+          onAfterSave: function () { return loadDriverSection(true); }
+        });
+        document.getElementById('sheet-backdrop').addEventListener('click', function (e) {
+          if (e.target === document.getElementById('sheet-backdrop')) OperatorBoard.closeSheet();
+        });
+      }
       S.boardDate    = today();
       S.progressDate = today();
       document.getElementById('board-date-sel').value    = S.boardDate;

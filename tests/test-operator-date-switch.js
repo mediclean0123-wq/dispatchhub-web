@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
+const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
 const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
 assert.ok(m, 'インライン script が見つからない');
 const mod = { exports: {} };
@@ -56,7 +57,7 @@ test('読み書き API は S.viewDate を渡す（S.today ではない）', func
    'saveAssignments(S.viewDate', 'getLegReorderCandidates(S.viewDate', 'saveTransportLeg(S.viewDate',
    'saveTaskLink(S.viewDate', 'orderLinenTask(S.viewDate', 'completeLinenTask(S.viewDate'
   ].forEach(function (needle) {
-    assert.ok(html.indexOf(needle) >= 0, '見つからない：' + needle);
+    assert.ok(htmlBoard.indexOf(needle) >= 0, '見つからない：' + needle);
   });
 });
 test('API 呼び出しに S.today を使っていない（S.today は boot の初期化だけ）', function () {

@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
+const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
 const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
 assert.ok(m, 'インライン script が見つからない');
 const mod = { exports: {} };
@@ -77,8 +78,8 @@ test('progress が無い日は空オブジェクト（落ちない）', function
 
 console.log('\n配線（ソース確認）');
 test('清掃員の行で board.progress[物件名] を引いてバッジを出す', function () {
-  assert.ok(html.indexOf('progressBadge_((b.progress || {})[a.propertyName])') >= 0, '清掃員カードで進捗を引いている');
-  assert.ok(/progress:\s*\(real\.progress/.test(html), 'boardFromReal_ が progress を乗せる');
+  assert.ok(htmlBoard.indexOf('progressBadge_((b.progress || {})[a.propertyName])') >= 0, '清掃員カードで進捗を引いている');
+  assert.ok(/progress:\s*\(real\.progress/.test(htmlBoard), 'boardFromReal_ が progress を乗せる');
 });
 test('電車の表示（バッジ・文言）は残っていない（2026-12-10 廃止）', function () {
   ['電車', '🚆', 'train-badge', 'outOfArea'].forEach(function (needle) {

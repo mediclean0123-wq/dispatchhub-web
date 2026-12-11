@@ -16,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
+const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
 const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
 assert.ok(m, 'インライン script が見つからない');
 const mod = { exports: {} };
@@ -128,20 +129,20 @@ test('origin が無いタスク（元からその列）は restore＝ただ外�
 
 console.log('\nT2c-5：実ファイルの契約');
 test('候補は清掃員ごと（エリア別・近い順・エリアチップはプールで使わない）', function () {
-  assert.ok(html.indexOf('groupCandsByCleaner_(cands)') >= 0, '清掃員ごとにまとめる');
-  assert.ok(html.indexOf('pool-cleaner-head') >= 0, '清掃員名の見出し');
-  assert.ok(html.indexOf('data-cleaner=') >= 0, '清掃員チップ');
-  assert.ok(html.indexOf('partitionCandsByCarried_(shown, carried)') >= 0, '乗せる清掃員で上下に分ける');
+  assert.ok(htmlBoard.indexOf('groupCandsByCleaner_(cands)') >= 0, '清掃員ごとにまとめる');
+  assert.ok(htmlBoard.indexOf('pool-cleaner-head') >= 0, '清掃員名の見出し');
+  assert.ok(htmlBoard.indexOf('data-cleaner=') >= 0, '清掃員チップ');
+  assert.ok(htmlBoard.indexOf('partitionCandsByCarried_(shown, carried)') >= 0, '乗せる清掃員で上下に分ける');
   assert.ok(html.indexOf('S.poolArea') < 0, 'エリア絞り込み状態は使わない');
 });
 test('別ドライバーへは移す前に確認／直後に元に戻す／ヘッダーに乗せる人', function () {
-  assert.ok(/の列から移します。移しますか？/.test(html), '移す前の確認');
-  assert.ok(html.indexOf('draftMoveWithOrigin_(S.draft, c.key, vid, pos') >= 0, '確認後に origin つきで移す');
-  assert.ok(html.indexOf('flagUndo_(c.key)') >= 0, '元に戻すを出す');
-  assert.ok(html.indexOf('draft-undo') >= 0, '元に戻すボタン');
-  assert.ok(html.indexOf('draftRestoreOrigin_(S.draft, key, S.moveOrigin)') >= 0, '×/選択解除で元へ戻す');
-  assert.ok(html.indexOf('function openCarrySheet_') >= 0 && html.indexOf('col-carry-btn') >= 0, 'ヘッダーの「乗せる人」');
-  assert.ok(html.indexOf('function applyCarry_') >= 0, '選ぶと下書きに自動で入る');
+  assert.ok(/の列から移します。移しますか？/.test(htmlBoard), '移す前の確認');
+  assert.ok(htmlBoard.indexOf('draftMoveWithOrigin_(S.draft, c.key, vid, pos') >= 0, '確認後に origin つきで移す');
+  assert.ok(htmlBoard.indexOf('flagUndo_(c.key)') >= 0, '元に戻すを出す');
+  assert.ok(htmlBoard.indexOf('draft-undo') >= 0, '元に戻すボタン');
+  assert.ok(htmlBoard.indexOf('draftRestoreOrigin_(S.draft, key, S.moveOrigin)') >= 0, '×/選択解除で元へ戻す');
+  assert.ok(htmlBoard.indexOf('function openCarrySheet_') >= 0 && htmlBoard.indexOf('col-carry-btn') >= 0, 'ヘッダーの「乗せる人」');
+  assert.ok(htmlBoard.indexOf('function applyCarry_') >= 0, '選ぶと下書きに自動で入る');
 });
 test('T2b/T2c の純関数を export している', function () {
   ['buildCarrierMap_', 'partitionCandsByCarried_', 'groupCandsByCleaner_', 'interleaveCleanerMoves_',

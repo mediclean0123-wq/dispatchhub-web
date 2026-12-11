@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
+const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
 
 let passed = 0;
 function test(name, fn) {
@@ -33,13 +34,13 @@ test('.tl-route-line（出発→到着）は nowrap/ellipsis をやめ、2行ク
 test('2段構成：1段目＝番号＋清掃員名＋×、2段目＝移動を2行（上=出発地／下=到着先）', function () {
   // レッグ行は head（番号・清掃員・×）と tl-route-line を別の段で出す。
   // 2段目はさらに2行：上＝移動前（出発地）、下＝移動後（到着先・先頭に小さく →）。
-  assert.ok(/head\.appendChild\(num\)/.test(html), '1段目に番号バッジ');
-  assert.ok(/cl\.className = 'tl-cleaner'/.test(html), '1段目に清掃員名');
-  assert.ok(/del\.className = 'tl-remove'/.test(html) && /head\.appendChild\(del\)/.test(html), '1段目の右端に×');
-  assert.ok(/line2\.className = 'tl-route-line tl-route-2'/.test(html), '2段目は2行表示（tl-route-2）');
-  assert.ok(/class="tl-route-from"/.test(html), '上の行＝出発地');
-  assert.ok(/class="tl-route-to"/.test(html) && /tl-arrow">→/.test(html), '下の行＝到着先（先頭に →）');
-  assert.ok(/\.tl-item\s*\{[^}]*flex-direction:\s*column/.test(html), 'カードは縦2段');
+  assert.ok(/head\.appendChild\(num\)/.test(htmlBoard), '1段目に番号バッジ');
+  assert.ok(/cl\.className = 'tl-cleaner'/.test(htmlBoard), '1段目に清掃員名');
+  assert.ok(/del\.className = 'tl-remove'/.test(htmlBoard) && /head\.appendChild\(del\)/.test(htmlBoard), '1段目の右端に×');
+  assert.ok(/line2\.className = 'tl-route-line tl-route-2'/.test(htmlBoard), '2段目は2行表示（tl-route-2）');
+  assert.ok(/class="tl-route-from"/.test(htmlBoard), '上の行＝出発地');
+  assert.ok(/class="tl-route-to"/.test(htmlBoard) && /tl-arrow">→/.test(htmlBoard), '下の行＝到着先（先頭に →）');
+  assert.ok(/\.tl-item\s*\{[^}]*flex-direction:\s*column/.test(htmlBoard), 'カードは縦2段');
 });
 test('清掃員レーンの物件名「物件〔…〕」の飾りを外して物件名だけにする', function () {
   assert.ok(html.indexOf("'物件〔' + esc(a.propertyName") < 0, '飾りが残っている');
@@ -76,14 +77,14 @@ test('紫の「電話指示」ボタンを削除（要素・CSS・クリック�
   assert.ok(html.indexOf("$('btn-phone')") < 0, 'btn-phone のクリック処理が残っている');
 });
 test('動きの編集に使う openMovementSheet は残す（タイムラインの動きタップで使う）', function () {
-  assert.ok(/function openMovementSheet\(/.test(html), 'openMovementSheet を残す');
-  assert.ok(/openMovementSheet\(\{\s*index:/.test(html), '既存の動きの編集から呼ばれている');
+  assert.ok(/function openMovementSheet\(/.test(htmlBoard), 'openMovementSheet を残す');
+  assert.ok(/openMovementSheet\(\{\s*index:/.test(htmlBoard), '既存の動きの編集から呼ばれている');
 });
 test('下の余白を詰める（body の padding-bottom を 5.5rem から縮める）', function () {
   assert.ok(html.indexOf('padding-bottom: 5.5rem') < 0, '5.5rem の下余白が残っている');
 });
 test('「＋候補」内の「そのほかの追加（リネン搬入・倉庫に戻る）」は残す', function () {
-  assert.ok(html.indexOf('そのほかの追加') >= 0 && html.indexOf('id="pick-supply"') >= 0 && html.indexOf('id="pick-return"') >= 0, 'リネン搬入・倉庫に戻るは残す');
+  assert.ok(htmlBoard.indexOf('そのほかの追加') >= 0 && htmlBoard.indexOf('id="pick-supply"') >= 0 && htmlBoard.indexOf('id="pick-return"') >= 0, 'リネン搬入・倉庫に戻るは残す');
 });
 
 console.log('\nインライン script が今も読み込める（ロジック不変）');
