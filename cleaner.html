@@ -331,6 +331,12 @@
     .supply-item-grid {
       display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem;
     }
+    /* 「すべて」表示でジャンル（Category）ごとに付ける小さな見出し */
+    .supply-group-title {
+      font-size: 0.78rem; color: var(--muted); font-weight: bold;
+      margin: 0.6rem 0 0.35rem;
+    }
+    .supply-group-title:first-child { margin-top: 0; }
     .supply-item-btn {
       padding: 0.4rem 0.75rem; border-radius: 20px;
       border: 1px solid var(--border); background: #fff;
@@ -1067,6 +1073,55 @@
       }
     });
     return out;
+  }
+
+  // 備品リクエストの品目を Category ごとにまとめる（「すべて」の見出し付き表示用）。
+  // カテゴリの並びは最初に出てきた順、各カテゴリ内の品目も元の並び順を保つ。
+  // displayName が無い品目は捨てる。Category が空の品目は category '' のグループにまとめる。
+  function buildSupplyGroups(items) {
+    var groups = [];
+    var byCat = {};
+    (items || []).forEach(function(item) {
+      if (!item || !item.displayName) return;
+      var cat = item.category ? String(item.category) : '';
+      if (!byCat[cat]) { byCat[cat] = { category: cat, items: [] }; groups.push(byCat[cat]); }
+      byCat[cat].items.push(item);
+    });
+    return groups;
+  }
+
+  // 品目を選ぶエリアの HTML を組み立てる（純関数：描画と同じ出力をテストできる）。
+  //  - catFilter が無い（「すべて」）: Category ごとに小さな見出し＋チップのグリッドを並べる
+  //  - catFilter がある（絞り込み）  : 従来どおり見出しなしの1つのグリッド
+  // チップの見た目・data-name・selected は従来と同じ。
+  function buildSupplyItemAreaHtml(items, catFilter, selectedNames, noItemsText) {
+    var sel = selectedNames || [];
+    function chip(item) {
+      var s = (sel.indexOf(item.displayName) >= 0) ? ' selected' : '';
+      return '<button class="supply-item-btn' + s + '" data-name="' + escHtml(item.displayName) + '">' +
+        escHtml(item.displayName) +
+      '</button>';
+    }
+    function grid(list) {
+      return '<div class="supply-item-grid">' + list.map(chip).join('') + '</div>';
+    }
+    function noItems() {
+      return '<div class="registered-no-item">' + escHtml(noItemsText || '') + '</div>';
+    }
+    if (!catFilter) {
+      var groups = buildSupplyGroups(items);
+      if (!groups.length) return noItems();
+      return groups.map(function(g) {
+        var head = g.category
+          ? '<div class="supply-group-title">' + escHtml(g.category) + '</div>'
+          : '';
+        return head + grid(g.items);
+      }).join('');
+    }
+    var filtered = (items || []).filter(function(item) {
+      return item && item.displayName && item.category === catFilter;
+    });
+    return filtered.length ? grid(filtered) : noItems();
   }
 
   // 1物件の PENDING 備品の件数（DELIVERED・繰り越しは数えない）。一覧の各物件カードのバッジ表示用。
@@ -2302,19 +2357,10 @@
         escHtml(cat) + '</button>';
     });
 
-    // 品目グリッド
-    var filtered = S.supplyItems.filter(function(item) {
-      return !S.prepCatFilter || item.category === S.prepCatFilter;
-    });
+    // 品目エリア：「すべて」のときは Category ごとに見出し付きで、絞り込み時は従来どおり1グリッド
     var hasSelection = S.prepSelectedNames.length > 0;
-    var itemBtns = filtered.length
-      ? filtered.map(function(item) {
-          var sel = (S.prepSelectedNames.indexOf(item.displayName) >= 0) ? ' selected' : '';
-          return '<button class="supply-item-btn' + sel + '" data-name="' + escHtml(item.displayName) + '">' +
-            escHtml(item.displayName) +
-          '</button>';
-        }).join('')
-      : '<div class="registered-no-item">' + escHtml(t('supplyNoItems')) + '</div>';
+    var itemAreaHtml = buildSupplyItemAreaHtml(
+      S.supplyItems, S.prepCatFilter, S.prepSelectedNames, t('supplyNoItems'));
 
     // フォーム（品目を1つ以上選ぶと活性化。数量は常に1個なので入力欄は無し）
     var formHtml =
@@ -2339,7 +2385,7 @@
         '<h2>' + escHtml(t('supplyTitle')) + '</h2>' +
         '<div class="supply-filter-bar" id="supply-filter-bar">' + filterBtns + '</div>' +
         '<div class="prep-form-label" style="margin-bottom:0.4rem">' + escHtml(t('supplyPickLabel')) + '</div>' +
-        '<div class="supply-item-grid" id="supply-item-grid">' + itemBtns + '</div>' +
+        '<div id="supply-item-grid">' + itemAreaHtml + '</div>' +
         formHtml +
       '</div>' +
 
@@ -2645,6 +2691,8 @@
       buildSupplyPayloads: buildSupplyPayloads,
       buildSupplySummary: buildSupplySummary,
       buildSupplyByProperty: buildSupplyByProperty,
+      buildSupplyGroups: buildSupplyGroups,
+      buildSupplyItemAreaHtml: buildSupplyItemAreaHtml,
       countPendingSupplies: countPendingSupplies,
       shouldShowPendingBlock: shouldShowPendingBlock,
       buildPreparedList: buildPreparedList,
