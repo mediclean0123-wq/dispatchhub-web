@@ -524,10 +524,10 @@
       errLockTimeout:      '処理が混み合っています。しばらくしてから再試行してください。',
       empty:               '今日の担当物件はありません。',
       emptyDay:            'この日の担当物件はありません。',
-      supplySummaryTitle:  '📦 今日の持ち出し備品',
+      supplySummaryTitle:  '今日の持ち出し備品',
       supplySummaryByProp: '物件ごと',
       supplySummaryByItem: '品目ごとの合計',
-      supplyPendingBadge:  function(n) { return '📦 ' + n; },
+      supplyPendingBadge:  function(n) { return '' + n; },
       // 日付ナビ（date-nav）
       navPrevDay:          '‹ 前日',
       navNextDay:          '翌日 ›',
@@ -544,9 +544,9 @@
       photoUrlEmpty:       '写真URL未設定',
       photoUrlCopy:        'URLをコピー',
       photoUrlCopied:      'コピーしました！',
-      carryTasks:          '📦 CARRYタスク',
-      timeTasks:           '⏰ TIMEタスク',
-      workTasks:           '📝 WORKタスク',
+      carryTasks:          'CARRYタスク',
+      timeTasks:           'TIMEタスク',
+      workTasks:           'WORKタスク',
       otherTasks:          'その他のタスク',
       progress:            '進捗',
       status:              'ステータス',
@@ -571,7 +571,7 @@
       finishedAtVal:       function(v) { return v ? formatTime(v) : '—'; },
 
       // 持ち込み予定
-      pendingTitle:        '📦 持ち込み予定',
+      pendingTitle:        '持ち込み予定',
       btnDeliver:          '持参した',
       btnSkip:             '持参しなかった',
       supplyDelivered:     '✓ 持参済み',
@@ -602,7 +602,7 @@
 
       // 次回の準備
       prepTitle:           '次回の準備',
-      supplyTitle:         '📦 備品リクエスト',
+      supplyTitle:         '備品リクエスト',
       supplyCatAll:        'すべて',
       supplyPickLabel:     '品目を選ぶ（複数可）',
       supplyNoItems:       '品目がありません。',
@@ -687,10 +687,10 @@
       errLockTimeout:      'Server busy. Please try again.',
       empty:               'No assignments for today.',
       emptyDay:            'No assignments for this day.',
-      supplySummaryTitle:  '📦 Supplies to bring today',
+      supplySummaryTitle:  'Supplies to bring today',
       supplySummaryByProp: 'By property',
       supplySummaryByItem: 'By item (total)',
-      supplyPendingBadge:  function(n) { return '📦 ' + n; },
+      supplyPendingBadge:  function(n) { return '' + n; },
       // Date navigation (date-nav)
       navPrevDay:          '‹ Prev',
       navNextDay:          'Next ›',
@@ -707,9 +707,9 @@
       photoUrlEmpty:       'No photo URL set',
       photoUrlCopy:        'Copy URL',
       photoUrlCopied:      'Copied!',
-      carryTasks:          '📦 CARRY tasks',
-      timeTasks:           '⏰ TIME tasks',
-      workTasks:           '📝 WORK tasks',
+      carryTasks:          'CARRY tasks',
+      timeTasks:           'TIME tasks',
+      workTasks:           'WORK tasks',
       otherTasks:          'Other tasks',
       progress:            'Progress',
       status:              'Status',
@@ -734,7 +734,7 @@
       finishedAtVal:       function(v) { return v ? formatTime(v) : '—'; },
 
       // Supplies to bring
-      pendingTitle:        '📦 Supplies to bring',
+      pendingTitle:        'Supplies to bring',
       btnDeliver:          'Brought',
       btnSkip:             'Did not bring',
       supplyDelivered:     '✓ Delivered',
@@ -765,7 +765,7 @@
 
       // Next prep
       prepTitle:           'Next prep',
-      supplyTitle:         '📦 Supply request',
+      supplyTitle:         'Supply request',
       supplyCatAll:        'All',
       supplyPickLabel:     'Select items (multiple)',
       supplyNoItems:       'No items available.',
@@ -1069,7 +1069,7 @@
     return out;
   }
 
-  // 1物件の PENDING 備品の件数（DELIVERED・繰り越しは数えない）。一覧の各物件カードの 📦 表示用。
+  // 1物件の PENDING 備品の件数（DELIVERED・繰り越しは数えない）。一覧の各物件カードのバッジ表示用。
   function countPendingSupplies(supplyRequests) {
     return ((supplyRequests || []).filter(function(sr) {
       return sr && sr.status === 'PENDING';
@@ -1415,17 +1415,17 @@
         '<h2>' + escHtml(t(labelKey)) + '</h2>' +
         tasks.map(function(tk) {
           return '<div class="task-item">' +
-            '<span>' + icon + '</span>' +
+            (icon ? '<span>' + icon + '</span>' : '') +
             '<span>' + escHtml(tk.note || tk.taskId || '') + '</span>' +
           '</div>';
         }).join('') +
       '</div>';
     }
 
-    var carryHtml = buildTaskSection(carryTasks, '📦', 'carryTasks');
-    var timeHtml  = buildTaskSection(timeTasks,  '⏰', 'timeTasks');
-    var workHtml  = buildTaskSection(workTasks,  '📝', 'workTasks');
-    var otherHtml = buildTaskSection(otherTasks, '📋', 'otherTasks');
+    var carryHtml = buildTaskSection(carryTasks, '', 'carryTasks');
+    var timeHtml  = buildTaskSection(timeTasks,  '', 'timeTasks');
+    var workHtml  = buildTaskSection(workTasks,  '', 'workTasks');
+    var otherHtml = buildTaskSection(otherTasks, '', 'otherTasks');
 
     // 持ち込み予定セクション
     var supplyHtml = '';
@@ -2408,7 +2408,6 @@
       var rowErr = S.prepRowErrs[r.requestId];
       return '<div class="prepared-item" data-rid="' + escHtml(r.requestId) + '">' +
           '<div class="prepared-item-main">' +
-            '<span>📦 </span>' +
             '<span class="prepared-item-name">' + escHtml(r.item) +
               (r.memo ? '<span class="prepared-item-memo"> — ' + escHtml(r.memo) + '</span>' : '') +
             '</span>' +
