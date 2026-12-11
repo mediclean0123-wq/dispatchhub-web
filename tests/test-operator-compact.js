@@ -30,12 +30,15 @@ test('.tl-route-line（出発→到着）は nowrap/ellipsis をやめ、2行ク
   assert.ok(!/text-overflow:\s*ellipsis/.test(body), '… 省略をやめる');
   assert.ok(/-webkit-line-clamp:\s*2/.test(body), '最大2行');
 });
-test('2段構成：1段目＝番号＋清掃員名＋×、2段目＝出発→到着（1つの文）', function () {
-  // レッグ行は head（番号・清掃員・×）と tl-route-line（from → to）を別の段で出す
+test('2段構成：1段目＝番号＋清掃員名＋×、2段目＝移動を2行（上=出発地／下=到着先）', function () {
+  // レッグ行は head（番号・清掃員・×）と tl-route-line を別の段で出す。
+  // 2段目はさらに2行：上＝移動前（出発地）、下＝移動後（到着先・先頭に小さく →）。
   assert.ok(/head\.appendChild\(num\)/.test(html), '1段目に番号バッジ');
   assert.ok(/cl\.className = 'tl-cleaner'/.test(html), '1段目に清掃員名');
   assert.ok(/del\.className = 'tl-remove'/.test(html) && /head\.appendChild\(del\)/.test(html), '1段目の右端に×');
-  assert.ok(/line2\.className = 'tl-route-line'/.test(html) && /tl-arrow">→/.test(html), '2段目は 出発 → 到着 を1文で');
+  assert.ok(/line2\.className = 'tl-route-line tl-route-2'/.test(html), '2段目は2行表示（tl-route-2）');
+  assert.ok(/class="tl-route-from"/.test(html), '上の行＝出発地');
+  assert.ok(/class="tl-route-to"/.test(html) && /tl-arrow">→/.test(html), '下の行＝到着先（先頭に →）');
   assert.ok(/\.tl-item\s*\{[^}]*flex-direction:\s*column/.test(html), 'カードは縦2段');
 });
 test('清掃員レーンの物件名「物件〔…〕」の飾りを外して物件名だけにする', function () {

@@ -200,8 +200,7 @@
     }
     .car-tabs button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
     /* 車の切り替えタブは出さない（列を全員ぶん横並びにするので不要）。「前日から初期値」ボタンだけ残す。 */
-    #car-tabs .car-tab:not(.tl-init-btn):not(.tl-add-vehicle-btn) { display: none; }
-    .tl-add-vehicle-btn { border-color: var(--green); color: var(--green); font-weight: bold; }
+    #car-tabs .car-tab:not(.tl-init-btn) { display: none; }
     /* ── 車ごとの横並びテーブル（T1：列＝ドライバー・ヘッダー固定・横スクロール＋スナップ）──
        スマホ（iPhone / LINE ブラウザ）でも全ドライバーの列を横に並べ、1画面に約2人分（45vw）。
        3列目は少しだけのぞく（横スクロールできる合図）。左に時刻・ラベルの固定列は無く、
@@ -235,7 +234,7 @@
     }
     .veh-move:active { background: #eef4ff; border-color: var(--blue); }
     .veh-move:disabled { opacity: 0.3; cursor: default; }
-    /* 見出しの3ボタン（＋清掃員・＋移動タスク・車を外す）はスマホの狭い列でも折り返して全部見せる。 */
+    /* 見出しの2ボタン（＋清掃員・＋移動タスク）はスマホの狭い列でも折り返して全部見せる。 */
     .veh-acts { margin-left: auto; display: flex; gap: 0.2rem; flex-wrap: wrap; justify-content: flex-end; }
     .col-carry-btn, .col-add-btn {
       border: 1px solid var(--green); background: #fff; color: var(--green);
@@ -298,6 +297,12 @@
       flex: 1 1 auto; min-width: 0; font-size: 0.84rem; font-weight: bold; color: #111; line-height: 1.15; word-break: break-word;
       display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer;
     }
+    /* 移動タスク（清掃員の送り）は常に2行：上＝出発地、下＝到着先（先頭に小さく →）。各行は1行で …。 */
+    .tl-route-line.tl-route-2 { display: block; -webkit-line-clamp: none; }
+    .tl-route-2 .tl-route-from, .tl-route-2 .tl-route-to {
+      display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .tl-route-2 .tl-route-to .tl-arrow { margin: 0 0.15rem 0 0; }
     .tl-arrow { color: var(--blue); margin: 0 0.05rem; }
     .tl-wait { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.05rem 0.35rem; }
     .tl-remove {
@@ -1138,6 +1143,9 @@
       };
     }).filter(function (c) { return c.name; });
 
+    // 選べる車の一覧（Vehicles の Active=TRUE・SortOrder 順。契約 2026-12-10-operator-vehicle-pick）。
+    var vehicleMaster = normalizeVehicleMaster_(real.vehicleMaster);
+
     return {
       date:               real.date || '',
       updatedAt:          real.updatedAt || '',
@@ -1156,11 +1164,14 @@
       legs:                 normalizeLegs_(real.legs),
       legLanes:             buildLegLanes_(real.legs),
       legsUpdatedAt:        real.legsUpdatedAt || '',
-      // 車ごとの縦タイムライン（GAS の timeline を使う。無い古い GAS は手元で併合してフォールバック）
-      timeline:             normalizeTimeline_(
-                              (real.timeline && real.timeline.length) ? real.timeline : buildVehicleTimeline_(real)),
-      // 「＋ 車を追加」で選べる車の一覧（契約 2026-12-10-operator-vehicle-pick）。無い古い GAS は空。
-      vehicleMaster:        normalizeVehicleMaster_(real.vehicleMaster),
+      // 車ごとの縦タイムライン（GAS の timeline を使う。無い古い GAS は手元で併合してフォールバック）。
+      // そのうえで台帳（Active の車）を全部、最初から列に並べる（移動が無い車も空の列で出す）。
+      timeline:             mergeActiveVehicles_(
+                              normalizeTimeline_(
+                                (real.timeline && real.timeline.length) ? real.timeline : buildVehicleTimeline_(real)),
+                              vehicleMaster),
+      // 選べる車の一覧（契約 2026-12-10-operator-vehicle-pick）。無い古い GAS は空。
+      vehicleMaster:        vehicleMaster,
       // 清掃員の進捗（物件名→{status,startedAt,finishedAt,updatedAt}）。無ければ空（切れ目D・GAS 契約）。
       progress:             (real.progress && typeof real.progress === 'object') ? real.progress : {}
     };
@@ -1983,6 +1994,42 @@
     return hit || null;
   }
 
+  // 台帳（vehicleMaster）の1台ぶんの「移動が無い空の列」を作る（normalizeTimeline_ と同じ形）。
+  function emptyVehicleColumn_(v) {
+    v = v || {};
+    return {
+      vehicleId:     String(v.vehicleId || '').trim(),
+      vehicleName:   String(v.name || '').trim(),
+      type:          String(v.type || '').trim(),
+      carshareLabel: '',
+      driver:        '',
+      items:         []
+    };
+  }
+
+  // 台帳（Active の車）を最初から全部、列に並べる。
+  //  - 所有車（OWNED）は SortOrder 順（＝vehicleMaster 順）に並べ、timeline に既にあればその列（運転者・移動つき）を、
+  //    無ければ空の列を置く。これで「移動が無い車」も最初から列として出る（◀ ▶ で並べ替えられる）。
+  //  - 台帳のタイムズ枠（CARSHARE の placeholder）は常設しない。保存済みのタイムズ（label 付き）の列は末尾に残す。
+  function mergeActiveVehicles_(timeline, vehicleMaster) {
+    timeline = (timeline || []).slice();
+    var consumed = [];
+    var out = [];
+    (vehicleMaster || []).forEach(function (v) {
+      var id = String(v && v.vehicleId || '').trim();
+      if (!id || id === 'CARSHARE' || String(v.type || '').toUpperCase() === 'CARSHARE') return;  // タイムズ枠は常設しない
+      var hit = -1;
+      for (var i = 0; i < timeline.length; i++) {
+        if (!consumed[i] && String(timeline[i].vehicleId || '').trim() === id) { hit = i; break; }
+      }
+      if (hit >= 0) { out.push(timeline[hit]); consumed[hit] = true; }
+      else out.push(emptyVehicleColumn_(v));
+    });
+    // 台帳に無いが timeline にある列（保存済みのタイムズ枠・想定外の古い車）は元の順で末尾に残す。
+    timeline.forEach(function (c, i) { if (!consumed[i]) out.push(c); });
+    return out;
+  }
+
   // 「このアイテムの後ろに来る」アンカーを作る（prev が null なら列の先頭＝head）。
   function anchorAfterItem_(prev, sub) {
     if (!prev) return { type: 'head', ref: '', sub: sub || 1 };
@@ -2675,20 +2722,15 @@
     var tabs = $('car-tabs'), root = $('timeline');
     tabs.innerHTML = ''; root.innerHTML = '';
     // 列はすべて横並びで出すので車の切り替えタブは作らない。
-    // ツールバー：「前日から初期値」＋「車を追加」（車が0台でも追加はできるよう、ここで必ず出す）。
+    // 台帳（Active の車）は buildModel_ で最初から全部列にしてある（車を足す・外すボタンは廃止）。
+    // ツールバーは「前日から初期値」だけ残す。
     var initBtn = document.createElement('button');
     initBtn.type = 'button'; initBtn.className = 'car-tab tl-init-btn';
     initBtn.textContent = '前日から初期値';
     initBtn.addEventListener('click', doInitTimeline);
     tabs.appendChild(initBtn);
-    var addVehBtn = document.createElement('button');
-    addVehBtn.type = 'button'; addVehBtn.className = 'car-tab tl-add-vehicle-btn';
-    addVehBtn.textContent = '＋ 車を追加';
-    addVehBtn.addEventListener('click', function () { openAddVehicleSheet_(); });
-    tabs.appendChild(addVehBtn);
-    renderVehicleOpsBar_();   // 追加・外す予定（未反映）の帯
 
-    if (!cols.length) { root.innerHTML = '<div class="lane-empty">当日の車がありません（「＋ 車を追加」で足せます）</div>'; S.draft = null; return; }
+    if (!cols.length) { root.innerHTML = '<div class="lane-empty">登録済みの車がありません（Vehicles シートの Active を確認してください）</div>'; S.draft = null; return; }
     ensureDraft_(cols);
     if (S.editDriver == null || !cols.some(function (c) { return c.vehicleId === S.editDriver; })) {
       S.editDriver = cols[0].vehicleId;
@@ -2972,11 +3014,8 @@
     var addBtn = document.createElement('button');
     addBtn.type = 'button'; addBtn.className = 'col-add-btn'; addBtn.textContent = '＋移動タスク';
     addBtn.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openMovePool_(col, null); });
-    var removeBtn = document.createElement('button');
-    removeBtn.type = 'button'; removeBtn.className = 'col-remove-veh-btn'; removeBtn.textContent = '車を外す';
-    removeBtn.title = 'この車をその日から外す（反映で確定）';
-    removeBtn.addEventListener('click', function (e) { e.stopPropagation(); removeVehicleFromDay_(col); });
-    acts.appendChild(carryBtn); acts.appendChild(addBtn); acts.appendChild(removeBtn);
+    // 「車を外す」ボタンは廃止（台帳の Active の車を最初から全部出す方針）。
+    acts.appendChild(carryBtn); acts.appendChild(addBtn);
     head.appendChild(acts);
     head.addEventListener('click', function () { selectDriver_(vid); });
     wrap.appendChild(head);
@@ -3054,9 +3093,12 @@
       head.addEventListener('click', function (e) { if (e.target === num || e.target === del) return; openTimelineItemByKey_(col, key, refMap); });
       row.appendChild(head);
 
+      // 2行表示：上＝移動前（出発地）、下＝移動後（到着先・先頭に小さく →）。
       var line2 = document.createElement('div');
-      line2.className = 'tl-route-line';
-      line2.innerHTML = esc(shortPropName_(it.fromPlace) || '—') + ' <span class="tl-arrow">→</span> ' + esc(shortPropName_(it.toPlace) || '—');
+      line2.className = 'tl-route-line tl-route-2';
+      line2.innerHTML =
+        '<span class="tl-route-from">' + esc(shortPropName_(it.fromPlace) || '—') + '</span>' +
+        '<span class="tl-route-to"><span class="tl-arrow">→</span>' + esc(shortPropName_(it.toPlace) || '—') + '</span>';
       line2.addEventListener('click', function () { openTimelineItemByKey_(col, key, refMap); });
       row.appendChild(line2);
     } else {
@@ -4101,7 +4143,7 @@
     ];
 
     // 選べる車の一覧（契約 2026-12-10-operator-vehicle-pick）。所有車＋末尾にタイムズ枠1つ。
-    // 車D は「その日に出ていない所有車」の例（＋車を追加で選べる）。
+    // 車D は「その日に移動が無い所有車」の例（Active なので最初から空の列で出る）。
     var VEHICLE_MASTER = [
       { vehicleId: '車A', name: '白タント',         type: 'OWNED' },
       { vehicleId: '車B', name: '黒エクストレイル', type: 'OWNED' },
