@@ -44,7 +44,9 @@
   function $(id) { return (typeof document !== 'undefined' && document) ? document.getElementById(id) : null; }
 
   // ── 依存注入 ───────────────────────────────────────────────────────────
-  var deps = { mount: null, getIdToken: null, apiBase: '', onAfterSave: null };
+  // onDraftChange は任意。下書き（移動・運転者・同乗の清掃員・車の追加外し）が変わるたびに呼ぶ。
+  // board は「未反映」印の更新に使う。operator は渡さない（挙動不変）。
+  var deps = { mount: null, getIdToken: null, apiBase: '', onAfterSave: null, onDraftChange: null };
 
   // ── モジュール内の状態（operator.html のグローバル S とは別物）──────────
   function freshState_() {
@@ -1534,7 +1536,14 @@
     afterDraftChange_();
   }
 
-  function afterDraftChange_() { renderTimeline(S.model); renderDraftBar_(); }
+  function afterDraftChange_() { renderTimeline(S.model); renderDraftBar_(); notifyDraftChange_(); }
+
+  // 下書きが変わったことをホスト（board）に知らせる（任意の onDraftChange）。operator は未指定＝何もしない。
+  function notifyDraftChange_() {
+    if (typeof deps.onDraftChange === 'function') {
+      try { deps.onDraftChange(hasUnreflected_()); } catch (e) {}
+    }
+  }
 
   function renderTimelineColumn(col, refMap, idx, total) {
     var vid = col.vehicleId;
@@ -2293,7 +2302,8 @@
       mount:       (opts.mount != null) ? opts.mount : null,
       getIdToken:  (typeof opts.getIdToken === 'function') ? opts.getIdToken : null,
       apiBase:     String(opts.apiBase == null ? '' : opts.apiBase),
-      onAfterSave: (typeof opts.onAfterSave === 'function') ? opts.onAfterSave : null
+      onAfterSave: (typeof opts.onAfterSave === 'function') ? opts.onAfterSave : null,
+      onDraftChange: (typeof opts.onDraftChange === 'function') ? opts.onDraftChange : null
     };
     S = freshState_();
     return deps;
@@ -2354,6 +2364,7 @@
     renderVehicleOpsBar_();
     renderDraftBar_();
     renderDriverWarnings_();
+    notifyDraftChange_();
   }
 
   // 読み込みに失敗したとき（unauthorized 等）、マウント内に短い案内を出す。

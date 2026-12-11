@@ -1460,13 +1460,53 @@
 .linen-actions .order { color: var(--blue);  border-color: #bcd9f7; }
 .linen-actions .done { color: var(--green); border-color: #bfe8cf; }
 
+  /* 区切り線（準備タブ：操作ボタンと切り替えの間、切り替えと中身の間）。 */
+  .prep-divider { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+
+  /* 準備タブの切り替え（①清掃員アサイン／②ドライバー・移動）。選択中と主ボタンだけ緑（§10 の方向）。 */
+  .prep-mode-switch { display: flex; gap: 0.5rem; margin: 2px 0; }
+  .prep-mode-btn {
+    flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+    border: 1px solid var(--border); background: #fff; color: var(--fg);
+    border-radius: 8px; padding: 0.55rem 0.5rem; font-size: 0.9rem; font-weight: 700; cursor: pointer;
+  }
+  .prep-mode-btn.active { background: var(--green); border-color: var(--green); color: #fff; }
+  /* ②に未反映の下書きがあるときの印（①に切り替えても残す）。 */
+  .prep-mode-flag { font-size: 0.64rem; font-weight: 700; color: #fff; background: #d9534f; border-radius: 999px; padding: 0.05rem 0.4rem; white-space: nowrap; }
+  .prep-mode-btn.active .prep-mode-flag { background: #fff; color: #d9534f; }
+
   /* ② の紺トーン寄せ（管理ボード基準）。細かな見た目は黒木が実機で最終調整（計画 §10-3・段階4）。 */
-  #prep-driver-section { border-top: 2px solid var(--border); margin-top: 10px; padding-top: 8px; }
+  /* ②の CSS（.tl-*／.veh-*／.draft-*／.tl-item／.pool-* ほか）は operator.html から取り込んだままで、
+     board の :root に無い変数（--blue／--amber／--red／--purple／--manual／--type-*）を使っていた。
+     ②の範囲（#prep-driver-section と ＋清掃員/＋移動タスクのシート #sheet-backdrop）にだけ定義して、
+     紺の見出しの上でも文字とボタンが読めるようにする。値は operator.html の :root と同じ。 */
+  #prep-driver-section, #sheet-backdrop {
+    --blue:   #1976d2;
+    --amber:  #f59e0b;
+    --red:    #ef4444;
+    --purple: #7c3aed;
+    --manual: #fff3cd;
+    --type-move:   #0d8a52;
+    --type-return: #8a5a00;
+    --type-linen:  #0891b2;
+  }
+  #prep-driver-section { margin-top: 4px; }
+  /* 説明文は折りたたみ（最初は閉じる）。「使い方」を押すと開く。operator と同じ大きさ・色にする。 */
+  #prep-driver-section .step2-hint { font-size: 0.8rem; color: var(--muted); margin: 4px 0 6px; }
+  #prep-driver-section .step2-hint-summary { cursor: pointer; font-weight: 700; color: var(--accent); }
+  #prep-driver-section .step2-hint-body { margin-top: 4px; line-height: 1.5; }
   #prep-driver-section .prep-step-title { color: var(--band-fg); font-weight: 700; margin: 6px 0; }
+  /* 紺の見出し：車名は白で読める。白地のチップ・ボタン（運転者名・◀▶）は濃い色の文字にして読めるようにする。 */
   #prep-driver-section .tl-col .veh-head { background: var(--header-bg); color: #fff; }
+  #prep-driver-section .tl-col .veh-head .veh-move { color: var(--blue); }
+  #prep-driver-section .tl-col .veh-head .veh-driver { color: var(--fg); }
   #prep-driver-section .draft-reflect { background: var(--header-bg); border-color: var(--header-bg); color:#fff; }
   #prep-driver-section .car-tabs .tl-init-btn { border-color: var(--accent); color: var(--accent); }
   #prep-driver-section .timeline { max-height: 70vh; }
+  /* 「（＋移動タスクから入れる）」等の空レーン表示。board には未定義だったので大きく折り返していた。
+     operator.html の .lane-empty と同じ大きさ・色にする。 */
+  #prep-driver-section .lane-empty,
+  #sheet-backdrop .lane-empty { color: var(--muted); font-size: 0.85rem; padding: 1.2rem 0.7rem; text-align: center; }
 
 
   </style>
@@ -1533,39 +1573,12 @@
 
     <!-- 今後の清掃予定タブ -->
     <div id="panel-schedule" class="panel" hidden>
+      <!-- 準備タブの配置（2026-12-12 の決定）：上から 日付 → 絞り込み・件数 → 操作ボタン →
+           区切り → ①②切り替え → 区切り → 選んだ側の中身。2・3（絞り込み・件数・操作ボタン）は
+           ②を選んでいるときも上に出したままにする。 -->
       <div class="date-row">
         <label for="board-date-sel">日付</label>
         <input type="date" id="board-date-sel">
-      </div>
-      <div id="prep-head" class="prep-head" hidden>
-        <div class="prep-step-title">① 清掃員アサイン</div>
-        <div class="prep-actions">
-          <button id="btn-auto-suggest" class="btn-prep-suggest">自動提案（空欄のみ）</button>
-          <button id="btn-absence-open" class="btn-prep-absence">清掃員の休み</button>
-        </div>
-      </div>
-      <div id="prep-suggest-bar" class="prep-suggest-bar" hidden>
-        <span id="prep-suggest-info" class="prep-suggest-info"></span>
-        <span class="prep-suggest-actions">
-          <button id="btn-suggest-apply" class="btn-prep-apply">空欄に反映</button>
-          <button id="btn-suggest-cancel" class="btn-prep-cancel">取り消し</button>
-        </span>
-      </div>
-      <div id="prep-absence-panel" class="prep-absence-panel" hidden>
-        <div class="prep-absence-title">休みの清掃員（この日付）。自動提案の候補から外れます</div>
-        <div id="prep-absence-list" class="prep-absence-list"></div>
-      </div>
-      <!-- ② ドライバー・移動：オペレーター②と同じ共通モジュール（operator-board.js）をマウント。
-           ①清掃員アサインの下にインラインで出す。日付は管理ボードで選んでいる日付（S.boardDate）を渡す。
-           保存（反映）は operator と同じ saveOperatorBatch 経路・同じ確認。新しい LINE 通知は作らない。 -->
-      <div id="prep-driver-section" class="prep-driver-section" hidden>
-        <div class="prep-step-title">② ドライバー・移動</div>
-        <div class="step2-hint" id="step2-hint">車の見出しの<b>運転者名をタップ</b>で運転者を変更、<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動を足し、番号で並べ替えて<b>反映</b>します。車の見出しの<b>◀ ▶</b>で並び順を変えられます。</div>
-        <div class="car-tabs" id="car-tabs"></div>
-        <div class="vehicle-ops-bar" id="vehicle-ops-bar" hidden></div>
-        <div class="draft-bar" id="draft-bar" hidden></div>
-        <div class="driver-warn" id="driver-warn" hidden></div>
-        <div class="timeline" id="timeline"></div>
       </div>
       <input type="search" id="sched-search" class="sched-search" placeholder="物件名で絞り込み">
       <div class="board-stats">
@@ -1573,10 +1586,6 @@
         <div class="bstat"><span class="bstat-n" id="s-samedayin">-</span><span class="bstat-l">同日イン</span></div>
         <div class="bstat"><span class="bstat-n" id="s-notin">-</span><span class="bstat-l">インなし</span></div>
         <div class="bstat"><span class="bstat-n" id="s-tasks">-</span><span class="bstat-l">対応予定</span></div>
-      </div>
-      <div class="view-toggle" id="sched-grouping-bar" hidden>
-        <button class="view-btn"        id="btn-group-staff">スタッフ別</button>
-        <button class="view-btn active" id="btn-group-area">エリア別</button>
       </div>
       <div class="manual-open-row">
         <button id="btn-open-manual" class="btn-open-manual">手入力予約</button>
@@ -1606,7 +1615,57 @@
           <button id="btn-order-confirm" class="btn btn-save">確定</button>
         </div>
       </div>
-      <div id="sched-list" class="sched-list"></div>
+
+      <hr class="prep-divider">
+      <!-- 切り替え（どちらか1つを選ぶ）。選んだ側は画面内の変数 S.prepMode で持つ（URL には出さない）。 -->
+      <div class="prep-mode-switch" id="prep-mode-switch">
+        <button type="button" id="btn-prep-mode-1" class="prep-mode-btn active" aria-pressed="true">① 清掃員アサイン</button>
+        <button type="button" id="btn-prep-mode-2" class="prep-mode-btn" aria-pressed="false">② ドライバー・移動<span id="prep-mode-2-flag" class="prep-mode-flag" hidden>未反映</span></button>
+      </div>
+      <hr class="prep-divider">
+
+      <!-- ① 清掃員アサイン：自動提案・休み → スタッフ別/エリア別 → 物件の一覧。②を選ぶと丸ごと隠す。 -->
+      <div id="prep-mode-1">
+        <div id="prep-head" class="prep-head" hidden>
+          <div class="prep-actions">
+            <button id="btn-auto-suggest" class="btn-prep-suggest">自動提案（空欄のみ）</button>
+            <button id="btn-absence-open" class="btn-prep-absence">清掃員の休み</button>
+          </div>
+        </div>
+        <div id="prep-suggest-bar" class="prep-suggest-bar" hidden>
+          <span id="prep-suggest-info" class="prep-suggest-info"></span>
+          <span class="prep-suggest-actions">
+            <button id="btn-suggest-apply" class="btn-prep-apply">空欄に反映</button>
+            <button id="btn-suggest-cancel" class="btn-prep-cancel">取り消し</button>
+          </span>
+        </div>
+        <div id="prep-absence-panel" class="prep-absence-panel" hidden>
+          <div class="prep-absence-title">休みの清掃員（この日付）。自動提案の候補から外れます</div>
+          <div id="prep-absence-list" class="prep-absence-list"></div>
+        </div>
+        <div class="view-toggle" id="sched-grouping-bar" hidden>
+          <button class="view-btn"        id="btn-group-staff">スタッフ別</button>
+          <button class="view-btn active" id="btn-group-area">エリア別</button>
+        </div>
+        <div id="sched-list" class="sched-list"></div>
+      </div>
+
+      <!-- ② ドライバー・移動：オペレーター②と同じ共通モジュール（operator-board.js）をマウント。
+           説明文（折りたたみ・最初は閉じる）→ 前日から初期値（car-tabs 内）→ 車の列（timeline）。
+           読み込みは②を初めて開いたときだけ（S.driverSectionLoaded）。①を選ぶと隠すが下書きは残す。
+           保存（反映）は operator と同じ saveOperatorBatch 経路・同じ確認。新しい LINE 通知は作らない。 -->
+      <div id="prep-driver-section" class="prep-driver-section" hidden>
+        <details class="step2-hint" id="step2-hint">
+          <summary class="step2-hint-summary">使い方</summary>
+          <div class="step2-hint-body">車の見出しの<b>運転者名をタップ</b>で運転者を変更、<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動を足し、番号で並べ替えて<b>反映</b>します。車の見出しの<b>◀ ▶</b>で並び順を変えられます。</div>
+        </details>
+        <div class="car-tabs" id="car-tabs"></div>
+        <div class="vehicle-ops-bar" id="vehicle-ops-bar" hidden></div>
+        <div class="draft-bar" id="draft-bar" hidden></div>
+        <div class="driver-warn" id="driver-warn" hidden></div>
+        <div class="timeline" id="timeline"></div>
+      </div>
+
       <div class="refresh-note" id="refresh-note">60秒ごとに自動更新</div>
     </div>
 
@@ -1954,6 +2013,8 @@
       idToken:            null,
       currentDate:        null,
       boardDate:          null,
+      prepMode:           '1',    // 準備タブの切り替え：'1'=清掃員アサイン／'2'=ドライバー・移動。最初は①
+      driverSectionLoaded: false, // ②（ドライバー・移動）を一度でも読み込んだか（初回に開いたときだけ読む）
       progressDate:       null,
       items:              [],
       cleaners:           [],
@@ -3904,13 +3965,42 @@
       });
     }
 
-    // ② ドライバー・移動：準備タブの①の下に、選んでいる日付（S.boardDate）で共通モジュールを読み込んで描画する。
+    // ② ドライバー・移動：選んでいる日付（S.boardDate）で共通モジュールを読み込んで描画する。
     // board の idToken で getOperatorBoard を呼ぶ（operator と同じ API）。失敗時はモジュールが枠内に案内を出す。
+    // 表示（hidden）は applyPrepMode が一元管理する。読み込みは②を初めて開いたとき／日付が変わって②が開いているとき。
     function loadDriverSection(silent) {
       var sec = document.getElementById('prep-driver-section');
       if (!sec || !window.OperatorBoard || !OperatorBoard.load) return Promise.resolve();
-      sec.hidden = false;
-      return OperatorBoard.load(S.boardDate);
+      S.driverSectionLoaded = true;
+      return Promise.resolve(OperatorBoard.load(S.boardDate)).then(function (r) {
+        updatePrepModeFlag();
+        return r;
+      });
+    }
+
+    // 準備タブの切り替え（①清掃員アサイン／②ドライバー・移動）。選んだ側だけを表示する。
+    // 選んだ側は画面内の変数 S.prepMode で持つ（URL には出さない）。②は初めて開いたときだけ読み込む。
+    // ①↔②を切り替えても②の下書きは消さない（OperatorBoard の下書きはそのまま保つ）。
+    function applyPrepMode() {
+      var mode = (S.prepMode === '2') ? '2' : '1';
+      var b1 = document.getElementById('btn-prep-mode-1');
+      var b2 = document.getElementById('btn-prep-mode-2');
+      var m1 = document.getElementById('prep-mode-1');
+      var sec = document.getElementById('prep-driver-section');
+      if (b1) { b1.classList.toggle('active', mode === '1'); b1.setAttribute('aria-pressed', mode === '1' ? 'true' : 'false'); }
+      if (b2) { b2.classList.toggle('active', mode === '2'); b2.setAttribute('aria-pressed', mode === '2' ? 'true' : 'false'); }
+      if (m1)  m1.hidden  = (mode === '2');   // ②のとき①（物件の一覧ほか）は出さない
+      if (sec) sec.hidden = (mode !== '2');   // ①のとき②（車の列）は出さない
+      if (mode === '2' && !S.driverSectionLoaded) loadDriverSection();   // ②は初回だけ読み込む
+      updatePrepModeFlag();
+    }
+
+    // ②に未反映の下書き（運転者・同乗の清掃員・移動・車の追加外し）があれば、切り替えボタンの②に「未反映」の印を出す。
+    function updatePrepModeFlag() {
+      var flag = document.getElementById('prep-mode-2-flag');
+      if (!flag) return;
+      var has = !!(window.OperatorBoard && OperatorBoard.hasUnreflected_ && OperatorBoard.hasUnreflected_());
+      flag.hidden = !has;
     }
 
     // ── 今後の清掃予定タブ ────────────────────────────────────────────
@@ -5975,7 +6065,7 @@
           }
           if (tab === 'schedule') {
             if (Date.now() - S.scheduleFetchedAt >= FRESH_MS) loadScheduleTab();
-            loadDriverSection();   // ②（ドライバー・移動）を①の下に出す
+            applyPrepMode();   // ①/②の表示を反映（②は初めて開いたときだけ読み込む）
             startBoardTimer();
           }
           if (tab === 'busy') {
@@ -6219,8 +6309,17 @@
         } else {
           loadScheduleTab();
         }
-        loadDriverSection();   // ②（ドライバー・移動）も選んだ日付で読み直す
+        // ②（ドライバー・移動）：開いている側だけ読み直す（②は今の追従の動作のまま）。
+        // ②が開いていなければ、次に②を開いたとき新しい日付で読む。
+        if (S.prepMode === '2') loadDriverSection();
+        else S.driverSectionLoaded = false;
       });
+
+      // 準備タブの切り替え（①清掃員アサイン／②ドライバー・移動）。②の下書きは切り替えても残す。
+      var _bPrep1 = document.getElementById('btn-prep-mode-1');
+      var _bPrep2 = document.getElementById('btn-prep-mode-2');
+      if (_bPrep1) _bPrep1.addEventListener('click', function() { S.prepMode = '1'; applyPrepMode(); });
+      if (_bPrep2) _bPrep2.addEventListener('click', function() { S.prepMode = '2'; applyPrepMode(); });
 
       // タスク登録モーダル内部イベント
       document.getElementById('task-content').addEventListener('input', function() {
@@ -6648,7 +6747,9 @@
           mount:       document.getElementById('timeline'),
           getIdToken:  function () { return S.idToken; },
           apiBase:     CFG.GAS_API_URL,
-          onAfterSave: function () { return loadDriverSection(true); }
+          onAfterSave: function () { return loadDriverSection(true); },
+          // ②の下書きが変わるたびに、切り替えボタンの②の「未反映」印を更新する。
+          onDraftChange: function () { updatePrepModeFlag(); }
         });
         document.getElementById('sheet-backdrop').addEventListener('click', function (e) {
           if (e.target === document.getElementById('sheet-backdrop')) OperatorBoard.closeSheet();
