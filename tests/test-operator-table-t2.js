@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
+const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
 const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
 assert.ok(m, 'インライン script が見つからない');
 const mod = { exports: {} };
@@ -163,13 +164,13 @@ test('ドラッグ（車テーブル）のコードは削除した', function ()
 test('ギャップは小さな「＋」だけ（A→B の候補プレビュー文・連結は出さない）', function () {
   assert.ok(html.indexOf('＋ ここに追加') < 0, '旧「＋ ここに追加」が残っている');
   assert.ok(html.indexOf('tl-conn-move') < 0, 'ギャップの移動プレビュー（tl-conn-move）が残っている');
-  assert.ok(/className = 'tl-add-gap'; add\.textContent = '＋'/.test(html), 'ギャップの「＋」ボタン');
+  assert.ok(/className = 'tl-add-gap'; add\.textContent = '＋'/.test(htmlBoard), 'ギャップの「＋」ボタン');
 });
 test('番号入力・下書き帯・候補チップ/プールの UI 部品がある', function () {
-  assert.ok(/class="tl-num"|className = 'tl-num'|\.tl-num\b/.test(html), '順番の番号入力（tl-num）');
-  assert.ok(html.indexOf('id="draft-bar"') >= 0 && /\.draft-bar\b/.test(html), '下書き帯（draft-bar）');
-  assert.ok(/\.chip\b/.test(html) && html.indexOf('pool-pick') >= 0, 'エリアチップ＋候補（pool-pick）');
-  assert.ok(html.indexOf('function openMovePool_') >= 0, '候補プールを開く openMovePool_');
+  assert.ok(/class="tl-num"|className = 'tl-num'|\.tl-num\b/.test(htmlBoard), '順番の番号入力（tl-num）');
+  assert.ok(htmlBoard.indexOf('id="draft-bar"') >= 0 && /\.draft-bar\b/.test(htmlBoard), '下書き帯（draft-bar）');
+  assert.ok(/\.chip\b/.test(htmlBoard) && htmlBoard.indexOf('pool-pick') >= 0, 'エリアチップ＋候補（pool-pick）');
+  assert.ok(htmlBoard.indexOf('function openMovePool_') >= 0, '候補プールを開く openMovePool_');
 });
 test('T2 の純関数を export している', function () {
   ['haversineKm_', 'geoOf_', 'buildDraftFromTimeline_', 'draftPlace_', 'draftReorder_', 'draftRemoveKey_',

@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
+const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
 const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
 assert.ok(m, 'インライン script が見つからない');
 const mod = { exports: {} };
@@ -174,13 +175,13 @@ console.log('\nT3-D/E：本番経路（フェイク fetch）＋二重送信の�
 })();
 
 test('実ファイル契約：保存中はボタン無効・二重送信ガード・成功/競合/失敗の分岐', function () {
-  assert.ok(/doReflect_/.test(html), 'doReflect_ を結線');
-  assert.ok(/if \(S\.saving/.test(html), '保存中は二重送信しない');
-  assert.ok(/S\.saving \? ' disabled'/.test(html) || /id="draft-reflect"'? \+ \(S\.saving/.test(html), '保存中はボタン無効');
-  assert.ok(html.indexOf('saveOperatorBatch(S.viewDate, payload, tokens') >= 0, '反映で saveOperatorBatch を1回（選んだ日付 viewDate で）');
-  assert.ok(/error === 'conflict'/.test(html) && /最新を読み込みます/.test(html), '競合は最新を読み直す');
-  assert.ok(/通信に失敗しました。下書きは残ります/.test(html), '失敗時は下書きを残して再試行');
-  assert.ok(html.indexOf('draftChangeSummary_(S.draft, S.baseline)') >= 0 && /反映します：追加/.test(html), '送る前に件数を確認');
+  assert.ok(/doReflect_/.test(htmlBoard), 'doReflect_ を結線');
+  assert.ok(/if \(S\.saving/.test(htmlBoard), '保存中は二重送信しない');
+  assert.ok(/S\.saving \? ' disabled'/.test(htmlBoard) || /id="draft-reflect"'? \+ \(S\.saving/.test(htmlBoard), '保存中はボタン無効');
+  assert.ok(htmlBoard.indexOf('saveOperatorBatch(S.viewDate, payload, tokens') >= 0, '反映で saveOperatorBatch を1回（選んだ日付 viewDate で）');
+  assert.ok(/error === 'conflict'/.test(htmlBoard) && /最新を読み込みます/.test(htmlBoard), '競合は最新を読み直す');
+  assert.ok(/通信に失敗しました。下書きは残ります/.test(htmlBoard), '失敗時は下書きを残して再試行');
+  assert.ok(htmlBoard.indexOf('draftChangeSummary_(S.draft, S.baseline)') >= 0 && /反映します：追加/.test(htmlBoard), '送る前に件数を確認');
 });
 
 mockTests().then(function () {

@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
+const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
 const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
 assert.ok(m, 'インライン script が見つからない');
 const mod = { exports: {} };
@@ -107,8 +108,8 @@ function runFetchTests() {
 // ── やること1：ボタン名の統一（表示文言）────────────────────────────────
 console.log('\nやること1：ボタン名の統一');
 test('見出しの3ボタンは「＋清掃員」「＋移動タスク」（新しい名前）', function () {
-  assert.ok(/carryBtn\.textContent\s*=\s*'＋清掃員'/.test(html), '乗せる人 → ＋清掃員');
-  assert.ok(/addBtn\.textContent\s*=\s*'＋移動タスク'/.test(html), '＋候補 → ＋移動タスク');
+  assert.ok(/carryBtn\.textContent\s*=\s*'＋清掃員'/.test(htmlBoard), '乗せる人 → ＋清掃員');
+  assert.ok(/addBtn\.textContent\s*=\s*'＋移動タスク'/.test(htmlBoard), '＋候補 → ＋移動タスク');
 });
 test('古いボタン名「🧍乗せる人」「＋候補」は表示文言に残っていない', function () {
   assert.ok(!/🧍乗せる人/.test(html), '🧍乗せる人 を消す');
@@ -147,10 +148,10 @@ test('狭い幅のメディアクエリで3ボタンを見出しの下へ回す'
 // ── やること4：並び順ボタンの markup ─────────────────────────────────────
 console.log('\nやること4：並び順ボタン ◀ ▶ の markup');
 test('見出しに ◀ ▶ のボタンがあり、両端は disabled になる', function () {
-  assert.ok(/veh-move-left[\s\S]*?◀/.test(html), '◀（左へ）ボタン');
-  assert.ok(/veh-move-right[\s\S]*?▶/.test(html), '▶（右へ）ボタン');
-  assert.ok(/idx <= 0 \? ' disabled'/.test(html), '左端は左を無効');
-  assert.ok(/idx >= total - 1 \? ' disabled'/.test(html), '右端は右を無効');
+  assert.ok(/veh-move-left[\s\S]*?◀/.test(htmlBoard), '◀（左へ）ボタン');
+  assert.ok(/veh-move-right[\s\S]*?▶/.test(htmlBoard), '▶（右へ）ボタン');
+  assert.ok(/idx <= 0 \? ' disabled'/.test(htmlBoard), '左端は左を無効');
+  assert.ok(/idx >= total - 1 \? ' disabled'/.test(htmlBoard), '右端は右を無効');
 });
 
 runFetchTests().then(function () {
