@@ -3921,8 +3921,8 @@
                     '<span class="task-date-label">' + esc(taskDateLabel) + '</span>' +
                     (expired ? '<span class="task-expired-label">期限切れ</span>' : '') +
                   '</div>' +
-                  '<div class="task-content">' + (t.type === 'CARRY' ? '📦 ' : '') + esc(t.content) + '</div>' +
-                  (t.photoRequired ? '<div class="task-photo-tag">📷 写真必要</div>' : '') +
+                  '<div class="task-content">' + esc(t.content) + '</div>' +
+                  (t.photoRequired ? '<div class="task-photo-tag">写真必要</div>' : '') +
                   '<div class="task-actions">' +
                     '<button class="btn-task-done" data-sched-tid="' + esc(t.taskId) + '" data-sched-prop="' + pnEsc + '">完了</button>' +
                     '<button class="btn-task-cancel" data-sched-tid="' + esc(t.taskId) + '" data-sched-prop="' + pnEsc + '">取消</button>' +
@@ -4358,7 +4358,7 @@
         var withTxt = (v.members && v.members.length)
           ? ' ｜' + v.members.map(function(m) { return esc(m); }).join('･')
           : '';
-        return '🚗' + slotLbl + ' ' + esc(v.vehicleName) + '（' + role + '）' + withTxt;
+        return slotLbl + ' ' + esc(v.vehicleName) + '（' + role + '）' + withTxt;
       });
       return '<div class="prog-veh-chip">' +
         parts.join('<span class="prog-veh-sep">/</span>') + '</div>';
@@ -5551,8 +5551,8 @@
             '<span class="task-date-label">' + esc(dateLabel) + '</span>' +
             (expired ? '<span class="task-expired-label">期限切れ</span>' : '') +
           '</div>' +
-          '<div class="task-content">' + (t.type === 'CARRY' ? '📦 ' : '') + esc(t.content) + '</div>' +
-          (t.photoRequired ? '<div class="task-photo-tag">📷 写真必要</div>' : '') +
+          '<div class="task-content">' + esc(t.content) + '</div>' +
+          (t.photoRequired ? '<div class="task-photo-tag">写真必要</div>' : '') +
           '<div class="task-actions">' +
             '<button class="btn-task-done"   data-tid="' + esc(t.taskId) + '" data-prop="' + esc(propName) + '">完了</button>' +
             '<button class="btn-task-cancel" data-tid="' + esc(t.taskId) + '" data-prop="' + esc(propName) + '">取消</button>' +
