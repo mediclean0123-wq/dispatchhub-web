@@ -224,7 +224,17 @@
     .tl-col.is-editing .veh-head { background: #e9f8ef; }
     .tl-col .veh-name { font-size: 0.82rem; }
     .tl-col .veh-driver { font-size: 0.8rem; }
-    .veh-acts { margin-left: auto; display: flex; gap: 0.2rem; }
+    /* 並び順の ◀ ▶（Vehicles.SortOrder を入れ替える）。見出しの左端。 */
+    .veh-order { flex: 0 0 auto; display: flex; gap: 0.15rem; }
+    .veh-move {
+      border: 1px solid var(--border); background: #fff; color: var(--blue);
+      border-radius: 6px; min-width: 1.5rem; min-height: 1.5rem; font-size: 0.82rem; line-height: 1;
+      padding: 0; cursor: pointer;
+    }
+    .veh-move:active { background: #eef4ff; border-color: var(--blue); }
+    .veh-move:disabled { opacity: 0.3; cursor: default; }
+    /* 見出しの3ボタン（＋清掃員・＋移動タスク・車を外す）はスマホの狭い列でも折り返して全部見せる。 */
+    .veh-acts { margin-left: auto; display: flex; gap: 0.2rem; flex-wrap: wrap; justify-content: flex-end; }
     .col-carry-btn, .col-add-btn {
       border: 1px solid var(--green); background: #fff; color: var(--green);
       border-radius: 999px; padding: 0.14rem 0.4rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; white-space: nowrap;
@@ -232,6 +242,10 @@
     .col-remove-veh-btn {
       border: 1px solid var(--red); background: #fff; color: var(--red);
       border-radius: 999px; padding: 0.14rem 0.4rem; font-size: 0.78rem; cursor: pointer; white-space: nowrap;
+    }
+    /* スマホ幅（約390px＝列が 40vw で狭い）：3ボタンを見出しの下に1行に回し、折り返して全部見切れないようにする。 */
+    @media (max-width: 430px) {
+      .tl-col .veh-acts { flex-basis: 100%; margin-left: 0; justify-content: flex-start; }
     }
     /* 車の追加・外す予定（未反映）の帯 */
     .vehicle-ops-bar { margin: 0.4rem 0.5rem 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
@@ -621,7 +635,7 @@
           <button type="button" class="date-opt" data-day="0">今日</button>
           <button type="button" class="date-opt" data-day="1">明日</button>
         </div>
-        <span class="prep-badge" id="prep-badge" hidden>🌙 明日の準備</span>
+        <span class="prep-badge" id="prep-badge" hidden>明日の準備</span>
         <span class="date-label" id="date-label"></span>
       </div>
     </div>
@@ -639,7 +653,7 @@
         <span class="step-no">①</span><span class="step-label">清掃員</span>
       </button>
       <span class="step-sep" aria-hidden="true">›</span>
-      <button type="button" class="step" data-step="2" title="② ドライバー・移動（運転者・乗せる人・移動タスク）">
+      <button type="button" class="step" data-step="2" title="② ドライバー・移動（運転者・乗せる清掃員・移動タスク）">
         <span class="step-no">②</span><span class="step-label">ドライバー・移動</span>
       </button>
     </div>
@@ -648,7 +662,7 @@
     <div class="lane" id="lane-vehicles">
       <!-- ②ドライバー・移動の入口の案内。 -->
       <div class="step2-hint" id="step2-hint" hidden>
-        <b>② ドライバー・移動</b>：車の見出しの<b>運転者名をタップ</b>すると運転する人を変えられます。<b>🧍乗せる人</b>で同乗の清掃員を、<b>＋候補</b>で移動タスクを足し、番号で並べ替えて<b>反映</b>します。
+        <b>② ドライバー・移動</b>：車の見出しの<b>運転者名をタップ</b>すると運転する人を変えられます。<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動タスクを足し、番号で並べ替えて<b>反映</b>します。車の見出しの<b>◀ ▶</b>で車の並び順を変えられます。
       </div>
       <!-- 車の切り替えタブは隠し（列を横並びにするので不要）。「前日から初期値」ボタンだけ残す -->
       <div class="car-tabs" id="car-tabs"></div>
@@ -669,7 +683,7 @@
   <!-- 下部バー -->
   <!-- 下部バー：変更履歴（モックのみ）。電話指示ボタンは廃止（動きの追加は「＋候補」から） -->
   <div class="bottombar" id="bottombar" hidden>
-    <button class="btn-history" id="btn-history" hidden>🕒 変更履歴</button>
+    <button class="btn-history" id="btn-history" hidden>変更履歴</button>
   </div>
 
   <!-- シート（汎用コンテナ） -->
@@ -805,6 +819,12 @@
     getAddCandidates: function (date, vehicleId, assignments) {
       if (USE_MOCK) return Mock.getOperatorAddCandidates(date, vehicleId, assignments);
       return this._call({ action: 'getOperatorAddCandidates', date: date, vehicleId: vehicleId, assignments: assignments });
+    },
+    // 車の並び順（Vehicles.SortOrder だけを書く・全順序を受ける・権限 canUseOperator_）。契約 2026-12-10-transport-by-vehicle §やること3
+    //  order＝表示したい順の vehicleId 配列。応答 {ok:true, applied, vehicles}（vehicles は SortOrder 順）。
+    saveVehicleOrder: function (order) {
+      if (USE_MOCK) return Mock.saveVehicleOrder(order);
+      return this._call({ action: 'saveVehicleOrder', order: order });
     }
   };
 
@@ -1653,6 +1673,21 @@
         type:      String(v.type == null ? '' : v.type).trim().toUpperCase()
       };
     }).filter(function (v) { return v.vehicleId; });
+  }
+
+  // タイムライン（レーン）の表示順の vehicleId 配列（並び順 ◀ ▶・saveVehicleOrder に渡す「全順序」）。
+  function vehicleOrderIds_(timeline) {
+    return (timeline || []).map(function (c) { return String(c && c.vehicleId || '').trim(); }).filter(Boolean);
+  }
+
+  // 位置 idx の要素を隣と入れ替えた新しい配列を返す（dir=-1 左／+1 右）。端より外・dir=0 は null。
+  // 元の配列は壊さない。レーン（timeline）も並び順 ID 配列も同じやり方で入れ替えるために位置で扱う。
+  function swapAdjacent_(arr, idx, dir) {
+    var list = (arr || []).slice();
+    var j = idx + (dir < 0 ? -1 : 1);
+    if (!dir || idx < 0 || idx >= list.length || j < 0 || j >= list.length) return null;
+    var tmp = list[idx]; list[idx] = list[j]; list[j] = tmp;
+    return list;
   }
 
   // 「＋ 車を追加」で選べる車（vehicleMaster から、今その日に出ていない所有車＋タイムズ枠）。
@@ -2641,7 +2676,7 @@
     // ツールバー：「前日から初期値」＋「車を追加」（車が0台でも追加はできるよう、ここで必ず出す）。
     var initBtn = document.createElement('button');
     initBtn.type = 'button'; initBtn.className = 'car-tab tl-init-btn';
-    initBtn.textContent = '🗓 前日から初期値';
+    initBtn.textContent = '前日から初期値';
     initBtn.addEventListener('click', doInitTimeline);
     tabs.appendChild(initBtn);
     var addVehBtn = document.createElement('button');
@@ -2657,7 +2692,7 @@
       S.editDriver = cols[0].vehicleId;
     }
     var refMap = stopRefMap_(b);
-    cols.forEach(function (col) { root.appendChild(renderTimelineColumn(col, refMap)); });
+    cols.forEach(function (col, idx) { root.appendChild(renderTimelineColumn(col, refMap, idx, cols.length)); });
   }
 
   // 追加・外す予定（S.vehicleOps）の帯。1件ずつ「×」で取り消せる。空なら隠す。反映で確定する。
@@ -2692,7 +2727,7 @@
     var list = avail.length ? avail.map(function (v) {
       var typeLabel = (v.type === 'CARSHARE') ? 'タイムズ' : '所有車';
       return '<button class="driver-pick" data-vid="' + esc(v.vehicleId) + '" data-type="' + esc(v.type) + '">' +
-        '🚗 ' + esc(v.name || v.vehicleId) + '<span class="veh-id">' + esc(typeLabel) + '</span></button>';
+        esc(v.name || v.vehicleId) + '<span class="veh-id">' + esc(typeLabel) + '</span></button>';
     }).join('') : '<div class="lane-empty">追加できる車がありません（すべて出ています）</div>';
     openSheet(
       '<div class="sheet-head"><div class="sheet-title">＋ その日の車を追加</div>' +
@@ -2728,6 +2763,38 @@
     if (col.vehicleId === 'CARSHARE' && label) op.carshareLabel = label;
     addVehicleOp_(op);
     toast('外す予定にしました（反映で確定）');
+  }
+
+  // 車の見出しの ◀ ▶：位置 idx のレーンを隣と入れ替え、Vehicles.SortOrder を saveVehicleOrder で保存する。
+  //  並び順は Vehicles.SortOrder が正（日ごとには変えない）。下書き（運転者・移動タスク）とは別＝すぐ保存する。
+  //  画面は先に入れ替えて見せ（楽観）、保存に失敗したら元の順へ戻す。CARSHARE 等 Vehicles に無い車はサーバーが無視する。
+  function moveVehicle_(idx, dir) {
+    if (!S.model || !Array.isArray(S.model.timeline)) return;
+    var prev = S.model.timeline;
+    var next = swapAdjacent_(prev, idx, dir);
+    if (!next) return;                       // 端より外＝動かせない
+    if (S._savingOrder) return;              // 連打の二重送信を防ぐ
+    S._savingOrder = true;
+    S.model.timeline = next;                 // 楽観：先に入れ替えて見せる
+    renderTimeline(S.model); renderDraftBar_();
+    var order = vehicleOrderIds_(next);      // 全順序の vehicleId 配列（契約：saveVehicleOrder.order）
+    OperatorApi.saveVehicleOrder(order).then(function (res) {
+      S._savingOrder = false;
+      if (!res || !res.ok) {
+        S.model.timeline = prev;             // 失敗＝元の順へ戻す
+        renderTimeline(S.model); renderDraftBar_();
+        toast('並び順を保存できませんでした', 'error');
+        return;
+      }
+      // 更新後の選べる車の一覧（SortOrder 順）で vehicleMaster をそろえる（レーンは入れ替えた順のまま＝SortOrder 順）。
+      if (Array.isArray(res.vehicles)) S.model.vehicleMaster = normalizeVehicleMaster_(res.vehicles);
+      toast('並び順を保存しました');
+    }).catch(function () {
+      S._savingOrder = false;
+      S.model.timeline = prev;
+      renderTimeline(S.model); renderDraftBar_();
+      toast('通信エラー（並び順）', 'error');
+    });
   }
 
   // 前日ボードの初期値（auto の配置）をアンカーとして取り込み、saveTaskLink／saveTransportLeg で確定する。
@@ -2838,11 +2905,11 @@
     var choices = driverChoices_((S.model && S.model.driverCandidates) || [], cur);
     var list = choices.length ? choices.map(function (d) {
       return '<button class="driver-pick' + (d.current ? ' current' : '') + '" data-driver="' + esc(d.name) + '">' +
-        '🧑‍✈️ ' + esc(d.name) + (d.current ? '<span class="driver-now">今</span>' : '') + '</button>';
+        esc(d.name) + (d.current ? '<span class="driver-now">今</span>' : '') + '</button>';
     }).join('') : '<div class="lane-empty">運転できる人がいません</div>';
     var vl = vehicleLabelParts_(col);
     openSheet(
-      '<div class="sheet-head"><div class="sheet-title">🚗 ' + esc(vl.primary) + ' の運転者</div>' +
+      '<div class="sheet-head"><div class="sheet-title">' + esc(vl.primary) + ' の運転者</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
       '<div class="sheet-sub">運転する人を選びます（運転できる人の一覧）。反映で保存します。</div>' +
       '<div class="driver-list">' + list + '</div>');
@@ -2865,7 +2932,7 @@
   // 下書きを変えたあとの再描画（列の番号・未反映バッジ・下書き帯を更新）。保存はしない（T3）。
   function afterDraftChange_() { renderTimeline(S.model); renderDraftBar_(); }
 
-  function renderTimelineColumn(col, refMap) {
+  function renderTimelineColumn(col, refMap, idx, total) {
     var vid = col.vehicleId;
     var wrap = document.createElement('div');
     wrap.className = 'tl-col' + (vid === S.editDriver ? ' is-editing' : '');
@@ -2876,22 +2943,32 @@
     var vlabel = vehicleLabelParts_(col);
     var effDriver = effectiveDriverOf_(vid) || col.driver || '';
     var pending = vehiclePending_(vid);
-    head.innerHTML = '<span class="veh-name">🚗 ' + esc(vlabel.primary) +
+    // 並び順の ◀ ▶（レーンを入れ替えて Vehicles.SortOrder を保存する。両端は無効）。位置（idx）で扱う。
+    head.innerHTML = '<span class="veh-order">' +
+      '<button type="button" class="veh-move veh-move-left" title="左へ（並び順を前に）" aria-label="左へ"' + (idx <= 0 ? ' disabled' : '') + '>◀</button>' +
+      '<button type="button" class="veh-move veh-move-right" title="右へ（並び順を後ろに）" aria-label="右へ"' + (idx < 0 || idx >= total - 1 ? ' disabled' : '') + '>▶</button>' +
+      '</span>' +
+      '<span class="veh-name">' + esc(vlabel.primary) +
       (vlabel.aux ? '<span class="veh-id">' + esc(vlabel.aux) + '</span>' : '') + '</span>' +
-      '<span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人・乗せる人を変える">' +
+      '<span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人・乗せる清掃員を変える">' +
       '<span class="driver-val">' + esc(effDriver || '未定') + '</span>' +
       (pending ? '<span class="veh-unsaved">未反映</span>' : '') +
       '<span class="driver-caret" aria-hidden="true">▾</span></span>';
+    // ◀ ▶ → 隣の車と入れ替えて saveVehicleOrder で保存（見出しの他のタップには伝播させない）。
+    var leftBtn = head.querySelector('.veh-move-left');
+    if (leftBtn) leftBtn.addEventListener('click', function (e) { e.stopPropagation(); moveVehicle_(idx, -1); });
+    var rightBtn = head.querySelector('.veh-move-right');
+    if (rightBtn) rightBtn.addEventListener('click', function (e) { e.stopPropagation(); moveVehicle_(idx, 1); });
     // 見出しの運転者名タップ → 運転する人の一覧（setVehicleDriver_ で変更）。
     var drvEl = head.querySelector('.veh-driver');
     if (drvEl) drvEl.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openDriverPicker_(col); });
     var acts = document.createElement('span');
     acts.className = 'veh-acts';
     var carryBtn = document.createElement('button');
-    carryBtn.type = 'button'; carryBtn.className = 'col-carry-btn'; carryBtn.textContent = '🧍乗せる人';
+    carryBtn.type = 'button'; carryBtn.className = 'col-carry-btn'; carryBtn.textContent = '＋清掃員';
     carryBtn.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openCarrySheet_(col); });
     var addBtn = document.createElement('button');
-    addBtn.type = 'button'; addBtn.className = 'col-add-btn'; addBtn.textContent = '＋候補';
+    addBtn.type = 'button'; addBtn.className = 'col-add-btn'; addBtn.textContent = '＋移動タスク';
     addBtn.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openMovePool_(col, null); });
     var removeBtn = document.createElement('button');
     removeBtn.type = 'button'; removeBtn.className = 'col-remove-veh-btn'; removeBtn.textContent = '車を外す';
@@ -2906,7 +2983,7 @@
     list.className = 'tl-items';
     var keys = (S.draft && S.draft.columns[vid]) || [];
     if (!keys.length) {
-      var e = document.createElement('div'); e.className = 'lane-empty'; e.textContent = '（＋候補から入れる）';
+      var e = document.createElement('div'); e.className = 'lane-empty'; e.textContent = '（＋移動タスクから入れる）';
       list.appendChild(e);
     }
     // ギャップ（＝挿入位置）に小さな「＋」だけを置く（T1 修正：A→B の候補表示は出さない）。
@@ -2925,7 +3002,7 @@
     g.className = 'tl-gap';
     var add = document.createElement('button');
     add.type = 'button'; add.className = 'tl-add-gap'; add.textContent = '＋';
-    add.setAttribute('aria-label', 'ここに候補を入れる');
+    add.setAttribute('aria-label', 'ここに移動タスクを入れる');
     add.addEventListener('click', function () { selectDriver_(col.vehicleId); openMovePool_(col, position); });
     g.appendChild(add);
     return g;
@@ -3027,8 +3104,8 @@
     if (S.lane !== 'vehicles' || (!diff.dirty && dcount === 0 && !showUndo)) { bar.hidden = true; bar.innerHTML = ''; return; }
     bar.hidden = false;
     bar.innerHTML =
-      '<span class="draft-bar-text">📝 未反映 ' + (diff.count + dcount) + ' 件</span>' +
-      (showUndo ? '<button class="draft-undo" id="draft-undo">↩ 元に戻す</button>' : '') +
+      '<span class="draft-bar-text">未反映 ' + (diff.count + dcount) + ' 件</span>' +
+      (showUndo ? '<button class="draft-undo" id="draft-undo">元に戻す</button>' : '') +
       '<button class="draft-reflect" id="draft-reflect" title="他の画面・LINE に流す"' + (S.saving ? ' disabled' : '') + '>' + (S.saving ? '反映中…' : '反映') + '</button>' +
       '<button class="draft-discard" id="draft-discard"' + (S.saving ? ' disabled' : '') + '>破棄</button>';
     if (showUndo) $('draft-undo').addEventListener('click', function () {
@@ -3134,17 +3211,17 @@
       cleaners.map(function (n) {
         return '<button class="chip' + (S.poolCleaner === n ? ' active' : '') + '" data-cleaner="' + esc(n) + '">' + esc(n) + '</button>';
       }).join('');
-    var mode = (insertPosition == null) ? '決めたい順にタップ＝1,2,3…' : 'ここに入れる候補をタップ';
+    var mode = (insertPosition == null) ? '決めたい順にタップ＝1,2,3…' : 'ここに入れる移動タスクをタップ';
     openSheet(
-      '<div class="sheet-head"><div class="sheet-title">🧭 ' + esc(vid) + ' の候補（' + esc(col.driver || '未定') + '）</div>' +
+      '<div class="sheet-head"><div class="sheet-title">' + esc(vid) + ' の移動タスク（' + esc(col.driver || '未定') + '）</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
       '<div class="sheet-sub">' + esc(mode) + '。清掃員ごと・清掃順（倉庫→1件目…）。「今：○○」は他の列にある移動。</div>' +
       '<div class="chip-row" id="pool-chips">' + chips + '</div>' +
       '<div id="pool-list"></div>' +
       '<div class="sheet-sec-title">そのほかの追加（すぐ保存）</div>' +
       '<div class="opt-grid">' +
-      '<button class="opt-btn" id="pick-supply">🧺 リネン搬入</button>' +
-      '<button class="opt-btn" id="pick-return">🏭 倉庫に戻る</button>' +
+      '<button class="opt-btn" id="pick-supply">リネン搬入</button>' +
+      '<button class="opt-btn" id="pick-return">倉庫に戻る</button>' +
       '</div>');
     $('x').addEventListener('click', closeSheet);
 
@@ -3164,7 +3241,7 @@
       return groupCandsByCleaner_(cands).map(function (g) {
         var headDot = cleanerColor_(g.cleaner);
         return '<div class="pool-group"><div class="pool-cleaner-head">' +
-          (headDot ? '<span class="cname-dot" style="background:' + headDot + '"></span>' : '') + '👷 ' + esc(g.cleaner) + '</div>' +
+          (headDot ? '<span class="cname-dot" style="background:' + headDot + '"></span>' : '') + esc(g.cleaner) + '</div>' +
           g.items.map(function (c) { return rowHtml(c); }).join('') + '</div>';
       }).join('');
     }
@@ -3177,7 +3254,7 @@
         html = '<div class="lane-empty">候補はありません</div>';
       } else {
         var both = part.mine.length && part.others.length;
-        if (part.mine.length) html += (both ? '<div class="pool-section-head">🚗 ' + esc(col.driver || 'この車') + ' が乗せる清掃員</div>' : '') + sectionHtml(part.mine);
+        if (part.mine.length) html += (both ? '<div class="pool-section-head">' + esc(col.driver || 'この車') + ' が乗せる清掃員</div>' : '') + sectionHtml(part.mine);
         if (part.others.length) html += '<div class="pool-section-head other">他のドライバーの担当</div>' + sectionHtml(part.others);
       }
       $('pool-list').innerHTML = html;
@@ -3237,10 +3314,10 @@
       var carrier = carrierMap[n] || '';
       var note = (carrier && carrier !== col.driver) ? '<span class="pool-owner">今：' + esc(carrier) + '</span>' : '';
       return '<label class="carry-row"><input type="checkbox" class="carry-cb" value="' + esc(n) + '"' + (cur[n] ? ' checked' : '') + '>' +
-        '<span class="carry-name">👷 ' + esc(n) + '</span>' + note + '</label>';
+        '<span class="carry-name">' + esc(n) + '</span>' + note + '</label>';
     }).join('') : '<div class="lane-empty">当日の清掃員がいません</div>';
     openSheet(
-      '<div class="sheet-head"><div class="sheet-title">🧍 ' + esc(vid) + ' が乗せる人</div>' +
+      '<div class="sheet-head"><div class="sheet-title">' + esc(vid) + ' に乗せる清掃員</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
       '<div class="sheet-sub">乗せる清掃員を選ぶと、その人の移動（倉庫→1件目…）が下書きに入ります（2人以上は交互）。</div>' +
       '<div class="carry-list">' + list + '</div>' +
@@ -3252,7 +3329,7 @@
       applyCarry_(col, chosen);
       closeSheet();
       afterDraftChange_();
-      toast(chosen.length ? (chosen.join('・') + ' を乗せる人にしました') : '乗せる人をなしにしました');
+      toast(chosen.length ? (chosen.join('・') + ' を乗せる清掃員にしました') : '乗せる清掃員をなしにしました');
     });
   }
   // 乗せる清掃員を確定：S.carry を更新し、その人たちの移動を交互に下書きへ入れる（別列のものは移す＝戻せる）。
@@ -3288,7 +3365,7 @@
     if (legRow) cur = String(legRow.driver || '').trim();
     if (cur && drivers.indexOf(cur) < 0) drivers.unshift(cur);
     var html =
-      '<div class="sheet-head"><div class="sheet-title">🧭 清掃員の移動</div>' +
+      '<div class="sheet-head"><div class="sheet-title">清掃員の移動</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
       '<div class="sheet-sub">' + esc(it.cardText || '') + '</div>' +
       '<div class="field-label">担当ドライバー</div>' +
@@ -3315,7 +3392,7 @@
     var curReason = isEdit ? String(editItem.returnReason || '') : '';
     var curMemo   = isEdit ? String(editItem.returnReasonMemo || '') : '';
     var html =
-      '<div class="sheet-head"><div class="sheet-title">🏭 倉庫に戻る' + (isEdit ? '（理由を選び直す）' : '') + '</div>' +
+      '<div class="sheet-head"><div class="sheet-title">倉庫に戻る' + (isEdit ? '（理由を選び直す）' : '') + '</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
       '<div class="sheet-sub">戻る理由を1つ選びます。</div>' +
       '<div class="sheet-sec-title">理由</div><div class="opt-grid" id="wr-reasons">' +
@@ -3365,7 +3442,7 @@
             return '<button class="cand-item cand-pick" data-i="' + i + '">' +
               '<div class="cand-route">「' + esc(c.propertyCode || '') + '」へリネンを搬入</div></button>'; }).join('') + '</div>'
         : '<div class="lane-empty">搬入できる物件の候補はありません（清掃が終わった物件は出ません）</div>';
-      openSheet('<div class="sheet-head"><div class="sheet-title">🧺 リネン搬入を追加</div>' +
+      openSheet('<div class="sheet-head"><div class="sheet-title">リネン搬入を追加</div>' +
         '<button class="sheet-close" id="x">閉じる</button></div>' +
         '<div class="sheet-sub">まだ清掃が終わっていない物件だけ出ます。</div>' + listHtml);
       $('x').addEventListener('click', closeSheet);
@@ -3419,8 +3496,8 @@
       head.className = 'clane-head' + (lane.staff ? '' : ' unassigned');
       var laneDot = cleanerColor_(lane.staff || '');
       head.innerHTML = '<span>' + (lane.staff
-          ? (laneDot ? '<span class="cname-dot" style="background:' + laneDot + '"></span>' : '') + '👷 ' + esc(lane.staff)
-          : '❓ 未割当') + '</span>' +
+          ? (laneDot ? '<span class="cname-dot" style="background:' + laneDot + '"></span>' : '') + esc(lane.staff)
+          : '未割当') + '</span>' +
         '<span class="clane-count">' + lane.items.length + '件</span>';
       group.appendChild(head);
       lane.items.forEach(function (a, idx) { group.appendChild(renderCleanerCard(b, lane, a, idx)); });
@@ -3556,7 +3633,7 @@
 
   function openLegConfirmSheet(c) {
     var cands = c.candidates || [];
-    var html = '<div class="sheet-head"><div class="sheet-title">🔁 清掃員の移動を直しますか？</div>' +
+    var html = '<div class="sheet-head"><div class="sheet-title">清掃員の移動を直しますか？</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
       '<div class="sheet-sub">順番が変わりました。清掃員の移動（レッグ）の新しい案です。手で付けた移動は変えません。</div>' +
       '<div class="cand-list">' +
@@ -3711,7 +3788,7 @@
     };
 
     var html =
-      '<div class="sheet-head"><div class="sheet-title">' + (isEdit ? '動きを編集' : '📞 電話指示（動きを追加）') + '</div>' +
+      '<div class="sheet-head"><div class="sheet-title">' + (isEdit ? '動きを編集' : '電話指示（動きを追加）') + '</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div>' +
       '<div class="sheet-sub">対象と動きを選ぶだけ。LINE は送らず画面で共有します。</div>' +
 
@@ -3777,7 +3854,7 @@
   }
 
   function openHistorySheet() {
-    openSheet('<div class="sheet-head"><div class="sheet-title">🕒 変更履歴</div>' +
+    openSheet('<div class="sheet-head"><div class="sheet-title">変更履歴</div>' +
       '<button class="sheet-close" id="x">閉じる</button></div><div id="hist">読み込み中…</div>');
     $('x').addEventListener('click', closeSheet);
     Mock.getHistory().then(function (res) {
@@ -4372,6 +4449,31 @@
         var c = buildAddCandidates_(real);   // 未清掃は停車 status が完了でないもの（モック）
         return resolve({ ok: true, date: date, move: c.move, linen: c.linen, warehouseReturn: c.warehouseReturn, serverBuild: 'mock' });
       },
+      // 車の並び順（Vehicles.SortOrder だけを書く・全順序を受ける）。GAS の apiSaveVehicleOrder_ を模す。
+      //  order に無い車（CARSHARE・未指定）は現状維持＝末尾へ安定して残す。応答 vehicles は更新後の並び（SortOrder 順）。
+      saveVehicleOrder: function (order) {
+        if (!Array.isArray(order)) return resolve({ ok: false, error: 'bad_request' });
+        var s = ensure();
+        function rankOf(list) {
+          var rank = {};
+          list.forEach(function (v, i) { v = String(v == null ? '' : v).trim(); if (v && !(v in rank)) rank[v] = i; });
+          return rank;
+        }
+        function reorder(items) {   // vehicleId を order の位置で安定ソート（無い車は元の順で末尾）。
+          var rank = rankOf(order);
+          return items.map(function (it, i) { return { it: it, i: i }; }).sort(function (a, b) {
+            var ra = (String(a.it.vehicleId || '').trim() in rank) ? rank[String(a.it.vehicleId).trim()] : Infinity;
+            var rb = (String(b.it.vehicleId || '').trim() in rank) ? rank[String(b.it.vehicleId).trim()] : Infinity;
+            return ra !== rb ? ra - rb : a.i - b.i;
+          }).map(function (x) { return x.it; });
+        }
+        var beforeIds = VEHICLE_MASTER.map(function (v) { return v.vehicleId; }).join(',');
+        var reordered = reorder(VEHICLE_MASTER);
+        VEHICLE_MASTER.length = 0; reordered.forEach(function (v) { VEHICLE_MASTER.push(v); });
+        s.vehicles = reorder(s.vehicles);   // レーンの元（当日の車）も並べ替えて、再読込でも SortOrder 順にそろえる
+        var applied = (VEHICLE_MASTER.map(function (v) { return v.vehicleId; }).join(',') === beforeIds) ? 0 : VEHICLE_MASTER.length;
+        return resolve({ ok: true, applied: applied, vehicles: clone(VEHICLE_MASTER) });
+      },
       getHistory: function () {
         return resolve({ ok: true, items: [
           { actor: 'オペレーターP', target: '車A / 物件〔A01〕', action: '状態＝移動中 に変更', at: '08:12:40' },
@@ -4421,6 +4523,8 @@
       buildDriverChanges_: buildDriverChanges_,
       normalizeVehicleMaster_: normalizeVehicleMaster_,
       availableVehiclesToAdd_: availableVehiclesToAdd_,
+      vehicleOrderIds_: vehicleOrderIds_,
+      swapAdjacent_: swapAdjacent_,
       normalizeVehicleOp_: normalizeVehicleOp_,
       mergeVehicleChanges_: mergeVehicleChanges_,
       formatDriverWarning_: formatDriverWarning_,
