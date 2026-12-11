@@ -17,6 +17,8 @@ function test(name, fn) {
 }
 
 const CFG = { LIFF_ID: 'L-ADMIN', OPERATOR_LIFF_ID: 'L-OPER', CLEANER_LIFF_ID: 'L-CLEAN', DRIVER_LIFF_ID: 'L-DRIVE' };
+// 切り替えバーは admin/operate/兼務 のときに出る。ここでは管理者が見ている前提で確かめる。
+const WHO = { ok: true, caps: { admin: true } };
 
 console.log('\nD-5 ドライバー画面の役割切り替え');
 
@@ -25,7 +27,7 @@ test('driver.html は driver ページと判定される', function () {
 });
 
 test('ドライバー画面ではドライバーだけが選択状態、リンクは LIFF URL', function () {
-  var links = buildRoleNavLinks_(CFG, 'driver');
+  var links = buildRoleNavLinks_(CFG, 'driver', WHO);
   var driver = links.filter(function (l) { return l.key === 'driver'; })[0];
   assert.ok(driver, 'ドライバーのリンクがある');
   assert.strictEqual(driver.active, true);
@@ -34,12 +36,12 @@ test('ドライバー画面ではドライバーだけが選択状態、リン�
 
 test('DRIVER_LIFF_ID が空ならドライバーボタンを出さない（LIFF 未作成の保険）', function () {
   var cfg2 = { LIFF_ID: 'L-ADMIN', CLEANER_LIFF_ID: 'L-CLEAN', DRIVER_LIFF_ID: '' };
-  var keys = buildRoleNavLinks_(cfg2, 'driver').map(function (l) { return l.key; });
+  var keys = buildRoleNavLinks_(cfg2, 'driver', WHO).map(function (l) { return l.key; });
   assert.ok(keys.indexOf('driver') < 0);
 });
 
 test('どのリンク URL にも idToken／access_token などのトークンを出さない', function () {
-  var links = buildRoleNavLinks_(CFG, 'driver');
+  var links = buildRoleNavLinks_(CFG, 'driver', WHO);
   links.forEach(function (l) {
     var u = String(l.url || '');
     ['idToken', 'id_token', 'access_token', 'token=', 'eyJ'].forEach(function (bad) {

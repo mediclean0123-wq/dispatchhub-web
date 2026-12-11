@@ -2604,6 +2604,16 @@
     document.getElementById('app').hidden          = true;
   }
 
+  // 入口ガードで弾かれたとき（中身は読み込まない）。再読み込みしても同じなので Retry は出さない。
+  function showBlocked() {
+    document.getElementById('error-msg').textContent = 'この画面は使えません';
+    var retryBtn = document.getElementById('btn-retry');
+    if (retryBtn) retryBtn.hidden = true;
+    document.getElementById('loading-view').hidden = true;
+    document.getElementById('error-view').hidden   = false;
+    document.getElementById('app').hidden          = true;
+  }
+
   // ── LIFF 初期化 ──────────────────────────────────────────────────────
   // ブラウザ（LIFF あり）のときだけ起動する。Node テストでは走らせない。
   if (typeof document !== 'undefined' && typeof liff !== 'undefined') {
@@ -2611,11 +2621,19 @@
     liff.init({ liffId: CFG.CLEANER_LIFF_ID }).then(function() {
       if (!liff.isLoggedIn()) { liff.login(); return; }
       S.idToken  = liff.getIDToken();
-      S.today    = today();
-      S.viewDate = S.today;        // 初期表示は必ず今日
-      attachDateNavHandlers();
-      loadSchedule();
-      loadAssignedDays();
+      // 入口ガード：clean も admin も operate も無い人は中身を読み込まない。
+      // caps が無い古い応答・role-nav.js 未ロード時は accessCheck が true を返す（従来どおり通す）。
+      var check = (window.RoleNav && window.RoleNav.accessCheck)
+        ? window.RoleNav.accessCheck('cleaner')
+        : Promise.resolve(true);
+      check.then(function(allowed) {
+        if (allowed === false) { showBlocked(); return; }
+        S.today    = today();
+        S.viewDate = S.today;        // 初期表示は必ず今日
+        attachDateNavHandlers();
+        loadSchedule();
+        loadAssignedDays();
+      });
     }).catch(function(err) {
       showError(t('errLoad') + (err.message ? ' (' + err.message + ')' : ''));
     });
