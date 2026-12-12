@@ -95,7 +95,9 @@
       var state = displayStateKey_(raw);
       var label = s.label || ('物件〔' + (s.propCode || '') + '〕');
       return { seq: s.seq, propCode: s.propCode || '', kind: s.kind || '', type: s.type || 'stop',
-               label: label, state: state, cls: state, stateLabel: stateLabel_(state) };
+               label: label, state: state, cls: state, stateLabel: stateLabel_(state),
+               // 手動完了：どの行が「いまの指示」かを taskKey で突き合わせるために持ち回る。
+               taskKey: s.taskKey || '' };
     });
   }
 
@@ -140,6 +142,18 @@
       date: String(opts.date || ''),
       taskKey: String(opts.taskKey || ''),
       toStatus: stateWireFromKey_(opts.toStateKey),
+      expectedUpdatedAt: (opts.expectedUpdatedAt == null ? null : opts.expectedUpdatedAt),
+      idToken: idToken
+    };
+  }
+  // 手動完了（イレギュラー用）：出発・到着を飛ばして直接「完了」にする依頼。opts: { date, taskKey, expectedUpdatedAt }。
+  // GAS 側 driverCompleteTask（運転者本人のみ・未完了なら完了へ・VehicleLog に手動完了を記録）。
+  function buildCompleteRequest_(opts, idToken) {
+    opts = opts || {};
+    return {
+      action: 'driverCompleteTask',
+      date: String(opts.date || ''),
+      taskKey: String(opts.taskKey || ''),
       expectedUpdatedAt: (opts.expectedUpdatedAt == null ? null : opts.expectedUpdatedAt),
       idToken: idToken
     };
@@ -304,7 +318,7 @@
     var timeline = stops.map(function (s) {
       var pc = s.propertyName || '';
       return { seq: s.stopSeq, propCode: pc, kind: '', type: 'stop',
-               label: '物件〔' + pc + '〕', state: stateKeyFromWire_(s.status) };
+               label: '物件〔' + pc + '〕', state: stateKeyFromWire_(s.status), taskKey: s.taskKey || '' };
     });
     movements.forEach(function (m) {
       var kind = m.kind || '動き';
@@ -313,7 +327,7 @@
       var label = (m.kind === '清掃員の移動') ? legLabel_(m)
                 : (pc ? (kind + '：物件〔' + pc + '〕') : kind);
       timeline.push({ seq: null, propCode: pc, kind: m.kind || '', type: 'move',
-                      label: label, state: stateKeyFromWire_(m.status) });
+                      label: label, state: stateKeyFromWire_(m.status), taskKey: m.taskKey || '' });
     });
 
     return { date: board.date || '', driver: board.driver || '', instruction: instruction,
@@ -506,6 +520,24 @@
         if (recordArrival) out.arrivedAt = t.updatedAt;   // 到着＝完了の時刻（= updatedAt と同時刻）
         return resolve(out);
       },
+      // 手動完了（GAS: driverCompleteTask の模倣）。未完了なら直接「完了」。すでに完了は invalid_transition。
+      // 到着と同じ扱い（arrivedAt・リネン連動）。conflictArmed のときは1回だけ衝突を返す。
+      complete: function (opts) {
+        if (conflictArmed) { conflictArmed = false; return resolve({ ok: false, error: 'conflict', currentUpdatedAt: 's2-x' }); }
+        var t = findTask(opts && opts.taskKey);
+        if (!t) return resolve({ ok: false, error: 'not_found' });
+        if (String(t.status).trim() === '完了') return resolve({ ok: false, error: 'invalid_transition', currentStatus: '完了' });
+        t.status = '完了';
+        t.updatedAt = 'v' + (++ver);
+        var linenCompleted = false;
+        if (t.kind === 'リネン搬入' && t.propertyCode) {
+          (board.linenTasks || []).forEach(function (lt) {
+            if (lt.propertyCode === t.propertyCode) { lt.status = '搬入済み'; lt.doneAt = 'now'; linenCompleted = true; }
+          });
+        }
+        return resolve({ ok: true, taskKey: t.taskKey, status: '完了', updatedAt: t.updatedAt,
+                         linenCompleted: linenCompleted, arrivedAt: t.updatedAt });
+      },
       // 倉庫に戻る（GAS: driverReturnToWarehouse の模倣）。契約と同じ入出力・エラー種別を返す。
       // その車の movements に「倉庫に戻る（理由）」を1件足すだけ（既存行は消さない）。
       returnToWarehouse: function (opts) {
@@ -556,6 +588,10 @@
         if (opts.useMock) return opts.mock.advance(advOpts);
         return call_(buildAdvanceRequest_(advOpts, opts.getIdToken()));
       },
+      complete: function (cmpOpts) {
+        if (opts.useMock) return opts.mock.complete(cmpOpts);
+        return call_(buildCompleteRequest_(cmpOpts, opts.getIdToken()));
+      },
       returnToWarehouse: function (retOpts) {
         if (opts.useMock) return opts.mock.returnToWarehouse(retOpts);
         return call_(buildReturnRequest_(retOpts, opts.getIdToken()));
@@ -581,6 +617,7 @@
       instructionCardLines_: instructionCardLines_,
       buildGetMineRequest_: buildGetMineRequest_,
       buildAdvanceRequest_: buildAdvanceRequest_,
+      buildCompleteRequest_: buildCompleteRequest_,
       ADVANCE_BUTTONS: ADVANCE_BUTTONS,
       advanceOptsFromButton_: advanceOptsFromButton_,
       isConflict_: isConflict_,
@@ -622,7 +659,9 @@
     idToken: null, today: null, viewDate: null, view: null, dataFetchedAt: null,
     refreshSec: 15, timer: null, busy: false, msg: '', okMsg: '', sample: 'linen',
     // 倉庫に戻るのパネル状態。vehicles=null のときはボードの車（S.view.vehicles）を使う。
-    ret: { open: false, reason: '', memo: '', vehicleId: '', vehicles: null, msg: '', busy: false }
+    ret: { open: false, reason: '', memo: '', vehicleId: '', vehicles: null, msg: '', busy: false },
+    // 手動完了（イレギュラー）の確認パネル。open のとき「この移動を完了にしますか？」を出す。
+    mc: { open: false, busy: false }
   };
   // 今日を見ているか。今日以外（明日・昨日）は閲覧専用（出発・到着・倉庫に戻るを出さない）。
   // viewDate 未設定（boot 前）は today 扱い＝従来どおり操作可。
@@ -718,7 +757,14 @@
       '#driver-ops-root .ops-return-actions button { flex:1 1 0; min-height:var(--ui-btn-h-office); border:none; border-radius:var(--radius); font-size:var(--fs); font-weight:800; }' +
       '#driver-ops-root .ops-return-cancel { background:var(--btn-cancel); color:var(--header-fg); }' +
       '#driver-ops-root .ops-return-submit { background:var(--ui-primary); color:var(--header-fg); }' +
-      '#driver-ops-root .ops-return-submit:disabled { opacity:.5; }';
+      '#driver-ops-root .ops-return-submit:disabled { opacity:.5; }' +
+      // 手動完了（イレギュラー）：確認パネルは注意色（琥珀）。ボタンは共通部品 u-btn（主＝緑／取消＝灰・48px）。
+      '#driver-ops-root .ops-confirm { background:var(--st-assigned-bg); border:1px solid var(--st-assigned); border-radius:var(--radius); padding:12px 14px; margin:10px 0 4px; }' +
+      '#driver-ops-root .ops-confirm-msg { font-size:var(--fs-lg); font-weight:800; color:var(--ui-fg); margin-bottom:10px; }' +
+      '#driver-ops-root .ops-confirm-actions { display:flex; gap:8px; }' +
+      '#driver-ops-root .ops-confirm-actions .u-btn { flex:1 1 0; }' +
+      // 「いまの指示」の行のバッジボタン（手動完了）。枠＋矢印で押せると分かる（高さは u-btn--field＝48px）。
+      '#driver-ops-root .ops-complete-btn { white-space:nowrap; flex:0 0 auto; }';
     var st = document.createElement('style');
     st.id = 'driver-ops-style'; st.textContent = css;
     document.head.appendChild(st);
@@ -753,7 +799,7 @@
       var p = instr.property || null;
       var propBlock = p ? (
         '<div class="ops-prop">' +
-        (p.nickname ? '<div class="row"><span class="k">物件</span><span class="v">物件〔' + esc_(p.nickname) + '〕</span></div>' : '') +
+        (p.nickname ? '<div class="row"><span class="k">物件</span><span class="v">' + esc_(p.nickname) + '</span></div>' : '') +
         (p.address ? '<div class="row"><span class="k">住所</span><span class="v">' + esc_(p.address) + '</span></div>' : '') +
         (instr.linen && instr.linen.status ? '<div class="row"><span class="k">リネン</span><span class="v">' + esc_(instr.linen.status) + '</span></div>' : '') +
         '</div>') : '';
@@ -792,20 +838,40 @@
              '<div class="instr">指示なし（待機）</div></div>';
     }
 
+    // 手動完了（イレギュラー）の確認。「いまの指示」のバッジボタンを押すと出す。はい＝完了／キャンセル＝そのまま。
+    var confirm = (S.mc.open && instr && isViewToday_())
+      ? '<div class="ops-confirm">' +
+          '<div class="ops-confirm-msg">この移動を完了にしますか？</div>' +
+          '<div class="ops-confirm-actions">' +
+            '<button type="button" class="u-btn u-btn--primary u-btn--field" id="ops-mc-yes"' +
+              (S.mc.busy ? ' disabled' : '') + '>はい（完了にする）</button>' +
+            '<button type="button" class="u-btn u-btn--cancel u-btn--field" id="ops-mc-no">キャンセル</button>' +
+          '</div>' +
+        '</div>'
+      : '';
+
     // 今日の予定＝共通部品の行（u-row）＋状態バッジ（u-badge）。空は u-empty。
+    // 「いまの指示」の未完了タスクの行だけ、状態バッジを「手動完了」ボタンにする（矢印＋枠で押せると分かる・48px）。
+    // 順番を飛ばさないよう、対象は「いまの指示」の1行だけ（一覧の他の行は従来どおりのバッジ）。
+    var curKey = (instr && instr.taskKey) ? instr.taskKey : '';
     var timeline = '<div class="ops-tl-title">今日の予定</div>' +
       (tl.length
         ? '<div class="ops-tl">' + tl.map(function (t) {
+            var isCurrent = isViewToday_() && curKey && t.taskKey === curKey &&
+                            (t.cls === 'assigned' || t.cls === 'moving');
+            var right = isCurrent
+              ? '<button type="button" class="u-btn u-btn--secondary u-btn--field ops-complete-btn" id="ops-complete-badge">' +
+                  esc_(t.stateLabel) + ' →完了</button>'
+              : '<span class="u-badge u-badge--' + tlBadgeMod_(t.cls) + '">' + esc_(t.stateLabel) + '</span>';
             return '<div class="u-row ops-tl-row is-' + t.cls + '">' +
-              '<span class="u-row__main">' + esc_(t.label) + '</span>' +
-              '<span class="u-badge u-badge--' + tlBadgeMod_(t.cls) + '">' + esc_(t.stateLabel) + '</span></div>';
+              '<span class="u-row__main">' + esc_(t.label) + '</span>' + right + '</div>';
           }).join('') + '</div>'
         : '<div class="u-empty">予定はまだありません</div>');
 
     var refresh = '<div class="ops-refresh">自動更新 ' + S.refreshSec + 's' +
       '<span class="ops-dot" id="ops-dot"></span>　最終取得 ' + clock_(S.dataFetchedAt) + '</div>';
 
-    root.innerHTML = sampleBar + viewOnly + okMsg + msg + refresh + card + btns + note +
+    root.innerHTML = sampleBar + viewOnly + okMsg + msg + refresh + card + btns + note + confirm +
       returnSectionHtml_() + timeline + '<hr class="ops-divider">';
     root.hidden = false;
     wire_();
@@ -874,12 +940,20 @@
       if (typeof liff !== 'undefined' && liff.openWindow) liff.openWindow({ url: url, external: true });
       else window.open(url, '_blank', 'noopener');
     });
+
+    // 手動完了（イレギュラー）：バッジボタン→確認を出す／はい→完了／キャンセル→そのまま。
+    var mcBadge = document.getElementById('ops-complete-badge');
+    if (mcBadge) mcBadge.addEventListener('click', openManualComplete_);
+    var mcYes = document.getElementById('ops-mc-yes');
+    if (mcYes) mcYes.addEventListener('click', submitManualComplete_);
+    var mcNo = document.getElementById('ops-mc-no');
+    if (mcNo) mcNo.addEventListener('click', cancelManualComplete_);
     var root = document.getElementById('driver-ops-root');
     var sb = root.querySelector('.ops-sample');
     if (sb) sb.addEventListener('click', function (e) {
       var s = e.target && e.target.getAttribute && e.target.getAttribute('data-sample');
       if (!s) return;
-      S.sample = s; S.msg = ''; S.okMsg = ''; S.ret = freshRet_(); mockInstance.setSample(s); load_();
+      S.sample = s; S.msg = ''; S.okMsg = ''; S.ret = freshRet_(); S.mc = { open: false, busy: false }; mockInstance.setSample(s); load_();
     });
 
     // 倉庫に戻る：開く / キャンセル / 送信、理由・車の選択、メモ入力。
@@ -972,6 +1046,30 @@
     setTimeout(function () { S.msg = ''; load_(true); }, 1600);    // 上書きせず最新を再表示
   }
 
+  // 手動完了（イレギュラー）：出発・到着の押し忘れ救済。確認を挟んでから「いまの指示」を完了にする。
+  function openManualComplete_() {
+    if (!isViewToday_()) return;                 // 今日以外は閲覧専用
+    if (!(S.view && S.view.instruction)) return; // 対象が無ければ出さない
+    S.mc = { open: true, busy: false }; render_();
+  }
+  function cancelManualComplete_() { S.mc = { open: false, busy: false }; render_(); }   // 何も変えない
+  function submitManualComplete_() {
+    if (!isViewToday_()) { S.mc = { open: false, busy: false }; return; }
+    var instr = S.view && S.view.instruction;
+    if (!instr) { S.mc = { open: false, busy: false }; render_(); return; }
+    if (S.mc.busy) return;
+    S.mc.busy = true; render_();
+    api.complete({ date: S.today, taskKey: instr.taskKey, expectedUpdatedAt: instr.updatedAt }).then(function (res) {
+      S.mc = { open: false, busy: false };
+      if (isConflict_(res)) { showMsgThenReload_(conflictMessage_()); return; }
+      if (res && res.ok) { load_(true); return; }   // 完了→読み直しで次の移動タスクが「いまの指示」に進む
+      showMsgThenReload_(errorMessage_(res));        // invalid_transition（既に完了）等
+    }).catch(function () {
+      S.mc = { open: false, busy: false };
+      showMsgThenReload_('完了にできませんでした（通信エラー）。最新を読み込みます。');
+    });
+  }
+
   function load_(silent) {
     if (S.busy) return Promise.resolve();
     S.busy = true;
@@ -1033,7 +1131,7 @@
     var d = String(date || '');
     if (!d || d === S.viewDate) return;   // 同じ日付なら何もしない（余計な再取得を避ける）
     S.viewDate = d;
-    S.msg = ''; S.okMsg = ''; S.ret = freshRet_();   // 日付を変えたら一時状態（エラー・倉庫に戻る）をリセット
+    S.msg = ''; S.okMsg = ''; S.ret = freshRet_(); S.mc = { open: false, busy: false };   // 日付を変えたら一時状態（エラー・倉庫に戻る・手動完了）をリセット
     load_();
   }
 

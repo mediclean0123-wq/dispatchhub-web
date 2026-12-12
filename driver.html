@@ -64,8 +64,11 @@
     :root { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", sans-serif; }
     * { box-sizing: border-box; }
     body { margin: 0; color: var(--ui-fg); background: var(--ui-bg); }
-    /* 見出し＝管理ボードと同じ紺（u-header の office 版）。日付の切り替え＝u-datebar（shared-ui.css）。 */
-    .u-header--office { position: sticky; top: 0; z-index: 20; background: var(--header-office, #16315a); color: var(--header-fg, #fff); }
+    /* 見出し＝管理ボードと同じ紺（u-header の office 版）。日付の切り替え＝u-datebar（shared-ui.css）。
+       固定ヘッダーは共通ナビ（role-nav.js の #role-nav-bar：position:sticky;top:0）1本だけにする。
+       以前はこの見出しも sticky/top:0 で、ナビと重なり紺の空帯が残っていた（紺化で目立つようになった）。
+       見出しは通常フロー（スクロールで送られる）にして、空帯を無くす。 */
+    .u-header--office { background: var(--header-office, #16315a); color: var(--header-fg, #fff); }
     #app { padding: 0 14px 24px; font-size: var(--fs-lg); }
     /* 乗車割り当てカード（u-card）内の補助要素。色・サイズは共通トークンのみ。 */
     .drv-slot + .drv-slot { margin-top: 10px; }
