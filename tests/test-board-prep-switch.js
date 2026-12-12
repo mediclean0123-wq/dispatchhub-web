@@ -72,9 +72,10 @@ test('切り替え → ①の中身 → ②の中身 の順に並ぶ（絞り込
 });
 
 test('切り替えは ① 清掃員アサイン と ② ドライバー・移動 の2つ。最初は①がアクティブ', function () {
-  assert.ok(/id="btn-prep-mode-1"[^>]*class="prep-mode-btn active"/.test(PANEL), '①が最初に active');
-  assert.ok(/id="btn-prep-mode-2"[^>]*class="prep-mode-btn"/.test(PANEL) &&
-            !/id="btn-prep-mode-2"[^>]*active/.test(PANEL), '②は最初は active でない');
+  var b1 = PANEL.match(/id="btn-prep-mode-1"[^>]*>/)[0];
+  var b2 = PANEL.match(/id="btn-prep-mode-2"[^>]*>/)[0];
+  assert.ok(/\bactive\b/.test(b1), '①が最初に active');
+  assert.ok(!/\bactive\b/.test(b2), '②は最初は active でない');
   assert.ok(PANEL.indexOf('① 清掃員アサイン') >= 0 && PANEL.indexOf('② ドライバー・移動') >= 0, '2つのラベル');
 });
 
@@ -172,12 +173,18 @@ test('日付変更：②が開いていれば読み直す／開いていなけ�
 // ════════════════════════════ E. ②の色の崩れ直し ════════════════════════════
 section('\nE. ②の色：②の範囲に変数を定義し、紺の見出しで文字・ボタンが読める');
 
-test('②の範囲（#prep-driver-section, #sheet-backdrop）に不足していた変数を定義', function () {
+test('②の範囲（#prep-driver-section, #sheet-backdrop）で operator 流の変数を共通トークンに割り当てる', function () {
   const re = /#prep-driver-section,\s*#sheet-backdrop\s*\{[\s\S]*?\}/;
   const m = BOARD.match(re);
-  assert.ok(m, '②の範囲の変数定義ブロックがある');
-  ['--blue', '--amber', '--red', '--purple', '--manual', '--type-move', '--type-return', '--type-linen']
-    .forEach(function (v) { assert.ok(m[0].indexOf(v) >= 0, v + ' を定義'); });
+  assert.ok(m, '②の範囲の変数割り当てブロックがある');
+  // operator 流の変数名（--blue/--amber/--red/--purple/--manual）を共通の状態・種類トークン（var(--…)）に割り当てる。
+  ['--blue', '--amber', '--red', '--purple', '--manual'].forEach(function (v) {
+    assert.ok(new RegExp(v + ':\\s*var\\(--').test(m[0]), v + ' を共通トークンに割り当て（直接の色でない）');
+  });
+  // v2：種類の色（--type-*）は shared-ui.css の :root 値を使う。②の範囲で再定義しない（operator の別値を使わない）。
+  ['--type-move', '--type-return', '--type-linen'].forEach(function (v) {
+    assert.ok(!new RegExp(v + ':\\s*#').test(m[0]), v + ' は②の範囲で直接の色として再定義しない（shared-ui.css を使う）');
+  });
 });
 
 test('紺の見出しの ◀▶ ボタン・運転者名は読める色にする（白抜けを直す）', function () {
@@ -187,12 +194,10 @@ test('紺の見出しの ◀▶ ボタン・運転者名は読める色にする
     '運転者名は白地に濃色で読める');
 });
 
-test('「（＋移動タスクから入れる）」等の .lane-empty を operator と同じ大きさ・色にする', function () {
-  assert.ok(/#prep-driver-section .lane-empty,\s*#sheet-backdrop .lane-empty \{[^}]*font-size: 0.85rem/.test(BOARD),
-    '.lane-empty を 0.85rem・muted に');
-  // 参照：operator.html の .lane-empty（同じ値であることを固定）
-  const op = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
-  assert.ok(/\.lane-empty \{ color: var\(--muted\); font-size: 0.85rem;/.test(op), 'operator の基準値');
+test('「（＋移動タスクから入れる）」等の .lane-empty は muted・小さめ（v2 で文字サイズはトークンに）', function () {
+  // v2（見た目の一新）で board の文字サイズは共通トークンに寄せた。.lane-empty は補助文字（muted）・小さめ（--fs-sm）。
+  assert.ok(/#prep-driver-section .lane-empty,\s*#sheet-backdrop .lane-empty \{[^}]*color: var\(--muted\)[^}]*font-size: var\(--fs-sm\)/.test(BOARD),
+    '.lane-empty を muted・var(--fs-sm) に');
 });
 
 // ════════════════════════════ F. ②エンジン（operator-board.js）を実際に動かす ════════════════════════════
