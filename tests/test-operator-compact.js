@@ -49,20 +49,24 @@ test('清掃員レーンの物件名「物件〔…〕」の飾りを外して�
   assert.ok(/var propShort = shortPropName_\(a\.propertyName\)/.test(html), '元名を短縮して表示する');
 });
 
-console.log('\n触ったカード文字の最小サイズ（読める大きさを保つ）');
-// 原則は 0.8rem（base 15px の 12px）以上。ただし密度アップ（operator-density）で
-// 移動タスクカードの「清掃員名」と「出発→到着/動き本文」だけは、1画面の件数を増やすため
-// 意図的に少し小さくした（0.72rem＝約11px）。それ以外は従来どおり 0.8rem 以上を保つ。
-[['\\.tl-cleaner', '清掃員名', 0.72], ['\\.tl-route-line', '出発→到着/動き本文', 0.72],
- ['\\.tl-wait', '待機チップ', 0.8], ['\\.casg-prop', '清掃員レーンの物件名', 0.8], ['\\.pool-route', '候補の行き先', 0.8],
- ['\\.pool-owner', '今：担当', 0.8], ['\\.col-carry-btn, \\.col-add-btn', '乗せる人/＋候補ボタン', 0.8]
+console.log('\n触ったカード文字の最小サイズ（読める大きさを保つ・5段階トークン）');
+// 見た目の一新 v2：font-size は共通トークン（--fs-*）の5段階のみを使う（直値 rem をやめた）。
+// ここでは「読める最小の大きさ（px）」を保っていることをトークン→px で確かめる。
+//  密度アップ（operator-density）で小さくした「清掃員名」「出発→到着/動き本文」は約11.5px（--fs-xs=12px）以上、
+//  それ以外は約12.8px（元 0.8rem）以上。
+var FS_PX = { '--fs-xs': 12, '--fs-sm': 13, '--fs': 15, '--fs-lg': 17, '--fs-xl': 20 };
+[['\\.tl-cleaner', '清掃員名', 11.5], ['\\.tl-route-line', '出発→到着/動き本文', 11.5],
+ ['\\.tl-wait', '待機チップ', 12.8], ['\\.casg-prop', '清掃員レーンの物件名', 12.8], ['\\.pool-route', '候補の行き先', 12.8],
+ ['\\.pool-owner', '今：担当', 12.8], ['\\.col-carry-btn, \\.col-add-btn', '乗せる人/＋候補ボタン', 12.8]
 ].forEach(function (pair) {
-  var floor = pair[2];
-  test(pair[1] + ' の font-size は ' + floor + 'rem 以上', function () {
+  var floorPx = pair[2];
+  test(pair[1] + ' の font-size は共通トークン（約 ' + floorPx + 'px 以上）', function () {
     var body = ruleBody(pair[0]);
-    var mm = body.match(/font-size:\s*([0-9.]+)rem/);
-    assert.ok(mm, 'font-size 指定がある: ' + pair[0]);
-    assert.ok(parseFloat(mm[1]) >= floor, pair[1] + ' は ' + floor + 'rem 以上（実際 ' + mm[1] + 'rem）');
+    var mm = body.match(/font-size:\s*var\((--fs[a-z-]*)\)/);
+    assert.ok(mm, 'font-size に共通トークン（--fs-*）を使う: ' + pair[0]);
+    var px = FS_PX[mm[1]];
+    assert.ok(px != null, '5段階トークンのいずれか: ' + mm[1]);
+    assert.ok(px >= floorPx, pair[1] + ' は約 ' + floorPx + 'px 以上（実際 ' + px + 'px＝' + mm[1] + '）');
   });
 });
 
