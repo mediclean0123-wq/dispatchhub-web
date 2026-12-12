@@ -54,17 +54,22 @@ test('日付 → 物件名で絞り込み → 件数の箱 の順に並ぶ', fun
   assertOrder(['id="board-date-sel"', 'id="sched-search"', 'class="board-stats"']);
 });
 
-test('件数の箱 → 操作ボタン（手入力/部屋番号・今すぐ反映/順番を決める）の順に並ぶ', function () {
-  assertOrder(['class="board-stats"', 'class="manual-open-row"', 'id="order-mode-bar"']);
+test('件数の箱 → 手入力/部屋番号（上の操作ボタン）の順に並ぶ', function () {
+  // 今すぐ反映／順番を決めるは①の中に移したので、上の操作ボタンは手入力/部屋番号だけ。
+  assertOrder(['class="board-stats"', 'class="manual-open-row"']);
 });
 
-test('操作ボタン → 区切り → 切り替え → 区切り の順に並ぶ', function () {
-  assertOrder(['id="order-mode-bar"', 'class="prep-divider"', 'id="prep-mode-switch"']);
+test('手入力/部屋番号 → 区切り → 切り替え → 区切り の順に並ぶ', function () {
+  assertOrder(['class="manual-open-row"', 'class="prep-divider"', 'id="prep-mode-switch"']);
   // 切り替えの前後に区切り線が1本ずつある
   const divA = PANEL.indexOf('class="prep-divider"');
   const sw   = PANEL.indexOf('id="prep-mode-switch"');
   const divB = PANEL.indexOf('class="prep-divider"', sw);
   assert.ok(divA >= 0 && divA < sw && divB > sw, '切り替えは区切り線に挟まれる');
+});
+
+test('今すぐ反映／順番を決める（order-mode-bar）は切り替えより下＝①の中に移した', function () {
+  assertOrder(['id="prep-mode-switch"', 'id="order-mode-bar"']);
 });
 
 test('切り替え → ①の中身 → ②の中身 の順に並ぶ（絞り込み・件数・操作ボタンより下）', function () {
@@ -79,15 +84,34 @@ test('切り替えは ① 清掃員アサイン と ② ドライバー・移動
   assert.ok(PANEL.indexOf('① 清掃員アサイン') >= 0 && PANEL.indexOf('② ドライバー・移動') >= 0, '2つのラベル');
 });
 
-test('①の中身：自動提案・休み → スタッフ別/エリア別 → 物件の一覧 の順（すべて #prep-mode-1 の中）', function () {
+test('①の中身：自動提案・休み → スタッフ別/エリア別 → 今すぐ反映/順番 → 物件の一覧 の順（すべて #prep-mode-1 の中）', function () {
   const g1 = PANEL.indexOf('id="prep-mode-1"');
   const g1end = PANEL.indexOf('id="prep-driver-section"');
   const one = PANEL.slice(g1, g1end);
   assert.ok(one.indexOf('id="prep-head"') >= 0, '自動提案・休み（prep-head）が①の中');
   assert.ok(one.indexOf('id="sched-grouping-bar"') >= 0, 'スタッフ別/エリア別が①の中');
+  assert.ok(one.indexOf('id="order-mode-bar"') >= 0, '今すぐ反映/順番（order-mode-bar）が①の中');
+  assert.ok(one.indexOf('id="order-mode-panel"') >= 0, '順番を決めるパネル（order-mode-panel）も①の中');
   assert.ok(one.indexOf('id="sched-list"') >= 0, '物件の一覧（sched-list）が①の中');
   assert.ok(one.indexOf('id="prep-head"') < one.indexOf('id="sched-grouping-bar"') &&
-            one.indexOf('id="sched-grouping-bar"') < one.indexOf('id="sched-list"'), '①の中の順番');
+            one.indexOf('id="sched-grouping-bar"') < one.indexOf('id="order-mode-bar"') &&
+            one.indexOf('id="order-mode-bar"') < one.indexOf('id="sched-list"'), '①の中の順番（スタッフ別/エリア別の下に今すぐ反映/順番）');
+  // 今すぐ反映は最終反映の表示（run-now-info）と一緒に動く。
+  assert.ok(one.indexOf('id="run-now-info"') > one.indexOf('id="order-mode-bar"') &&
+            one.indexOf('id="run-now-info"') < one.indexOf('id="sched-list"'), '最終反映（run-now-info）も①の中・今すぐ反映と一緒');
+});
+
+test('四角で囲まれた説明文（run-now-desc）は削除した。関連 CSS も残さない', function () {
+  assert.ok(BOARD.indexOf('id="run-now-desc"') < 0, 'run-now-desc の要素は無い');
+  assert.ok(BOARD.indexOf('.run-now-desc') < 0, 'run-now-desc の CSS も無い');
+  assert.ok(BOARD.indexOf('操作後5分以内に自動で反映') < 0, '説明文の本文も無い');
+});
+
+test('今すぐ反映/順番（order-mode-bar・order-mode-panel）は②（prep-driver-section）には出さない', function () {
+  const g2 = PANEL.indexOf('id="prep-driver-section"');
+  const two = PANEL.slice(g2);
+  assert.ok(two.indexOf('id="order-mode-bar"') < 0, '②に今すぐ反映/順番の操作バーは無い');
+  assert.ok(two.indexOf('id="order-mode-panel"') < 0, '②に順番を決めるパネルは無い');
 });
 
 test('②の中身：説明文（閉じた折りたたみ）→ 前日から初期値（car-tabs）→ 車の列（timeline）', function () {
