@@ -44,8 +44,9 @@ test('2段構成：1段目＝番号＋清掃員名＋×、2段目＝移動を2�
 });
 test('清掃員レーンの物件名「物件〔…〕」の飾りを外して物件名だけにする', function () {
   assert.ok(html.indexOf("'物件〔' + esc(a.propertyName") < 0, '飾りが残っている');
-  // 物件名は（表示用に短くした）propShort を casg-prop に出す。元名は title で保つ。
-  assert.ok(/class="casg-prop"' \+ propTitle \+ '>' \+ esc\(propShort\)/.test(html), '物件名（短縮）だけを出す');
+  // 物件名は（表示用に短くした）propShort を casg-prop の左（casg-prop-main）に出す。元名は title で保つ。
+  // 同日イン/インなしバッジを右寄せにするため、物件名は casg-prop-main に包んだ（飾りは付けない）。
+  assert.ok(/class="casg-prop"' \+ propTitle \+ '><span class="casg-prop-main">' \+ esc\(propShort\)/.test(html), '物件名（短縮）だけを出す');
   assert.ok(/var propShort = shortPropName_\(a\.propertyName\)/.test(html), '元名を短縮して表示する');
 });
 

@@ -157,7 +157,11 @@
       display: flex; align-items: center; justify-content: center; cursor: grab;
     }
     .casg-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 0.35rem; }
-    .casg-prop { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); font-weight: bold; word-break: break-word; line-height: 1.2; }
+    .casg-prop { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.3rem; font-size: var(--fs-sm); font-weight: bold; line-height: 1.2; }
+    /* 物件名（＋進捗バッジ）は左、同日イン/インなしバッジは右寄せ（右端そろえ）。
+       幅が足りないときは flex-wrap でバッジが物件名の下に回り、margin-left:auto で右寄せのまま。 */
+    .casg-prop-main { flex: 1 1 auto; min-width: 0; word-break: break-word; }
+    .casg-sameday   { flex: 0 0 auto; margin-left: auto; }
     /* 清掃員の進捗バッジ（開始／残り20分／完了＋時刻）。状態ごとに色を変える。 */
     .prog-badge { display: inline-flex; align-items: center; gap: 0.2rem; margin-left: 0.3rem; vertical-align: middle;
       font-size: var(--fs-xs); font-weight: bold; border-radius: 999px; padding: 0.05rem 0.4rem; white-space: nowrap; }
@@ -624,8 +628,8 @@
     .toast.err { background: var(--red); font-weight: bold; }
     /* 同日イン／インなしバッジ（清掃員レーンの各物件）。共通部品 u-badge の形で、色は管理ボードと同じ
        （同日イン＝青／インなし＝灰）を共通トークンで表す。文言・位置も管理ボードに合わせる。 */
-    .op-badge-in  { background: var(--st-moving-bg); color: var(--st-moving); border-color: var(--st-moving); margin-left: 0.3rem; }
-    .op-badge-out { background: var(--st-todo-bg);   color: var(--ui-muted); border-color: var(--st-todo);   margin-left: 0.3rem; }
+    .op-badge-in  { background: var(--st-moving-bg); color: var(--st-moving); border-color: var(--st-moving); }
+    .op-badge-out { background: var(--st-todo-bg);   color: var(--ui-muted); border-color: var(--st-todo); }
   </style>
 </head>
 <body>
@@ -1186,7 +1190,8 @@
       var hit = uid ? (a.uid === uid) : (a.propertyName === pn);
       if (!hit) return a;
       return { propertyName: a.propertyName, uid: a.uid,
-               staff: String(newStaff == null ? '' : newStaff).trim(), order: a.order };
+               staff: String(newStaff == null ? '' : newStaff).trim(), order: a.order,
+               sameDayIn: a.sameDayIn };   // 表示専用。担当変更でも落とさない
     });
   }
 
@@ -1211,7 +1216,8 @@
     lane.forEach(function (a, idx) { rank[a.uid || a.propertyName] = idx + 1; });
     return rows.map(function (a) {
       if (a.staff !== key) return a;
-      return { propertyName: a.propertyName, uid: a.uid, staff: a.staff, order: rank[a.uid || a.propertyName] };
+      return { propertyName: a.propertyName, uid: a.uid, staff: a.staff, order: rank[a.uid || a.propertyName],
+               sameDayIn: a.sameDayIn };   // 表示専用。並べ替えでも落とさない
     });
   }
 
@@ -1224,7 +1230,8 @@
     return rows.map(function (a) {
       if (a.staff !== key) return a;
       var r = rank[a.uid] != null ? rank[a.uid] : rank[a.propertyName];
-      return { propertyName: a.propertyName, uid: a.uid, staff: a.staff, order: (r != null ? r : a.order) };
+      return { propertyName: a.propertyName, uid: a.uid, staff: a.staff, order: (r != null ? r : a.order),
+               sameDayIn: a.sameDayIn };   // 表示専用。ドラッグ並べ替えでも落とさない
     });
   }
 
@@ -1929,10 +1936,12 @@
     var pgHtml = pg ? '<span class="prog-badge prog-' + pg.cls + '">' + esc(pg.label) +
       (pg.at ? ' <span class="prog-at">' + esc(pg.at) + '</span>' : '') + '</span>' : '';
     // 同日イン／インなし（管理ボードの準備タブと同じ。データは getOperatorBoard の assignments[].sameDayIn）。
+    // 右寄せ（.casg-sameday）で行の右側にそろえる。物件名（＋進捗バッジ）は左の .casg-prop-main に置き、
+    // 幅が足りないときはバッジが物件名の下へ回って右寄せのまま（物件名にくっついて左に出ない）。
     var sdHtml = a.sameDayIn
-      ? '<span class="u-badge op-badge-in">同日イン</span>'
-      : '<span class="u-badge op-badge-out">インなし</span>';
-    body.innerHTML = '<div class="casg-prop"' + propTitle + '>' + esc(propShort) + sdHtml + pgHtml + '</div>' +
+      ? '<span class="u-badge op-badge-in casg-sameday">同日イン</span>'
+      : '<span class="u-badge op-badge-out casg-sameday">インなし</span>';
+    body.innerHTML = '<div class="casg-prop"' + propTitle + '><span class="casg-prop-main">' + esc(propShort) + pgHtml + '</span>' + sdHtml + '</div>' +
       '<div class="casg-lead"><select class="lead-select' + (inactive ? ' inactive' : '') + '">' + opts + '</select></div>';
     body.querySelector('.lead-select').addEventListener('change', function () { changeCleanerLead(a, this.value); });
 
@@ -1992,7 +2001,11 @@
   // 担当・順番の保存（saveAssignments）。成功後、順番が変わってレッグに影響すれば §4 の確認を出す。
   function saveAssignmentsRows(rows, opts) {
     opts = opts || {};
-    OperatorApi.saveAssignments(S.viewDate, rows, S.model.assignmentsUpdatedAt).then(function (res) {
+    // sameDayIn は表示専用。保存（saveAssignments）に送る内容は従来どおり（propertyName/uid/staff/order）に絞る。
+    var sendRows = (rows || []).map(function (a) {
+      return { propertyName: a.propertyName, uid: a.uid, staff: a.staff, order: a.order };
+    });
+    OperatorApi.saveAssignments(S.viewDate, sendRows, S.model.assignmentsUpdatedAt).then(function (res) {
       if (res && res.ok) {
         toast('担当・順番を保存');
         if (opts.checkLegs) return proposeLegFix(rows);
@@ -2690,6 +2703,7 @@
       applyAssignmentStaff_: applyAssignmentStaff_,
       reorderAssignmentInLane_: reorderAssignmentInLane_,
       applyLaneOrder_: applyLaneOrder_,
+      renderCleanerCard: renderCleanerCard,   // テスト用（描画の流れ全体の確認。ブラウザ動作は不変）
       normalizeLegs_: normalizeLegs_,
       buildLegLanes_: buildLegLanes_,
       applyLegDriver_: applyLegDriver_,
