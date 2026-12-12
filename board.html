@@ -568,7 +568,6 @@
     .btn-run-now { font-family: inherit; }
     .btn-run-now:active { opacity: 0.85; }
     .run-now-info { font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
-    .run-now-desc { font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; margin-bottom: 0.4rem; }
     .run-now-popup-card {
       position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%);
       z-index: 50; width: min(calc(100% - 2rem), 320px);
@@ -1556,9 +1555,10 @@
 
     <!-- 今後の清掃予定タブ -->
     <div id="panel-schedule" class="panel" hidden>
-      <!-- 準備タブの配置（2026-12-12 の決定）：上から 日付 → 絞り込み・件数 → 操作ボタン →
-           区切り → ①②切り替え → 区切り → 選んだ側の中身。2・3（絞り込み・件数・操作ボタン）は
-           ②を選んでいるときも上に出したままにする。 -->
+      <!-- 準備タブの配置（2026-12-12 の決定）：上から 日付 → 絞り込み・件数 → 手入力/部屋番号 →
+           区切り → ①②切り替え → 区切り → 選んだ側の中身。絞り込み・件数・手入力/部屋番号は
+           ②を選んでいるときも上に出したままにする。
+           今すぐ反映／順番を決めるは①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く＝②には出さない。 -->
       <div class="date-row">
         <label for="board-date-sel">日付</label>
         <input type="date" id="board-date-sel">
@@ -1573,30 +1573,6 @@
       <div class="manual-open-row">
         <button id="btn-open-manual" class="btn-open-manual u-btn u-btn--secondary u-btn--office">手入力予約</button>
         <button id="btn-open-room-assign" class="btn-open-room-assign u-btn u-btn--secondary u-btn--office" hidden>部屋番号振り分け<span id="room-assign-badge" class="room-assign-badge" hidden></span></button>
-      </div>
-      <div id="order-mode-bar" hidden>
-        <div class="run-now-order-row">
-          <div class="run-now-wrap">
-            <button id="btn-run-now" class="btn-run-now u-btn u-btn--reflect u-btn--office">今すぐ反映</button>
-            <span id="run-now-info" class="run-now-info"></span>
-          </div>
-          <button id="btn-order-mode" class="btn-order-mode u-btn u-btn--secondary u-btn--office">順番を決める</button>
-        </div>
-        <div id="run-now-desc" class="run-now-desc">担当の変更・キャンセル・LINE の再送は操作後5分以内に自動で反映されます。明日以降の手入力予約の追加・変更・削除を清掃スケジュールに反映するには「今すぐ反映」を使ってください。</div>
-      </div>
-      <div id="order-mode-panel" hidden>
-        <div class="order-mode-header">
-          <span class="order-mode-title">順番を決める</span>
-          <select id="order-mode-staff-sel" class="order-mode-staff-sel">
-            <option value="">-- スタッフを選ぶ --</option>
-          </select>
-        </div>
-        <div id="order-mode-list" class="order-mode-list"></div>
-        <div class="order-mode-actions">
-          <button id="btn-order-reset"  class="btn btn-import u-btn u-btn--cancel u-btn--office">やり直し</button>
-          <button id="btn-order-cancel" class="btn btn-import u-btn u-btn--cancel u-btn--office">キャンセル</button>
-          <button id="btn-order-confirm" class="btn btn-save u-btn u-btn--save u-btn--office">確定</button>
-        </div>
       </div>
 
       <hr class="prep-divider">
@@ -1629,6 +1605,31 @@
         <div class="view-toggle" id="sched-grouping-bar" hidden>
           <button class="view-btn"        id="btn-group-staff">スタッフ別</button>
           <button class="view-btn active" id="btn-group-area">エリア別</button>
+        </div>
+        <!-- 今すぐ反映／順番を決める：①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く。
+             表示制御（ADMIN・単日・モード外）は updateScheduleViewBars が持つ。②には出さない（#prep-mode-1 の中なので②では丸ごと隠れる）。 -->
+        <div id="order-mode-bar" hidden>
+          <div class="run-now-order-row">
+            <div class="run-now-wrap">
+              <button id="btn-run-now" class="btn-run-now u-btn u-btn--reflect u-btn--office">今すぐ反映</button>
+              <span id="run-now-info" class="run-now-info"></span>
+            </div>
+            <button id="btn-order-mode" class="btn-order-mode u-btn u-btn--secondary u-btn--office">順番を決める</button>
+          </div>
+        </div>
+        <div id="order-mode-panel" hidden>
+          <div class="order-mode-header">
+            <span class="order-mode-title">順番を決める</span>
+            <select id="order-mode-staff-sel" class="order-mode-staff-sel">
+              <option value="">-- スタッフを選ぶ --</option>
+            </select>
+          </div>
+          <div id="order-mode-list" class="order-mode-list"></div>
+          <div class="order-mode-actions">
+            <button id="btn-order-reset"  class="btn btn-import u-btn u-btn--cancel u-btn--office">やり直し</button>
+            <button id="btn-order-cancel" class="btn btn-import u-btn u-btn--cancel u-btn--office">キャンセル</button>
+            <button id="btn-order-confirm" class="btn btn-save u-btn u-btn--save u-btn--office">確定</button>
+          </div>
         </div>
         <div id="sched-list" class="sched-list"></div>
       </div>
