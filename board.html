@@ -10,24 +10,29 @@
   <script src="board-prep.js"></script>
   <!-- ②ドライバー・移動の共通モジュール（オペレーター②と同じ実装。別実装は作らない。段階3） -->
   <script src="operator-board.js"></script>
+  <!-- 共通のデザイントークン・部品（全画面共通。見た目の一新 v2・設計は cleaninghub の計画書）。
+       管理ボードの色・文字サイズは、以下の :root で共通トークン（--ui-*／--fs-*）に寄せる。 -->
+  <link rel="stylesheet" href="shared-ui.css">
   <style>
     [hidden] { display: none !important; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    /* 管理ボードの配色は共通トークン（shared-ui.css の --ui-*）に寄せる。ヘッダーは紺、緑は選択中・主ボタンだけ。
+       画面の中に色を直接書かず、ここで共通トークンへ割り当てる（既存のルールは var(--…) のまま効く）。 */
     :root {
-      --header-bg: #16315a;
-      --accent:    #2d8fd5;
-      --band-bg:   #8ec9e8;
-      --band-fg:   #16315a;
-      --green:     #00a84f;
-      --fg:        #1e2d3d;
-      --bg:        #eef5fb;
-      --card:      #fff;
-      --border:    #c8dded;
-      --muted:     #4a6480;
+      --header-bg: var(--ui-header);   /* 紺 */
+      --accent:    var(--ui-accent);
+      --band-bg:   #8ec9e8;            /* 装飾の淡い帯（コア配色ではない）。全面統一は別作業 */
+      --band-fg:   var(--ui-header);
+      --green:     var(--ui-primary);  /* 選択中・主ボタンだけに使う */
+      --fg:        var(--ui-fg);
+      --bg:        var(--ui-bg);
+      --card:      var(--ui-card);
+      --border:    var(--ui-border);
+      --muted:     var(--ui-muted);
     }
     body {
       font-family: -apple-system, "Hiragino Sans", "Meiryo", sans-serif;
-      background: var(--bg); color: #222; font-size: 15px; min-height: 100vh;
+      background: var(--bg); color: var(--fg); font-size: var(--fs); line-height: 1.5; min-height: 100vh;
     }
 
     /* ── ローディング / エラー ── */
@@ -46,7 +51,7 @@
     /* ── セッション期限切れバナー ── */
     .session-banner {
       background: #c00; color: #fff; text-align: center;
-      padding: 0.65rem 1rem; font-size: 0.85rem; font-weight: bold;
+      padding: 0.65rem 1rem; font-size: var(--fs-sm); font-weight: bold;
     }
 
     /* ── タブ ── */
@@ -57,7 +62,7 @@
     }
     .tab-btn {
       flex: 1; padding: 0.8rem; border: none; background: transparent;
-      font-size: 0.9rem; font-family: inherit; cursor: pointer; color: var(--muted);
+      font-size: var(--fs); font-family: inherit; cursor: pointer; color: var(--muted);
     }
     .tab-btn.active {
       color: var(--accent); border-bottom: 3px solid var(--accent);
@@ -70,11 +75,11 @@
       padding: 0.5rem 1rem; display: flex; align-items: center;
       justify-content: space-between; gap: 0.5rem;
     }
-    .app-header-title { font-size: 1rem; font-weight: bold; }
+    .app-header-title { font-size: var(--fs); font-weight: bold; }
     .app-header-right  { display: flex; align-items: center; gap: 0.5rem; }
-    .app-header-date   { font-size: 0.82rem; opacity: 0.9; }
+    .app-header-date   { font-size: var(--fs-sm); opacity: 0.9; }
     .app-header-admin-link {
-      font-size: 0.78rem; font-family: inherit; font-weight: normal;
+      font-size: var(--fs-xs); font-family: inherit; font-weight: normal;
       color: #fff; background: rgba(255,255,255,0.18);
       border: 1px solid rgba(255,255,255,0.5); border-radius: 5px;
       padding: 0.25rem 0.6rem; text-decoration: none; white-space: nowrap;
@@ -88,34 +93,34 @@
 
     /* ── 日付行 ── */
     .date-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
-    .date-row label { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+    .date-row label { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
     .date-row input[type="date"] {
       flex: 1; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 6px;
-      font-size: 0.92rem; font-family: inherit; background: var(--card);
+      font-size: var(--fs); font-family: inherit; background: var(--card);
     }
 
     /* ── お知らせ / 警告 ── */
     .notice {
       background: #fffde7; border: 1px solid #f9c906; border-radius: 6px;
-      padding: 0.55rem 0.75rem; font-size: 0.82rem; color: #555;
+      padding: 0.55rem 0.75rem; font-size: var(--fs-sm); color: #555;
       margin-bottom: 0.75rem;
     }
     .warn {
       background: #fff3e0; border: 1px solid #f57c00; border-radius: 6px;
-      padding: 0.55rem 0.75rem; font-size: 0.82rem; color: #444;
+      padding: 0.55rem 0.75rem; font-size: var(--fs-sm); color: #444;
       margin-bottom: 0.75rem;
     }
 
     /* ── エリア見出し ── */
     .area-label {
-      font-size: 0.78rem; font-weight: bold; color: var(--muted);
+      font-size: var(--fs-xs); font-weight: bold; color: var(--muted);
       padding: 0.35rem 0; margin-top: 0.6rem; border-bottom: 1px solid var(--border);
     }
 
-    /* ── ボタン（モーダル共通） ── */
+    /* ── ボタン（モーダル共通） ── 事務系の押しやすい高さ（44px 以上）にそろえる。 */
     .btn {
-      flex: 1; padding: 0.7rem; border-radius: 8px; border: none; cursor: pointer;
-      font-size: 0.92rem; font-weight: bold; font-family: inherit; transition: opacity 0.15s;
+      flex: 1; min-height: var(--ui-btn-h-office); padding: 0.6rem; border-radius: 8px; border: none; cursor: pointer;
+      font-size: var(--fs); font-weight: bold; font-family: inherit; transition: opacity 0.15s;
     }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn:active:not(:disabled) { opacity: 0.75; }
@@ -123,13 +128,9 @@
     .btn-import { background: var(--card); color: var(--green); border: 1.5px solid var(--green); }
 
     /* ── ボード（今後の清掃予定タブ） ── */
-    .board-stats {
-      display: flex; gap: 0.5rem; background: var(--card); border-radius: 8px;
-      padding: 0.7rem 0.5rem; margin-bottom: 0.75rem;
-    }
-    .bstat { display: flex; flex-direction: column; align-items: center; flex: 1; }
-    .bstat-n { font-size: 1.4rem; font-weight: bold; color: var(--green); }
-    .bstat-l { font-size: 0.72rem; color: var(--muted); margin-top: 0.1rem; }
+    /* 件数の箱は共通部品 u-stat に寄せる（数字は紺＝事務系。緑は選択中・主ボタンだけ）。ここは並べ方だけ。 */
+    .board-stats { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .bstat { flex: 1; }
     .board-wrap { overflow-x: auto; padding-bottom: 0.75rem; }
     .board-cols { display: flex; gap: 0.55rem; min-width: min-content; }
     .bcol {
@@ -137,22 +138,22 @@
       padding: 0.5rem; box-shadow: 0 1px 2px rgba(0,0,0,0.07); flex-shrink: 0;
     }
     .bcol-title {
-      font-size: 0.82rem; font-weight: bold; text-align: center;
+      font-size: var(--fs-sm); font-weight: bold; text-align: center;
       background: var(--bg); border-radius: 4px; padding: 0.35rem; margin-bottom: 0.4rem;
     }
     .bprop {
       display: flex; flex-direction: column;
-      padding: 0.38rem 0; border-bottom: 1px solid var(--bg); font-size: 0.8rem;
+      padding: 0.38rem 0; border-bottom: 1px solid var(--bg); font-size: var(--fs-sm);
     }
     .bprop:last-child { border-bottom: none; }
     .bprop-top { display: flex; align-items: center; gap: 0.3rem; }
-    .bprop-icon { flex-shrink: 0; font-size: 0.88rem; }
+    .bprop-icon { flex-shrink: 0; font-size: var(--fs); }
     .bprop-name { flex: 1; word-break: break-word; }
-    .no-report { color: #aaa; font-size: 0.74rem; }
-    .refresh-note { font-size: 0.75rem; color: var(--muted); text-align: center; padding: 0.5rem; }
+    .no-report { color: #aaa; font-size: var(--fs-xs); }
+    .refresh-note { font-size: var(--fs-xs); color: var(--muted); text-align: center; padding: 0.5rem; }
 
     /* ── 共通メッセージ ── */
-    .msg { color: var(--muted); text-align: center; padding: 2rem 1rem; font-size: 0.88rem; }
+    .msg { color: var(--muted); text-align: center; padding: 2rem 1rem; font-size: var(--fs); }
 
     /* ── 確認モーダル ── */
     .modal-overlay {
@@ -164,14 +165,14 @@
       background: var(--card); border-radius: 12px; padding: 1.5rem 1.25rem;
       max-width: 300px; width: calc(100% - 2rem); text-align: center;
     }
-    .modal-box p { margin-bottom: 0.5rem; font-size: 0.92rem; }
+    .modal-box p { margin-bottom: 0.5rem; font-size: var(--fs); }
     .modal-actions { display: flex; gap: 0.75rem; margin-top: 1.25rem; }
 
     /* ── トースト ── */
     #toast {
       position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%);
       background: rgba(0,0,0,0.82); color: #fff; padding: 0.65rem 1.1rem;
-      border-radius: 8px; font-size: 0.88rem; z-index: 100; white-space: nowrap;
+      border-radius: 8px; font-size: var(--fs); z-index: 100; white-space: nowrap;
       pointer-events: none; transition: opacity 0.25s;
     }
     #toast[hidden] { display: none; }
@@ -184,21 +185,21 @@
     .task-badge {
       display: inline-flex; align-items: center; gap: 0.2rem;
       background: #fff3e0; color: #e65100; border: 1px solid #ffcc80;
-      border-radius: 20px; padding: 0 0.55rem; font-size: 0.72rem;
+      border-radius: 20px; padding: 0 0.55rem; font-size: var(--fs-xs);
       font-weight: bold; cursor: pointer; white-space: nowrap; min-height: 44px;
     }
     .task-badge:active { opacity: 0.7; }
     .btn-add-task {
       display: inline-flex; align-items: center; justify-content: center;
       background: var(--green); color: #fff; border: none; border-radius: 4px;
-      padding: 0 0.6rem; font-size: 0.72rem; font-weight: bold;
+      padding: 0 0.6rem; font-size: var(--fs-xs); font-weight: bold;
       cursor: pointer; white-space: nowrap; min-height: 44px;
     }
     .btn-add-task:active { opacity: 0.75; }
     .btn-resend {
       display: inline-flex; align-items: center; justify-content: center;
       background: transparent; color: var(--green); border: 1px solid var(--green);
-      border-radius: 4px; padding: 0 0.6rem; font-size: 0.72rem; font-weight: bold;
+      border-radius: 4px; padding: 0 0.6rem; font-size: var(--fs-xs); font-weight: bold;
       cursor: pointer; white-space: nowrap; min-height: 44px;
     }
     .btn-resend:active { opacity: 0.75; }
@@ -206,7 +207,7 @@
     .btn-board-add {
       width: 100%; padding: 0.55rem; border-radius: 7px;
       border: 1.5px dashed var(--green); background: transparent;
-      color: var(--green); font-size: 0.88rem; font-weight: bold;
+      color: var(--green); font-size: var(--fs); font-weight: bold;
       font-family: inherit; cursor: pointer;
     }
     .btn-board-add:active { background: #f0faf5; }
@@ -218,32 +219,32 @@
       max-height: 90vh; overflow-y: auto;
     }
     .task-modal-title {
-      font-size: 1rem; font-weight: bold; margin-bottom: 0.9rem; text-align: center;
+      font-size: var(--fs); font-weight: bold; margin-bottom: 0.9rem; text-align: center;
     }
     .task-modal-prop {
-      font-size: 0.82rem; color: var(--muted); text-align: center;
+      font-size: var(--fs-sm); color: var(--muted); text-align: center;
       margin-top: -0.5rem; margin-bottom: 0.9rem;
     }
     .form-row { margin-bottom: 0.8rem; }
-    .form-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.3rem; display: block; }
+    .form-label { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 0.3rem; display: block; }
     .form-sel, .form-input, .form-textarea {
       width: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--border);
-      border-radius: 6px; font-size: 0.9rem; font-family: inherit; background: var(--card);
+      border-radius: 6px; font-size: var(--fs); font-family: inherit; background: var(--card);
     }
     .form-textarea { height: 80px; resize: vertical; }
     .toggle-row { display: flex; gap: 0.5rem; }
     .toggle-btn {
       flex: 1; padding: 0.45rem; border: 1.5px solid var(--border); border-radius: 6px;
-      background: var(--bg); font-size: 0.88rem; font-family: inherit; cursor: pointer;
+      background: var(--bg); font-size: var(--fs); font-family: inherit; cursor: pointer;
     }
     .toggle-btn.selected {
       border-color: var(--green); background: #e8f5e9; color: var(--green); font-weight: bold;
     }
     .form-date-input {
       width: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--border);
-      border-radius: 6px; font-size: 0.9rem; font-family: inherit; background: var(--card);
+      border-radius: 6px; font-size: var(--fs); font-family: inherit; background: var(--card);
     }
-    .char-count { font-size: 0.75rem; color: var(--muted); text-align: right; margin-top: 0.2rem; }
+    .char-count { font-size: var(--fs-xs); color: var(--muted); text-align: right; margin-top: 0.2rem; }
     .char-count.over { color: #c00; }
 
     /* ── タスクドロワー ── */
@@ -256,44 +257,44 @@
       background: var(--card); border-radius: 14px 14px 0 0;
       padding: 1rem; max-height: 75vh; overflow-y: auto; z-index: 45;
     }
-    .drawer-title { font-size: 0.95rem; font-weight: bold; margin-bottom: 0.75rem; }
+    .drawer-title { font-size: var(--fs); font-weight: bold; margin-bottom: 0.75rem; }
     .task-item {
       border: 1px solid var(--border); border-radius: 8px;
       padding: 0.65rem 0.75rem; margin-bottom: 0.55rem; background: var(--bg);
     }
     .task-item-header { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.3rem; }
     .task-type-badge {
-      font-size: 0.7rem; font-weight: bold; padding: 0.15rem 0.45rem;
+      font-size: var(--fs-xs); font-weight: bold; padding: 0.15rem 0.45rem;
       border-radius: 10px; background: #e3f2fd; color: #1565c0;
     }
-    .task-date-label { font-size: 0.75rem; color: var(--muted); }
-    .task-date-display { font-size: 0.95rem; font-weight: 600; color: var(--green); padding: 0.15rem 0; }
+    .task-date-label { font-size: var(--fs-xs); color: var(--muted); }
+    .task-date-display { font-size: var(--fs); font-weight: 600; color: var(--green); padding: 0.15rem 0; }
     .task-expired-label {
-      font-size: 0.7rem; color: #c00; font-weight: bold;
+      font-size: var(--fs-xs); color: #c00; font-weight: bold;
       background: #fce4ec; border-radius: 4px; padding: 0.1rem 0.35rem;
     }
-    .task-content { font-size: 0.86rem; margin-bottom: 0.45rem; }
+    .task-content { font-size: var(--fs-sm); margin-bottom: 0.45rem; }
     .task-photo-tag {
-      font-size: 0.72rem; color: #e65100; background: #fff3e0;
+      font-size: var(--fs-xs); color: #e65100; background: #fff3e0;
       border-radius: 4px; padding: 0.1rem 0.35rem; display: inline-block; margin-bottom: 0.45rem;
     }
     .task-actions { display: flex; gap: 0.5rem; }
     .btn-task-done {
       flex: 1; padding: 0.4rem; border: none; border-radius: 6px;
-      background: var(--green); color: #fff; font-size: 0.82rem; font-weight: bold;
+      background: var(--green); color: #fff; font-size: var(--fs-sm); font-weight: bold;
       font-family: inherit; cursor: pointer;
     }
     .btn-task-done:active { opacity: 0.75; }
     .btn-task-cancel {
       flex: 1; padding: 0.4rem; border: 1.5px solid #aaa; border-radius: 6px;
-      background: transparent; color: #555; font-size: 0.82rem; font-weight: bold;
+      background: transparent; color: #555; font-size: var(--fs-sm); font-weight: bold;
       font-family: inherit; cursor: pointer;
     }
     .btn-task-cancel:active { opacity: 0.75; }
-    .drawer-empty { color: var(--muted); font-size: 0.88rem; text-align: center; padding: 1rem 0; }
+    .drawer-empty { color: var(--muted); font-size: var(--fs); text-align: center; padding: 1rem 0; }
     .drawer-prop-sel {
       width: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--border);
-      border-radius: 6px; font-size: 0.92rem; font-family: inherit;
+      border-radius: 6px; font-size: var(--fs); font-family: inherit;
       background: var(--card); margin-bottom: 0.9rem;
     }
 
@@ -303,13 +304,13 @@
       padding: 0.7rem 0.5rem; margin-bottom: 0.75rem;
     }
     .pstat { display: flex; flex-direction: column; align-items: center; flex: 1; }
-    .pstat-n { font-size: 1.05rem; font-weight: bold; color: var(--green); }
-    .pstat-l { font-size: 0.72rem; color: var(--muted); margin-top: 0.1rem; }
+    .pstat-n { font-size: var(--fs-lg); font-weight: bold; color: var(--green); }
+    .pstat-l { font-size: var(--fs-xs); color: var(--muted); margin-top: 0.1rem; }
     .view-toggle { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
     .view-btn {
       flex: 1; padding: 0.55rem; border-radius: 6px;
       border: 1.5px solid #bbb; background: #fff;
-      font-size: 0.88rem; cursor: pointer; font-family: inherit; color: #333;
+      font-size: var(--fs); cursor: pointer; font-family: inherit; color: #333;
     }
     .view-btn.active {
       border-color: var(--green); background: var(--green);
@@ -320,8 +321,8 @@
       display: flex; align-items: center; justify-content: space-between;
       padding: 0.35rem 0; margin-bottom: 0.4rem; border-bottom: 1px solid var(--border);
     }
-    .prog-section-title { font-size: 0.8rem; font-weight: bold; color: var(--muted); }
-    .prog-section-remain { font-size: 0.72rem; color: var(--muted); }
+    .prog-section-title { font-size: var(--fs-sm); font-weight: bold; color: var(--muted); }
+    .prog-section-remain { font-size: var(--fs-xs); color: var(--muted); }
     .prog-section-problem .prog-section-header { border-bottom-color: #e57373; }
     .prog-section-problem .prog-section-title  { color: #c62828; }
     .prog-row-problem { background: #fde8e8 !important; border-color: #ef9a9a !important; }
@@ -349,14 +350,14 @@
     .prog-tiles-staff .prog-tile-name {
       display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
       -webkit-line-clamp: unset; -webkit-box-orient: unset;
-      font-size: 0.75rem; font-weight: normal; color: inherit;
+      font-size: var(--fs-xs); font-weight: normal; color: inherit;
     }
     .prog-tiles-staff .prog-tile-stage { display: none; }
-    .prog-tiles-staff .prog-tile-staff { flex-shrink: 0; max-width: 5.5em; font-size: 0.62rem; }
+    .prog-tiles-staff .prog-tile-staff { flex-shrink: 0; max-width: 5.5em; font-size: var(--fs-xs); }
     .prog-tiles-staff .prog-tile-marks { margin-top: 0; flex-shrink: 0; flex-wrap: nowrap; }
     /* 進捗確認 タップ順番モード */
     .btn-prog-order {
-      font-size: 0.72rem; padding: 0.15rem 0.5rem; border: 1px solid #1976d2;
+      font-size: var(--fs-xs); padding: 0.15rem 0.5rem; border: 1px solid #1976d2;
       border-radius: 5px; background: #e3f2fd; color: #1976d2; cursor: pointer;
       font-family: inherit; flex-shrink: 0;
     }
@@ -365,10 +366,10 @@
       display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;
       padding: 0.3rem 0.4rem; margin-bottom: 0.3rem;
       background: #e8f5e9; border: 1px solid #a5d6a7; border-radius: 6px;
-      font-size: 0.8rem;
+      font-size: var(--fs-sm);
     }
     .prog-order-bar button {
-      font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 4px;
+      font-size: var(--fs-xs); padding: 0.15rem 0.5rem; border-radius: 4px;
       border: 1px solid #aaa; background: #fff; cursor: pointer; font-family: inherit;
     }
     .prog-order-bar .btn-complete {
@@ -377,7 +378,7 @@
     .prog-tile-orderable { cursor: pointer; }
     .prog-tile-orderable:active { opacity: 0.7; background: #f0f4ff !important; }
     .prog-tile-tap-badge {
-      flex-shrink: 0; font-size: 0.58rem; font-weight: bold;
+      flex-shrink: 0; font-size: var(--fs-xs); font-weight: bold;
       line-height: 1.7; background: #1976d2; color: #fff;
       border-radius: 2px; padding: 0 0.2rem; margin-top: 0.02rem;
     }
@@ -391,28 +392,28 @@
       display: flex; align-items: flex-start; gap: 0.18rem; flex: 1; min-width: 0;
     }
     .prog-tile-num {
-      flex-shrink: 0; font-size: 0.58rem; font-weight: bold;
+      flex-shrink: 0; font-size: var(--fs-xs); font-weight: bold;
       line-height: 1.7; background: rgba(0,0,0,0.09); color: #333;
       border-radius: 2px; padding: 0 0.2rem; margin-top: 0.02rem;
     }
     .prog-tile-stage {
-      font-size: 0.6rem; color: #e65100; font-weight: bold; line-height: 1.3;
+      font-size: var(--fs-xs); color: #e65100; font-weight: bold; line-height: 1.3;
     }
     .prog-tile-name {
-      font-size: 0.78rem; font-weight: bold; word-break: break-word;
+      font-size: var(--fs-xs); font-weight: bold; word-break: break-word;
       overflow: hidden; display: -webkit-box;
       -webkit-line-clamp: 2; -webkit-box-orient: vertical;
       flex: 1; line-height: 1.25;
     }
     .prog-tile.done .prog-tile-name { color: #777; }
     .prog-tile-staff {
-      font-size: 0.65rem; color: #1976d2;
+      font-size: var(--fs-xs); color: #1976d2;
       overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     }
     .prog-tile-staff.unset { color: #999; font-weight: normal; }
     .prog-tile-marks { display: flex; gap: 0.2rem; flex-wrap: wrap; margin-top: 0.05rem; }
     .prog-mark {
-      font-size: 0.6rem; padding: 0.05rem 0.22rem; border-radius: 3px;
+      font-size: var(--fs-xs); padding: 0.05rem 0.22rem; border-radius: 3px;
       font-weight: bold; line-height: 1.4; white-space: nowrap;
     }
     .prog-mark-linen      { background: #fff3cd; color: #e65100; }
@@ -424,7 +425,7 @@
 
     /* ── 進捗確認スタッフ別 同日イン／インなしバッジ ── */
     .prog-checkin-badge {
-      font-size: 0.6rem; font-weight: bold; padding: 0.05rem 0.22rem;
+      font-size: var(--fs-xs); font-weight: bold; padding: 0.05rem 0.22rem;
       border-radius: 3px; flex-shrink: 0; line-height: 1.4; white-space: nowrap;
     }
     .prog-checkin-badge-in  { background: #e3f2fd; color: #1565c0; }
@@ -432,7 +433,7 @@
 
     /* ── 進捗確認 車割りチップ（担当者が乗る車・同乗者） ── */
     .prog-veh-chip {
-      font-size: 0.68rem; color: var(--muted);
+      font-size: var(--fs-xs); color: var(--muted);
       margin: 0.1rem 0 0.05rem; padding: 0 0.1rem;
       display: flex; flex-wrap: wrap; gap: 0.1rem 0.3rem; align-items: center;
     }
@@ -460,11 +461,11 @@
     .prog-area-section { margin-bottom: 0.5rem; }
     .prog-area-header {
       display: flex; align-items: center; gap: 0.5rem;
-      padding: 0.3rem 0.65rem; font-size: 0.8rem; font-weight: bold;
+      padding: 0.3rem 0.65rem; font-size: var(--fs-sm); font-weight: bold;
       color: #555; background: #e8eaf6;
     }
     .prog-area-subhead {
-      padding: 0.22rem 0.65rem; font-size: 0.72rem; font-weight: bold;
+      padding: 0.22rem 0.65rem; font-size: var(--fs-xs); font-weight: bold;
       color: var(--muted); background: #f5f5f5; border-top: 1px solid var(--border);
     }
 
@@ -473,28 +474,28 @@
       display: flex; align-items: flex-start; justify-content: space-between;
       margin-bottom: 0.9rem; gap: 0.5rem;
     }
-    .ped-prop-name { font-size: 0.95rem; font-weight: bold; flex: 1; word-break: break-word; }
+    .ped-prop-name { font-size: var(--fs); font-weight: bold; flex: 1; word-break: break-word; }
     .ped-close-btn {
       width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 50%;
-      background: var(--bg); cursor: pointer; font-size: 0.82rem;
+      background: var(--bg); cursor: pointer; font-size: var(--fs-sm);
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .ped-close-btn:active { background: var(--border); }
     .ped-section { margin-bottom: 0.75rem; }
-    .ped-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 0.35rem; }
+    .ped-label { font-size: var(--fs-xs); color: var(--muted); margin-bottom: 0.35rem; }
     .ped-status-row { display: flex; gap: 0.4rem; }
     .ped-status-btn {
       flex: 1; padding: 0.45rem 0.2rem; border-radius: 6px;
       border: 1.5px solid var(--border); background: var(--bg);
-      font-size: 0.82rem; font-family: inherit; cursor: pointer; text-align: center; color: #888;
+      font-size: var(--fs-sm); font-family: inherit; cursor: pointer; text-align: center; color: #888;
     }
     .ped-status-btn.active-todo  { border-color: #555; background: #fff; color: #333; font-weight: bold; }
     .ped-status-btn.active-doing { border-color: #1976d2; background: #e3f2fd; color: #1565c0; font-weight: bold; }
     .ped-status-btn.active-done  { border-color: #888; background: #e0e0e0; color: #555; font-weight: bold; }
     .ped-ind-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.35rem; }
-    .ped-ind-label { font-size: 0.8rem; width: 3.5em; flex-shrink: 0; color: #555; }
+    .ped-ind-label { font-size: var(--fs-sm); width: 3.5em; flex-shrink: 0; color: #555; }
     .ped-ind-btn {
-      flex: 1; padding: 0.38rem 0.4rem; border-radius: 6px; font-size: 0.8rem;
+      flex: 1; padding: 0.38rem 0.4rem; border-radius: 6px; font-size: var(--fs-sm);
       border: 1.5px solid var(--border); background: var(--bg);
       font-family: inherit; cursor: pointer; text-align: center;
     }
@@ -510,72 +511,64 @@
     .ped-ind-back-btn {
       padding: 0.3rem 0.5rem; border-radius: 6px; flex-shrink: 0;
       border: 1px solid var(--border); background: var(--bg);
-      font-size: 0.72rem; font-family: inherit; cursor: pointer; color: var(--muted);
+      font-size: var(--fs-xs); font-family: inherit; cursor: pointer; color: var(--muted);
     }
     .ped-ind-back-btn:active { background: var(--border); }
     .btn-ped-tasks {
       width: 100%; padding: 0.5rem; border-radius: 6px;
       border: 1.5px solid var(--border); background: var(--bg);
-      font-size: 0.85rem; font-family: inherit; cursor: pointer; text-align: center; color: #555;
+      font-size: var(--fs-sm); font-family: inherit; cursor: pointer; text-align: center; color: #555;
     }
     .btn-ped-tasks:active { background: var(--border); }
 
     /* ── 今後の清掃予定タブ：検索 ── */
     .sched-search {
       width: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 6px;
-      font-size: 0.92rem; font-family: inherit; background: var(--card);
+      font-size: var(--fs); font-family: inherit; background: var(--card);
       margin-bottom: 0.65rem; display: block;
     }
 
     /* ── 今後の清掃予定タブ：行リスト ── */
     .sched-staff-label {
-      padding: 0.3rem 0.75rem; font-size: 0.8rem; font-weight: bold;
+      padding: 0.3rem 0.75rem; font-size: var(--fs-sm); font-weight: bold;
       color: #555; background: #e8eaf6; border-bottom: 1px solid var(--border);
     }
     .sched-area-inline {
-      font-size: 0.7rem; color: var(--muted); background: var(--bg);
+      font-size: var(--fs-xs); color: var(--muted); background: var(--bg);
       border: 1px solid var(--border); border-radius: 4px;
       padding: 0 0.25rem; margin-left: 0.2rem; flex-shrink: 0;
     }
     /* ── タップ順モード ── */
-    .btn-order-mode {
-      display: block; margin-left: auto; margin-bottom: 0.4rem;
-      padding: 0.28rem 0.75rem; border-radius: 6px;
-      border: 1.5px solid #5c6bc0; background: #e8eaf6;
-      font-size: 0.78rem; font-family: inherit; cursor: pointer; color: #3949ab;
-    }
-    .btn-order-mode:active { background: #c5cae9; }
+    /* 順番を決めるは共通部品 u-btn--secondary（紺枠）に寄せる。ここは右寄せの配置だけ残す。 */
+    .btn-order-mode { display: block; margin-left: auto; margin-bottom: 0.4rem; font-family: inherit; }
+    .btn-order-mode:active { opacity: 0.85; }
 
     /* 準備（①清掃員アサイン）：自動提案・休み入力 */
     .prep-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin:.4rem 0; flex-wrap:wrap; }
     .prep-step-title { font-weight:700; color:#1a237e; }
     .prep-actions { display:flex; gap:.4rem; flex-wrap:wrap; }
-    .btn-prep-suggest, .btn-prep-absence { border:1px solid #9fa8da; background:#e8eaf6; color:#1a237e; border-radius:6px; padding:.35rem .7rem; font-size:.85rem; cursor:pointer; }
+    .btn-prep-suggest, .btn-prep-absence { border:1px solid #9fa8da; background:#e8eaf6; color:#1a237e; border-radius:6px; padding:.35rem .7rem; font-size: var(--fs-sm); cursor:pointer; }
     .btn-prep-suggest:disabled { opacity:.5; cursor:default; }
     .prep-suggest-bar { display:flex; align-items:center; justify-content:space-between; gap:.5rem; background:#fff8e1; border:1px solid #ffe082; border-radius:6px; padding:.4rem .6rem; margin:.3rem 0; flex-wrap:wrap; }
-    .prep-suggest-info { font-size:.85rem; color:#795548; }
+    .prep-suggest-info { font-size: var(--fs-sm); color:#795548; }
     .btn-prep-apply { border:none; background:#2e7d32; color:#fff; border-radius:6px; padding:.35rem .8rem; cursor:pointer; }
     .btn-prep-cancel { border:1px solid #bbb; background:#f5f5f5; color:#555; border-radius:6px; padding:.35rem .7rem; cursor:pointer; margin-left:.3rem; }
     .prep-absence-panel { background:#fafafa; border:1px solid #e0e0e0; border-radius:6px; padding:.5rem .6rem; margin:.3rem 0; }
-    .prep-absence-title { font-size:.8rem; color:#666; margin-bottom:.35rem; }
+    .prep-absence-title { font-size: var(--fs-sm); color:#666; margin-bottom:.35rem; }
     .prep-absence-list { display:flex; gap:.35rem; flex-wrap:wrap; }
-    .prep-absent-chip { border:1px solid #cfd8dc; background:#fff; color:#333; border-radius:14px; padding:.25rem .7rem; font-size:.82rem; cursor:pointer; }
+    .prep-absent-chip { border:1px solid #cfd8dc; background:#fff; color:#333; border-radius:14px; padding:.25rem .7rem; font-size: var(--fs-sm); cursor:pointer; }
     .prep-absent-chip.is-absent { background:#ffcdd2; border-color:#e57373; color:#b71c1c; font-weight:700; }
-    .prep-absence-empty { color:#999; font-size:.82rem; }
+    .prep-absence-empty { color:#999; font-size: var(--fs-sm); }
     .ped-staff-readonly { font-weight:700; padding:.2rem 0; }
-    .ped-staff-hint { font-size:.78rem; color:#888; margin-top:.2rem; }
+    .ped-staff-hint { font-size: var(--fs-xs); color:#888; margin-top:.2rem; }
     /* ── 今すぐ反映 ── */
     .run-now-order-row { display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.4rem; }
     .run-now-wrap { display: flex; flex-direction: column; gap: 0.15rem; }
-    .btn-run-now {
-      padding: 0.28rem 0.65rem; border-radius: 6px;
-      border: 1.5px solid #2e7d32; background: #e8f5e9;
-      font-size: 0.78rem; font-family: inherit; cursor: pointer; color: #2e7d32;
-    }
-    .btn-run-now:active { background: #c8e6c9; }
-    .btn-run-now:disabled { border-color: #9e9e9e; background: #f5f5f5; color: #9e9e9e; cursor: default; }
-    .run-now-info { font-size: 0.68rem; color: var(--muted); line-height: 1.3; }
-    .run-now-desc { font-size: 0.68rem; color: var(--muted); line-height: 1.4; margin-bottom: 0.4rem; }
+    /* 今すぐ反映は共通部品 u-btn--reflect（緑・まとめ反映）に寄せる。見た目は shared-ui.css が持つ。 */
+    .btn-run-now { font-family: inherit; }
+    .btn-run-now:active { opacity: 0.85; }
+    .run-now-info { font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
+    .run-now-desc { font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; margin-bottom: 0.4rem; }
     .run-now-popup-card {
       position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%);
       z-index: 50; width: min(calc(100% - 2rem), 320px);
@@ -583,12 +576,12 @@
       box-shadow: 0 4px 20px rgba(0,0,0,0.22);
     }
     .run-now-popup-card[hidden] { display: none; }
-    .run-now-popup-msg { font-size: 0.88rem; margin-bottom: 0.9rem; line-height: 1.4; }
+    .run-now-popup-msg { font-size: var(--fs); margin-bottom: 0.9rem; line-height: 1.4; }
     .order-mode-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
-    .order-mode-title { font-weight: bold; font-size: 0.9rem; flex-shrink: 0; }
+    .order-mode-title { font-weight: bold; font-size: var(--fs); flex-shrink: 0; }
     .order-mode-staff-sel {
       flex: 1; padding: 0.3rem 0.4rem; border: 1px solid var(--border); border-radius: 6px;
-      font-size: 0.85rem; font-family: inherit; background: var(--card);
+      font-size: var(--fs-sm); font-family: inherit; background: var(--card);
     }
     .order-mode-list { background: var(--card); border-radius: 8px; overflow: hidden; margin-bottom: 0.5rem; }
     .order-tap-row {
@@ -601,13 +594,13 @@
     .order-tap-badge {
       display: inline-flex; align-items: center; justify-content: center;
       min-width: 1.4rem; height: 1.4rem; border-radius: 50%;
-      font-size: 0.75rem; font-weight: bold; flex-shrink: 0;
+      font-size: var(--fs-xs); font-weight: bold; flex-shrink: 0;
       border: 1.5px solid var(--border); background: var(--bg); color: var(--muted);
     }
     .order-tap-row.tapped .order-tap-badge {
       background: var(--accent); border-color: var(--accent); color: #fff;
     }
-    .order-tap-name { font-size: 0.88rem; flex: 1; }
+    .order-tap-name { font-size: var(--fs); flex: 1; }
     .order-mode-actions { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
     .order-mode-actions .btn { flex: 1; }
     .sched-list { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
@@ -621,33 +614,33 @@
     }
     .sched-row-main:active { opacity: 0.75; }
     .sched-prop-name {
-      flex: 1; min-width: 0; font-size: 0.75rem; font-weight: normal; color: #1976d2;
+      flex: 1; min-width: 0; font-size: var(--fs-xs); font-weight: normal; color: #1976d2;
       overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     }
     .sched-order-num {
-      flex-shrink: 0; font-size: 0.58rem; font-weight: bold; line-height: 1.7;
+      flex-shrink: 0; font-size: var(--fs-xs); font-weight: bold; line-height: 1.7;
       background: rgba(0,0,0,0.09); color: #333;
       border-radius: 2px; padding: 0 0.2rem;
     }
     .sched-type-badge-in {
-      font-size: 0.6rem; font-weight: bold; color: #1565c0; background: #e3f2fd;
+      font-size: var(--fs-xs); font-weight: bold; color: #1565c0; background: #e3f2fd;
       border-radius: 3px; padding: 0.05rem 0.22rem; white-space: nowrap; flex-shrink: 0; line-height: 1.4;
     }
     .sched-type-badge-out {
-      font-size: 0.6rem; font-weight: bold; color: #888; background: #eeeeee;
+      font-size: var(--fs-xs); font-weight: bold; color: #888; background: #eeeeee;
       border-radius: 3px; padding: 0.05rem 0.22rem; white-space: nowrap; flex-shrink: 0; line-height: 1.4;
     }
     .sched-staff {
-      font-size: 0.62rem; color: #1976d2; white-space: nowrap; flex-shrink: 0; max-width: 5.5em;
+      font-size: var(--fs-xs); color: #1976d2; white-space: nowrap; flex-shrink: 0; max-width: 5.5em;
       overflow: hidden; text-overflow: ellipsis;
     }
     .sched-staff.unassigned { color: #999; font-weight: normal; }
     .sched-task-cnt {
-      font-size: 0.6rem; font-weight: bold; color: #e65100; background: #fff3e0;
+      font-size: var(--fs-xs); font-weight: bold; color: #e65100; background: #fff3e0;
       border: 1px solid #ffcc80; border-radius: 3px; padding: 0.05rem 0.22rem;
       white-space: nowrap; flex-shrink: 0;
     }
-    .sched-chevron { font-size: 0.65rem; color: var(--muted); flex-shrink: 0; transition: transform 0.15s; }
+    .sched-chevron { font-size: var(--fs-xs); color: var(--muted); flex-shrink: 0; transition: transform 0.15s; }
     .sched-row.expanded .sched-chevron { transform: rotate(180deg); }
 
     /* 展開エリア */
@@ -657,10 +650,10 @@
     .sched-assign-section {
       display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;
     }
-    .sched-assign-label { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+    .sched-assign-label { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
     .sched-staff-sel {
       flex: 1; padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: 5px;
-      font-size: 0.82rem; font-family: inherit; background: var(--card); color: #333;
+      font-size: var(--fs-sm); font-family: inherit; background: var(--card); color: #333;
     }
     .sched-staff-sel:disabled { background: var(--bg); color: var(--muted); }
     /* 展開コンテンツ（タスク・日程変更） */
@@ -669,24 +662,24 @@
       border: 1px solid var(--border); border-radius: 7px;
       padding: 0.55rem 0.65rem; margin-bottom: 0.45rem; background: var(--card);
     }
-    .sched-tasks-empty { font-size: 0.82rem; color: var(--muted); padding: 0.4rem 0; }
+    .sched-tasks-empty { font-size: var(--fs-sm); color: var(--muted); padding: 0.4rem 0; }
     .btn-sched-add-task {
       display: inline-flex; align-items: center; justify-content: center;
       background: var(--green); color: #fff; border: none; border-radius: 5px;
-      padding: 0.4rem 0.7rem; font-size: 0.8rem; font-weight: bold;
+      padding: 0.4rem 0.7rem; font-size: var(--fs-sm); font-weight: bold;
       font-family: inherit; cursor: pointer; margin-top: 0.4rem;
     }
     .btn-sched-add-task:active { opacity: 0.75; }
 
     /* ── 検索モード：日付ラベル・件数超過 ── */
     .sched-date-label {
-      font-size: 0.72rem; color: var(--muted); white-space: nowrap; flex-shrink: 0;
+      font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; flex-shrink: 0;
     }
     .sched-search-more {
-      text-align: center; padding: 0.55rem; font-size: 0.82rem; color: var(--muted);
+      text-align: center; padding: 0.55rem; font-size: var(--fs-sm); color: var(--muted);
     }
     .sched-status-badge {
-      display: inline-block; font-size: 0.7rem; padding: 0.15rem 0.4rem;
+      display: inline-block; font-size: var(--fs-xs); padding: 0.15rem 0.4rem;
       border-radius: 3px; margin-left: 0.3rem; vertical-align: middle;
     }
     .sched-status-badge.changed { background: #e3f2fd; color: #1565c0; }
@@ -696,24 +689,24 @@
     .sched-date-change-section {
       border-top: 1px solid var(--border); margin-top: 0.5rem; padding-top: 0.45rem;
     }
-    .sched-date-change-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 0.3rem; }
+    .sched-date-change-label { font-size: var(--fs-xs); color: var(--muted); margin-bottom: 0.3rem; }
     .sched-date-change-row {
       display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.3rem;
-      font-size: 0.82rem;
+      font-size: var(--fs-sm);
     }
     .sched-date-change-row label { color: var(--muted); flex-shrink: 0; }
     .sched-date-change-row input[type="date"] {
       flex: 1; padding: 0.3rem 0.4rem; border: 1px solid var(--border); border-radius: 5px;
-      font-size: 0.82rem; font-family: inherit;
+      font-size: var(--fs-sm); font-family: inherit;
     }
     .btn-sched-change-date {
       background: var(--green); color: #fff; border: none; border-radius: 5px;
-      padding: 0.3rem 0.6rem; font-size: 0.78rem; font-family: inherit; cursor: pointer;
+      padding: 0.3rem 0.6rem; font-size: var(--fs-xs); font-family: inherit; cursor: pointer;
     }
     .btn-sched-change-date:active { opacity: 0.75; }
     .btn-sched-clear-date {
       background: transparent; color: #c00; border: 1px solid #c00; border-radius: 5px;
-      padding: 0.3rem 0.6rem; font-size: 0.78rem; font-family: inherit; cursor: pointer;
+      padding: 0.3rem 0.6rem; font-size: var(--fs-xs); font-family: inherit; cursor: pointer;
     }
     .btn-sched-clear-date:active { opacity: 0.75; }
 
@@ -721,28 +714,28 @@
     .sched-sameday-section {
       border-top: 1px solid var(--border); margin-top: 0.5rem; padding-top: 0.45rem;
     }
-    .sched-sameday-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 0.3rem; }
-    .sched-sameday-status { font-size: 0.82rem; margin-bottom: 0.4rem; }
+    .sched-sameday-label { font-size: var(--fs-xs); color: var(--muted); margin-bottom: 0.3rem; }
+    .sched-sameday-status { font-size: var(--fs-sm); margin-bottom: 0.4rem; }
     .sched-sameday-status .override-tag {
       display: inline-block; background: #e8f0fe; color: #1a56b0;
-      border: 1px solid #a0bfe8; border-radius: 4px; font-size: 0.75rem;
+      border: 1px solid #a0bfe8; border-radius: 4px; font-size: var(--fs-xs);
       padding: 0.1rem 0.4rem; margin-left: 0.3rem; vertical-align: middle;
     }
     .sched-sameday-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
     .btn-sameday-override {
-      background: var(--surface); color: var(--text); border: 1px solid var(--border);
-      border-radius: 5px; padding: 0.3rem 0.65rem; font-size: 0.8rem;
+      background: var(--card); color: var(--fg); border: 1px solid var(--border);
+      border-radius: 5px; padding: 0.3rem 0.65rem; font-size: var(--fs-sm);
       font-family: inherit; cursor: pointer;
     }
     .btn-sameday-override:active { opacity: 0.75; }
     .btn-sameday-override.active {
-      background: var(--blue); color: #fff; border-color: var(--blue);
+      background: var(--accent); color: #fff; border-color: var(--accent);
     }
     .btn-sameday-override:disabled { opacity: 0.5; cursor: default; }
     .sched-type-badge-manual {
       display: inline-flex; align-items: center;
       background: #e8f0fe; color: #1a56b0; border: 1px solid #a0bfe8;
-      border-radius: 10px; font-size: 0.72rem; padding: 0.1rem 0.5rem;
+      border-radius: 10px; font-size: var(--fs-xs); padding: 0.1rem 0.5rem;
       margin-left: 0.2rem;
     }
 
@@ -752,40 +745,40 @@
     .sched-cancel-badge {
       display: inline-flex; align-items: center;
       background: #e0e0e0; color: #555; border: 1px solid #bbb;
-      border-radius: 4px; padding: 0 0.3rem; font-size: 0.7rem; white-space: nowrap; flex-shrink: 0;
+      border-radius: 4px; padding: 0 0.3rem; font-size: var(--fs-xs); white-space: nowrap; flex-shrink: 0;
     }
     .sched-cancel-reason {
-      font-size: 0.72rem; color: #777; white-space: nowrap; overflow: hidden;
+      font-size: var(--fs-xs); color: #777; white-space: nowrap; overflow: hidden;
       text-overflow: ellipsis; max-width: 90px; flex-shrink: 1;
     }
     .sched-processing-badge {
       display: inline-flex; align-items: center;
       background: #fff3e0; color: #e65100; border: 1px solid #ffcc80;
-      border-radius: 4px; padding: 0 0.3rem; font-size: 0.7rem; white-space: nowrap; flex-shrink: 0;
+      border-radius: 4px; padding: 0 0.3rem; font-size: var(--fs-xs); white-space: nowrap; flex-shrink: 0;
     }
     .btn-sched-clean-cancel {
       display: inline-flex; align-items: center; justify-content: center;
       background: #fce4ec; color: #880e4f; border: 1px solid #f48fb1;
-      border-radius: 5px; padding: 0.4rem 0.7rem; font-size: 0.8rem; font-weight: bold;
+      border-radius: 5px; padding: 0.4rem 0.7rem; font-size: var(--fs-sm); font-weight: bold;
       font-family: inherit; cursor: pointer; margin-top: 0.4rem; width: 100%;
     }
     .btn-sched-clean-cancel:active { opacity: 0.75; }
     .btn-sched-undo-cancel {
       display: inline-flex; align-items: center; justify-content: center;
       background: #fff3e0; color: #e65100; border: 1px solid #ffcc80;
-      border-radius: 5px; padding: 0.4rem 0.7rem; font-size: 0.8rem; font-weight: bold;
+      border-radius: 5px; padding: 0.4rem 0.7rem; font-size: var(--fs-sm); font-weight: bold;
       font-family: inherit; cursor: pointer; margin-top: 0.4rem; width: 100%;
     }
     .btn-sched-undo-cancel:active { opacity: 0.75; }
     .cc-reason-options { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.3rem; }
     .cc-reason-opt {
-      display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer;
+      display: flex; align-items: center; gap: 0.5rem; font-size: var(--fs); cursor: pointer;
       padding: 0.1rem 0;
     }
     .cc-reason-opt input[type="radio"] {
       accent-color: #880e4f; width: 1.1rem; height: 1.1rem; flex-shrink: 0; cursor: pointer;
     }
-    .cc-error { font-size: 0.8rem; color: #c0392b; margin-top: 0.4rem; }
+    .cc-error { font-size: var(--fs-sm); color: #c0392b; margin-top: 0.4rem; }
     .btn-cancel-confirm {
       background: #c0392b; color: #fff; border-color: #c0392b;
     }
@@ -797,8 +790,8 @@
       display: flex; align-items: flex-start; justify-content: space-between;
       margin-bottom: 0.75rem; gap: 0.5rem;
     }
-    .nm-title { font-size: 0.95rem; font-weight: bold; }
-    .nm-prop  { font-size: 0.82rem; color: var(--muted); margin-top: 0.1rem; }
+    .nm-title { font-size: var(--fs); font-weight: bold; }
+    .nm-prop  { font-size: var(--fs-sm); color: var(--muted); margin-top: 0.1rem; }
     .nm-cat-tabs {
       display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.3rem;
       margin-bottom: 0.5rem; -webkit-overflow-scrolling: touch;
@@ -806,40 +799,40 @@
     .nm-cat-tab {
       flex-shrink: 0; padding: 0.3rem 0.7rem; border-radius: 20px;
       border: 1.5px solid var(--border); background: var(--bg);
-      font-size: 0.8rem; font-family: inherit; cursor: pointer; color: #555; white-space: nowrap;
+      font-size: var(--fs-sm); font-family: inherit; cursor: pointer; color: #555; white-space: nowrap;
     }
     .nm-cat-tab.active {
       border-color: var(--green); background: #e8f5e9; color: var(--green); font-weight: bold;
     }
     .nm-subcat-label {
-      font-size: 0.72rem; font-weight: bold; color: var(--muted);
+      font-size: var(--fs-xs); font-weight: bold; color: var(--muted);
       padding: 0.2rem 0; margin: 0.4rem 0 0.2rem; border-bottom: 1px solid var(--border);
     }
     .nm-items-grid { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
     .nm-item-btn {
       padding: 0.4rem 0.6rem; border-radius: 6px;
       border: 1.5px solid var(--border); background: var(--bg);
-      font-size: 0.82rem; font-family: inherit; cursor: pointer; color: #333; white-space: nowrap;
+      font-size: var(--fs-sm); font-family: inherit; cursor: pointer; color: #333; white-space: nowrap;
     }
     .nm-item-btn.selected {
       border-color: var(--green); background: #e8f5e9; color: var(--green); font-weight: bold;
     }
     .nm-item-btn:active { opacity: 0.75; }
-    .nm-fallback-msg { font-size: 0.82rem; color: var(--muted); padding: 0.4rem 0 0.6rem; }
-    .nm-unit-label { font-size: 0.75rem; color: var(--muted); font-weight: normal; }
+    .nm-fallback-msg { font-size: var(--fs-sm); color: var(--muted); padding: 0.4rem 0 0.6rem; }
+    .nm-unit-label { font-size: var(--fs-xs); color: var(--muted); font-weight: normal; }
     .nm-selected-list { margin-bottom: 0.4rem; }
     .nm-sel-item {
       display: flex; align-items: center; gap: 0.4rem;
       padding: 0.3rem 0; border-bottom: 1px solid var(--border);
     }
-    .nm-sel-name { flex: 1; font-size: 0.85rem; }
+    .nm-sel-name { flex: 1; font-size: var(--fs-sm); }
     .nm-sel-qty {
       width: 4.2rem; padding: 0.25rem 0.4rem; border: 1px solid var(--border);
-      border-radius: 4px; font-size: 0.85rem; font-family: inherit;
+      border-radius: 4px; font-size: var(--fs-sm); font-family: inherit;
     }
     .nm-sel-del {
       flex-shrink: 0; border: none; background: none; cursor: pointer;
-      color: #999; font-size: 1rem; padding: 0.1rem 0.3rem;
+      color: #999; font-size: var(--fs); padding: 0.1rem 0.3rem;
     }
 
     /* ── 手入力予約・部屋番号振り分けボタン（清掃スケジュール入口）── */
@@ -847,11 +840,8 @@
       display: flex; gap: 0.5rem; margin-bottom: 0.5rem;
     }
     .manual-open-row button { flex: 1; }
-    .btn-open-manual {
-      padding: 0.55rem; border: 1.5px solid #bbb; border-radius: 6px;
-      background: #fff; color: #333; font-size: 0.88rem;
-      font-family: inherit; cursor: pointer;
-    }
+    /* 手入力予約は共通部品 u-btn--secondary（紺枠）に寄せる。見た目は shared-ui.css が持つ。 */
+    .btn-open-manual { font-family: inherit; }
     .btn-open-manual:active { opacity: 0.75; }
 
     /* ── 手入力予約パネル ── */
@@ -860,23 +850,20 @@
     }
     .btn-manual-back {
       padding: 0.35rem 0.7rem; border: 1px solid var(--border); border-radius: 6px;
-      background: var(--card); color: var(--fg); font-size: 0.82rem;
+      background: var(--card); color: var(--fg); font-size: var(--fs-sm);
       font-family: inherit; cursor: pointer;
     }
     .btn-manual-back:active { opacity: 0.75; }
-    .manual-title { font-size: 1rem; font-weight: bold; }
+    .manual-title { font-size: var(--fs); font-weight: bold; }
 
     /* ── 部屋番号振り分けパネル ── */
-    .btn-open-room-assign {
-      padding: 0.55rem; border: 1.5px solid #bbb; border-radius: 6px;
-      background: #fff; color: #333; font-size: 0.88rem;
-      font-family: inherit; cursor: pointer; position: relative;
-    }
+    /* 部屋番号振り分けは共通部品 u-btn--secondary（紺枠）に寄せる。バッジのため position だけ残す。 */
+    .btn-open-room-assign { font-family: inherit; position: relative; }
     .btn-open-room-assign:active { opacity: 0.75; }
     .room-assign-badge {
       display: inline-flex; align-items: center; justify-content: center;
       min-width: 1.2em; height: 1.2em; padding: 0 0.3em;
-      background: #e53935; color: #fff; font-size: 0.7rem; font-weight: bold;
+      background: #e53935; color: #fff; font-size: var(--fs-xs); font-weight: bold;
       border-radius: 999px; margin-left: 0.3rem; vertical-align: middle;
     }
     .ra-header-row {
@@ -884,14 +871,14 @@
     }
     .btn-room-assign-back {
       padding: 0.35rem 0.7rem; border: 1px solid var(--border); border-radius: 6px;
-      background: var(--card); color: var(--fg); font-size: 0.82rem;
+      background: var(--card); color: var(--fg); font-size: var(--fs-sm);
       font-family: inherit; cursor: pointer;
     }
     .btn-room-assign-back:active { opacity: 0.75; }
-    .ra-title { font-size: 1rem; font-weight: bold; }
-    .ra-loading, .ra-empty { text-align: center; color: var(--muted); padding: 2rem 0; font-size: 0.9rem; }
+    .ra-title { font-size: var(--fs); font-weight: bold; }
+    .ra-loading, .ra-empty { text-align: center; color: var(--muted); padding: 2rem 0; font-size: var(--fs); }
     .ra-section-date {
-      font-size: 0.78rem; font-weight: bold; color: var(--muted);
+      font-size: var(--fs-xs); font-weight: bold; color: var(--muted);
       padding: 0.5rem 0 0.25rem; border-bottom: 1px solid var(--border);
       margin-bottom: 0.4rem;
     }
@@ -904,13 +891,13 @@
       display: flex; gap: 0.5rem; align-items: baseline;
       flex-wrap: wrap; margin-bottom: 0.4rem;
     }
-    .ra-building { font-size: 0.95rem; font-weight: bold; }
-    .ra-staff    { font-size: 0.82rem; color: var(--muted); }
-    .ra-date     { font-size: 0.78rem; color: var(--muted); margin-left: auto; }
+    .ra-building { font-size: var(--fs); font-weight: bold; }
+    .ra-staff    { font-size: var(--fs-sm); color: var(--muted); }
+    .ra-date     { font-size: var(--fs-xs); color: var(--muted); margin-left: auto; }
     .ra-chips    { display: flex; flex-wrap: wrap; gap: 0.35rem; }
     .ra-chip {
       padding: 0.28rem 0.65rem; border: 1px solid var(--accent); border-radius: 999px;
-      font-size: 0.82rem; cursor: pointer; background: var(--card); color: var(--accent);
+      font-size: var(--fs-sm); cursor: pointer; background: var(--card); color: var(--accent);
       font-family: inherit; white-space: nowrap;
     }
     .ra-chip:active { opacity: 0.75; }
@@ -922,32 +909,32 @@
       border-color: var(--border); color: var(--muted); cursor: default;
       background: var(--bg); opacity: 0.6;
     }
-    .ra-lock-label    { font-size: 0.82rem; color: var(--muted); padding: 0.1rem 0; }
-    .ra-pending-label { font-size: 0.82rem; color: #f57c00; padding: 0.1rem 0; }
-    .ra-last-error    { font-size: 0.75rem; color: #c62828; margin-top: 0.3rem; }
+    .ra-lock-label    { font-size: var(--fs-sm); color: var(--muted); padding: 0.1rem 0; }
+    .ra-pending-label { font-size: var(--fs-sm); color: #f57c00; padding: 0.1rem 0; }
+    .ra-last-error    { font-size: var(--fs-xs); color: #c62828; margin-top: 0.3rem; }
     .manual-list { display: flex; flex-direction: column; gap: 0.5rem; }
     .manual-row {
       background: var(--card); border: 1px solid var(--border); border-radius: 8px;
-      padding: 0.65rem 0.8rem; font-size: 0.88rem;
+      padding: 0.65rem 0.8rem; font-size: var(--fs);
     }
     .manual-row-prop { font-weight: bold; margin-bottom: 0.3rem; }
-    .manual-row-dates { color: var(--muted); font-size: 0.82rem; margin-bottom: 0.2rem; }
-    .manual-row-meta  { font-size: 0.82rem; color: var(--muted); }
-    .manual-empty { text-align: center; color: var(--muted); padding: 2rem 0; font-size: 0.88rem; }
+    .manual-row-dates { color: var(--muted); font-size: var(--fs-sm); margin-bottom: 0.2rem; }
+    .manual-row-meta  { font-size: var(--fs-sm); color: var(--muted); }
+    .manual-empty { text-align: center; color: var(--muted); padding: 2rem 0; font-size: var(--fs); }
     .manual-loading { text-align: center; color: var(--muted); padding: 1rem 0; }
-    .manual-error { background: #ffebee; color: #c62828; border-radius: 6px; padding: 0.6rem 0.8rem; font-size: 0.85rem; }
+    .manual-error { background: #ffebee; color: #c62828; border-radius: 6px; padding: 0.6rem 0.8rem; font-size: var(--fs-sm); }
 
     /* ── 手入力予約パネル 段階2 ── */
     .btn-manual-add {
       display: block; width: 100%; margin-bottom: 0.75rem;
       padding: 0.55rem 0.8rem; border: 1.5px dashed var(--border); border-radius: 8px;
-      background: var(--card); color: var(--fg); font-size: 0.88rem;
+      background: var(--card); color: var(--fg); font-size: var(--fs);
       font-family: inherit; cursor: pointer; text-align: center;
     }
     .btn-manual-add:active { opacity: 0.75; }
 
     .manual-badge {
-      display: inline-block; font-size: 0.68rem; padding: 0.1rem 0.45rem;
+      display: inline-block; font-size: var(--fs-xs); padding: 0.1rem 0.45rem;
       border-radius: 4px; margin-left: 0.5rem; vertical-align: middle; font-weight: normal;
     }
     .badge-add-pending    { background: #e3f2fd; color: #1565c0; }
@@ -959,7 +946,7 @@
       display: flex; gap: 0.4rem; margin-top: 0.45rem; flex-wrap: wrap;
     }
     .btn-manual-chg, .btn-manual-del {
-      padding: 0.2rem 0.6rem; font-size: 0.78rem; font-family: inherit;
+      padding: 0.2rem 0.6rem; font-size: var(--fs-xs); font-family: inherit;
       border-radius: 5px; cursor: pointer;
     }
     .btn-manual-chg { background: #e3f2fd; color: #1565c0; border: 1px solid #90caf9; }
@@ -968,66 +955,66 @@
 
     .manual-inline-change {
       background: #f5f5f5; border: 1px solid var(--border); border-radius: 8px;
-      padding: 0.6rem 0.75rem; margin-top: 0.4rem; font-size: 0.85rem;
+      padding: 0.6rem 0.75rem; margin-top: 0.4rem; font-size: var(--fs-sm);
     }
-    .manual-inline-change label { display: block; margin-bottom: 0.3rem; font-size: 0.8rem; color: var(--muted); }
-    .manual-inline-change input { font-family: inherit; font-size: 0.88rem; padding: 0.25rem 0.4rem; border: 1px solid var(--border); border-radius: 5px; width: 100%; box-sizing: border-box; min-width: 0; max-width: 100%; }
+    .manual-inline-change label { display: block; margin-bottom: 0.3rem; font-size: var(--fs-sm); color: var(--muted); }
+    .manual-inline-change input { font-family: inherit; font-size: var(--fs); padding: 0.25rem 0.4rem; border: 1px solid var(--border); border-radius: 5px; width: 100%; box-sizing: border-box; min-width: 0; max-width: 100%; }
     .manual-inline-change-btns { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
 
     .manual-add-section {
       background: #f5f9ff; border: 1px solid #90caf9; border-radius: 10px;
       padding: 0.8rem; margin-bottom: 0.75rem;
     }
-    .manual-add-section h3 { margin: 0 0 0.6rem; font-size: 0.9rem; }
+    .manual-add-section h3 { margin: 0 0 0.6rem; font-size: var(--fs); }
     .manual-form-row { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.5rem; }
-    .manual-form-label { font-size: 0.8rem; color: var(--muted); }
+    .manual-form-label { font-size: var(--fs-sm); color: var(--muted); }
     .manual-form-input, .manual-form-sel {
-      font-family: inherit; font-size: 0.88rem; padding: 0.3rem 0.5rem;
+      font-family: inherit; font-size: var(--fs); padding: 0.3rem 0.5rem;
       border: 1px solid var(--border); border-radius: 6px; width: 100%; box-sizing: border-box;
       min-width: 0; max-width: 100%;
     }
-    .manual-spot-preview { font-size: 0.8rem; color: #1565c0; padding: 0.25rem 0; word-break: break-all; }
+    .manual-spot-preview { font-size: var(--fs-sm); color: #1565c0; padding: 0.25rem 0; word-break: break-all; }
     .toggle-sameday {
       display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;
       padding: 0.3rem 0.7rem; border: 1px solid var(--border); border-radius: 6px;
-      background: var(--card); font-size: 0.85rem; font-family: inherit;
+      background: var(--card); font-size: var(--fs-sm); font-family: inherit;
     }
     .toggle-sameday.on { background: #e8f5e9; border-color: #81c784; color: #2e7d32; }
     .manual-add-section-btns { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.6rem; }
     .btn-manual-save {
       padding: 0.35rem 0.9rem; background: #1976d2; color: #fff; border: none;
-      border-radius: 6px; font-size: 0.85rem; font-family: inherit; cursor: pointer;
+      border-radius: 6px; font-size: var(--fs-sm); font-family: inherit; cursor: pointer;
     }
     .btn-manual-save:active { opacity: 0.8; }
     .btn-manual-save-cont {
       padding: 0.35rem 0.9rem; background: #388e3c; color: #fff; border: none;
-      border-radius: 6px; font-size: 0.85rem; font-family: inherit; cursor: pointer;
+      border-radius: 6px; font-size: var(--fs-sm); font-family: inherit; cursor: pointer;
     }
     .btn-manual-save-cont:active { opacity: 0.8; }
     .btn-manual-form-cancel {
       padding: 0.35rem 0.7rem; background: var(--card); color: var(--fg);
       border: 1px solid var(--border); border-radius: 6px;
-      font-size: 0.85rem; font-family: inherit; cursor: pointer;
+      font-size: var(--fs-sm); font-family: inherit; cursor: pointer;
     }
     .btn-manual-form-cancel:active { opacity: 0.75; }
-    .manual-prop-toggle { font-size: 0.78rem; color: #1976d2; cursor: pointer; text-decoration: underline; margin-top: 0.25rem; display: inline-block; }
+    .manual-prop-toggle { font-size: var(--fs-xs); color: #1976d2; cursor: pointer; text-decoration: underline; margin-top: 0.25rem; display: inline-block; }
     .manual-filter-bar { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.6rem; }
     .manual-filter-range { display: flex; gap: 0.3rem; flex-wrap: wrap; }
     .manual-range-btn {
       padding: 0.25rem 0.65rem; border: 1.5px solid #bbb; border-radius: 5px;
-      background: #fff; font-size: 0.8rem; font-family: inherit; color: #333; cursor: pointer;
+      background: #fff; font-size: var(--fs-sm); font-family: inherit; color: #333; cursor: pointer;
     }
     .manual-range-btn.active { background: var(--green); color: #fff; border-color: var(--green); }
     .manual-range-btn:active { opacity: 0.75; }
-    .manual-filter-count { font-size: 0.8rem; color: var(--muted); }
+    .manual-filter-count { font-size: var(--fs-sm); color: var(--muted); }
     .manual-group { display: flex; flex-direction: column; gap: 0.5rem; }
     .manual-group-header {
-      font-weight: 600; font-size: 0.84rem; padding: 0.4rem 0.2rem 0.2rem;
+      font-weight: 600; font-size: var(--fs-sm); padding: 0.4rem 0.2rem 0.2rem;
       color: var(--fg); border-bottom: 1px solid var(--border);
       display: flex; align-items: baseline; gap: 0.4rem; margin-top: 0.4rem;
     }
     .manual-group:first-child .manual-group-header { margin-top: 0; }
-    .manual-group-count { font-size: 0.74rem; color: var(--muted); font-weight: 400; }
+    .manual-group-count { font-size: var(--fs-xs); color: var(--muted); font-weight: 400; }
     @keyframes manual-highlight-in {
       0% { background-color: #fff9c4; }
       70% { background-color: #fff9c4; }
@@ -1036,38 +1023,38 @@
     .manual-row--highlight { animation: manual-highlight-in 3s ease-out; }
     .manual-dup-warning {
       background: #fff8e1; border: 1px solid #ffd54f; border-radius: 6px;
-      padding: 0.5rem 0.7rem; font-size: 0.82rem; margin: 0.4rem 0;
+      padding: 0.5rem 0.7rem; font-size: var(--fs-sm); margin: 0.4rem 0;
     }
     .manual-dup-warning-btns { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
-    .manual-dup-detail { font-size: 0.78rem; color: #555; margin-top: 0.3rem; }
+    .manual-dup-detail { font-size: var(--fs-xs); color: #555; margin-top: 0.3rem; }
     /* 続けて追加の成功・失敗ログ */
-    .manual-add-log { margin: 0 0 0.5rem 0; padding: 0; list-style: none; font-size: 0.82rem; }
+    .manual-add-log { margin: 0 0 0.5rem 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
     .manual-add-log li { padding: 0.1rem 0; color: #2e7d32; }
     .manual-add-log li.log-error { color: #c62828; }
     .manual-type-row { display: flex; gap: 0.5rem; margin-bottom: 0.8rem; }
-    .manual-type-btn { flex: 1; padding: 0.45rem 0; border: 1.5px solid var(--muted); border-radius: 6px; background: var(--card); color: var(--fg); font-size: 0.9rem; cursor: pointer; }
+    .manual-type-btn { flex: 1; padding: 0.45rem 0; border: 1.5px solid var(--muted); border-radius: 6px; background: var(--card); color: var(--fg); font-size: var(--fs); cursor: pointer; }
     .manual-type-btn.active { background: var(--green); color: #fff; border-color: var(--green); }
-    .manual-spot-badge { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; border-radius: 4px; font-size: 0.72rem; padding: 0 0.35rem; margin-left: 0.3rem; vertical-align: middle; }
+    .manual-spot-badge { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; border-radius: 4px; font-size: var(--fs-xs); padding: 0 0.35rem; margin-left: 0.3rem; vertical-align: middle; }
     /* まとめて追加 */
-    .btn-manual-bulk { padding: 0.25rem 0.65rem; border: 1px solid #1976d2; border-radius: 5px; background: #e3f2fd; color: #1976d2; font-size: 0.8rem; font-family: inherit; cursor: pointer; margin-top: 0.1rem; }
+    .btn-manual-bulk { padding: 0.25rem 0.65rem; border: 1px solid #1976d2; border-radius: 5px; background: #e3f2fd; color: #1976d2; font-size: var(--fs-sm); font-family: inherit; cursor: pointer; margin-top: 0.1rem; }
     .btn-manual-bulk:active { opacity: 0.75; }
-    .btn-manual-sort { padding: 0.25rem 0.65rem; border: 1px solid var(--muted); border-radius: 5px; background: var(--card); color: var(--text); font-size: 0.8rem; font-family: inherit; cursor: pointer; margin-top: 0.1rem; }
+    .btn-manual-sort { padding: 0.25rem 0.65rem; border: 1px solid var(--muted); border-radius: 5px; background: var(--card); color: var(--fg); font-size: var(--fs-sm); font-family: inherit; cursor: pointer; margin-top: 0.1rem; }
     .btn-manual-sort.active { background: var(--green); color: #fff; border-color: var(--green); }
     .btn-manual-sort:active { opacity: 0.75; }
     .bulk-row { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.75rem; margin-bottom: 0.5rem; }
     .bulk-row.bulk-row-saved { opacity: 0.45; pointer-events: none; }
     .bulk-row-inputs { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: flex-end; }
-    .bulk-date-label { font-size: 0.74rem; color: var(--muted); margin-bottom: 0.15rem; }
-    .bulk-date-input { font-family: inherit; font-size: 0.85rem; padding: 0.25rem 0.4rem; border: 1px solid var(--border); border-radius: 5px; min-width: 0; max-width: 100%; box-sizing: border-box; width: 100%; }
-    .bulk-sameday-btn { padding: 0.2rem 0.55rem; border: 1px solid var(--border); border-radius: 5px; background: var(--card); color: var(--fg); font-size: 0.8rem; font-family: inherit; cursor: pointer; white-space: nowrap; }
+    .bulk-date-label { font-size: var(--fs-xs); color: var(--muted); margin-bottom: 0.15rem; }
+    .bulk-date-input { font-family: inherit; font-size: var(--fs-sm); padding: 0.25rem 0.4rem; border: 1px solid var(--border); border-radius: 5px; min-width: 0; max-width: 100%; box-sizing: border-box; width: 100%; }
+    .bulk-sameday-btn { padding: 0.2rem 0.55rem; border: 1px solid var(--border); border-radius: 5px; background: var(--card); color: var(--fg); font-size: var(--fs-sm); font-family: inherit; cursor: pointer; white-space: nowrap; }
     .bulk-sameday-btn.on { background: #e8f5e9; border-color: #81c784; color: #2e7d32; }
-    .bulk-del-btn { padding: 0.2rem 0.55rem; border: 1px solid #f48fb1; border-radius: 5px; background: #fce4ec; color: #880e4f; font-size: 0.8rem; font-family: inherit; cursor: pointer; white-space: nowrap; }
-    .bulk-row-error { background: #ffebee; color: #c62828; font-size: 0.78rem; border-radius: 4px; padding: 0.2rem 0.5rem; margin-top: 0.35rem; }
-    .bulk-row-warn { background: #fff8e1; border: 1px solid #ffd54f; border-radius: 5px; padding: 0.3rem 0.5rem; font-size: 0.8rem; margin-top: 0.35rem; }
-    .bulk-row-status-ok { background: #e8f5e9; color: #2e7d32; font-size: 0.78rem; border-radius: 4px; padding: 0.2rem 0.5rem; margin-top: 0.35rem; }
-    .bulk-row-status-fail { background: #ffebee; color: #c62828; font-size: 0.78rem; border-radius: 4px; padding: 0.2rem 0.5rem; margin-top: 0.35rem; }
-    .bulk-progress { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem; text-align: center; }
-    .btn-bulk-add-row { display: block; width: 100%; margin: 0.4rem 0; padding: 0.4rem; border: 1px dashed var(--border); border-radius: 6px; background: var(--card); color: var(--fg); font-size: 0.82rem; font-family: inherit; cursor: pointer; text-align: center; box-sizing: border-box; }
+    .bulk-del-btn { padding: 0.2rem 0.55rem; border: 1px solid #f48fb1; border-radius: 5px; background: #fce4ec; color: #880e4f; font-size: var(--fs-sm); font-family: inherit; cursor: pointer; white-space: nowrap; }
+    .bulk-row-error { background: #ffebee; color: #c62828; font-size: var(--fs-xs); border-radius: 4px; padding: 0.2rem 0.5rem; margin-top: 0.35rem; }
+    .bulk-row-warn { background: #fff8e1; border: 1px solid #ffd54f; border-radius: 5px; padding: 0.3rem 0.5rem; font-size: var(--fs-sm); margin-top: 0.35rem; }
+    .bulk-row-status-ok { background: #e8f5e9; color: #2e7d32; font-size: var(--fs-xs); border-radius: 4px; padding: 0.2rem 0.5rem; margin-top: 0.35rem; }
+    .bulk-row-status-fail { background: #ffebee; color: #c62828; font-size: var(--fs-xs); border-radius: 4px; padding: 0.2rem 0.5rem; margin-top: 0.35rem; }
+    .bulk-progress { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 0.5rem; text-align: center; }
+    .btn-bulk-add-row { display: block; width: 100%; margin: 0.4rem 0; padding: 0.4rem; border: 1px dashed var(--border); border-radius: 6px; background: var(--card); color: var(--fg); font-size: var(--fs-sm); font-family: inherit; cursor: pointer; text-align: center; box-sizing: border-box; }
     .btn-bulk-add-row:active { opacity: 0.75; }
     /* アルバムURL再送 */
     .album-resend-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
@@ -1075,7 +1062,7 @@
     .prog-resend-bar .btn-album-resend { flex: 1; }
     .btn-album-resend {
       padding: 0.3rem 0.8rem; border: 1px solid #1976d2; border-radius: 6px;
-      background: #e3f2fd; color: #1976d2; font-size: 0.82rem; font-family: inherit; cursor: pointer;
+      background: #e3f2fd; color: #1976d2; font-size: var(--fs-sm); font-family: inherit; cursor: pointer;
     }
     .btn-album-resend:active { opacity: 0.75; }
     .btn-album-resend:disabled { opacity: 0.5; cursor: default; }
@@ -1084,35 +1071,35 @@
     .busy-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
     .busy-nav-btn {
       padding: 0.3rem 0.6rem; border: 1px solid var(--border); border-radius: 6px;
-      background: var(--card); font-size: 0.8rem; font-family: inherit; cursor: pointer;
+      background: var(--card); font-size: var(--fs-sm); font-family: inherit; cursor: pointer;
     }
     .busy-nav-btn:disabled { opacity: 0.4; cursor: default; }
-    .busy-nav-title { font-weight: bold; font-size: 0.95rem; }
+    .busy-nav-title { font-weight: bold; font-size: var(--fs); }
     .busy-threshold-panel {
       margin-bottom: 0.5rem; border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
     }
     .busy-threshold-summary {
-      cursor: pointer; padding: 0.3rem 0.6rem; font-size: 0.78rem; color: var(--muted);
+      cursor: pointer; padding: 0.3rem 0.6rem; font-size: var(--fs-xs); color: var(--muted);
       display: block; list-style: none; user-select: none; background: var(--bg);
     }
     .busy-threshold-summary::-webkit-details-marker { display: none; }
     .busy-threshold-grid {
       display: grid; grid-template-columns: auto auto 3em auto 3em;
-      gap: 0.18rem 0.3rem; padding: 0.4rem 0.6rem; font-size: 0.78rem; align-items: center;
+      gap: 0.18rem 0.3rem; padding: 0.4rem 0.6rem; font-size: var(--fs-xs); align-items: center;
       background: var(--card);
     }
     .busy-threshold-grid label { color: var(--muted); white-space: nowrap; }
     .bt-input {
       width: 3em; padding: 0.12rem 0.2rem; border: 1px solid var(--border); border-radius: 4px;
-      font-size: 0.78rem; font-family: inherit; text-align: right;
+      font-size: var(--fs-xs); font-family: inherit; text-align: right;
     }
     .busy-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-    .busy-table { border-collapse: collapse; width: 100%; font-size: 0.65rem; }
+    .busy-table { border-collapse: collapse; width: 100%; font-size: var(--fs-xs); }
     .busy-table th, .busy-table td {
       padding: 0.09rem 0.14rem; border: 1px solid var(--border); text-align: right;
       white-space: nowrap; line-height: 1.3;
     }
-    .busy-table th { background: var(--bg); font-weight: bold; text-align: center; font-size: 0.6rem; }
+    .busy-table th { background: var(--bg); font-weight: bold; text-align: center; font-size: var(--fs-xs); }
     .busy-table tbody tr:not(.busy-detail-row):not(.busy-summary-row) td { background: #f9f9f9; }
     .busy-date-cell {
       position: sticky; left: 0; background: #f9f9f9; z-index: 1; cursor: pointer;
@@ -1129,12 +1116,12 @@
       .busy-cell-red    { background: #5c0000 !important; color: #ffb3b3; }
       .busy-cell-yellow { background: #4a3600 !important; color: #ffe082; }
     }
-    .busy-unrg-mark { font-size: 0.6rem; color: #e65100; margin-left: 0.1rem; }
-    .busy-unregistered { font-size: 0.65rem; color: var(--muted); display: block; white-space: nowrap; }
-    .busy-detail-row td { background: #fff !important; font-size: 0.72rem; color: var(--fg); text-align: left; padding: 0.2rem 0.35rem; }
+    .busy-unrg-mark { font-size: var(--fs-xs); color: #e65100; margin-left: 0.1rem; }
+    .busy-unregistered { font-size: var(--fs-xs); color: var(--muted); display: block; white-space: nowrap; }
+    .busy-detail-row td { background: #fff !important; font-size: var(--fs-xs); color: var(--fg); text-align: left; padding: 0.2rem 0.35rem; }
     .busy-detail-row .busy-date-cell { background: #fff !important; cursor: default; }
-    .busy-unrg-detail { font-size: 0.7rem; color: var(--muted); font-style: italic; }
-    .busy-loading { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.85rem; }
+    .busy-unrg-detail { font-size: var(--fs-xs); color: var(--muted); font-style: italic; }
+    .busy-loading { text-align: center; padding: 2rem; color: var(--muted); font-size: var(--fs-sm); }
     .busy-summary-row td { font-weight: bold; background: #e8eaf6 !important; }
     .busy-summary-row .busy-date-cell { background: #e8eaf6 !important; cursor: default; }
 
@@ -1192,20 +1179,20 @@
     .step2-hint {
       margin: 0.4rem 0.5rem 0; padding: 0.4rem 0.55rem;
       background: #eef4ff; border: 1px solid #cfe0ff; border-radius: 8px;
-      font-size: 0.75rem; color: #2a4a7a; line-height: 1.35;
+      font-size: var(--fs-xs); color: #2a4a7a; line-height: 1.35;
     }
 .legs-group .veh-head { background: #eef4ff; }
 .leg-row { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.55rem 0.65rem; border-top: 1px solid #f0f0f0; }
 .leg-row:first-child { border-top: none; }
 .leg-body { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
-.leg-route { font-size: 0.88rem; font-weight: bold; }
-.leg-sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.1rem; }
+.leg-route { font-size: var(--fs); font-weight: bold; }
+.leg-sub { font-size: var(--fs-xs); color: var(--muted); margin-top: 0.1rem; }
 .leg-driver { margin-top: 0.3rem; }
 .leg-driver select {
       width: 100%; max-width: 12rem; border: 1px solid var(--border); border-radius: 8px;
-      padding: 0.35rem 0.4rem; font-size: 0.82rem; background: #fff;
+      padding: 0.35rem 0.4rem; font-size: var(--fs-sm); background: #fff;
     }
-.leg-manual { font-size: 0.72rem; color: #8a6d00; font-weight: bold; }
+.leg-manual { font-size: var(--fs-xs); color: #8a6d00; font-weight: bold; }
 .leg-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem; }
 /* ── 車ごとの縦タイムライン ── */
     .car-tabs {
@@ -1214,7 +1201,7 @@
     }
 .car-tabs button {
       flex: 0 0 auto; border: 1px solid var(--border); background: #fff; color: #444;
-      border-radius: 999px; padding: 0.4rem 0.75rem; font-size: 0.82rem; font-weight: bold; cursor: pointer;
+      border-radius: 999px; padding: 0.4rem 0.75rem; font-size: var(--fs-sm); font-weight: bold; cursor: pointer;
     }
 .car-tabs button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
 /* 車の切り替えタブは出さない（列を全員ぶん横並びにするので不要）。「前日から初期値」ボタンだけ残す。 */
@@ -1241,13 +1228,13 @@
     .tl-col .veh-head { position: sticky; top: 0; z-index: 2; padding: 0.3rem 0.45rem; gap: 0.25rem; }
 .tl-col.is-editing { border-color: var(--green); box-shadow: 0 0 0 2px rgba(0,168,79,.35); }
 .tl-col.is-editing .veh-head { background: #e9f8ef; }
-.tl-col .veh-name { font-size: 0.82rem; }
-.tl-col .veh-driver { font-size: 0.8rem; }
+.tl-col .veh-name { font-size: var(--fs-sm); }
+.tl-col .veh-driver { font-size: var(--fs-sm); }
 /* 並び順の ◀ ▶（Vehicles.SortOrder を入れ替える）。見出しの左端。 */
     .veh-order { flex: 0 0 auto; display: flex; gap: 0.15rem; }
 .veh-move {
       border: 1px solid var(--border); background: #fff; color: var(--blue);
-      border-radius: 6px; min-width: 1.5rem; min-height: 1.5rem; font-size: 0.82rem; line-height: 1;
+      border-radius: 6px; min-width: 1.5rem; min-height: 1.5rem; font-size: var(--fs-sm); line-height: 1;
       padding: 0; cursor: pointer;
     }
 .veh-move:active { background: #eef4ff; border-color: var(--blue); }
@@ -1257,29 +1244,29 @@
     .tl-col .veh-head { gap: 0.3rem; padding: 0.5rem 0.5rem; flex-wrap: wrap; }
 .tl-col .veh-move { min-width: 1.4rem; min-height: 1.4rem; }
 .tl-col .veh-name { display: flex; align-items: baseline; min-width: 0; flex: 1 1 0;
-      font-size: 0.82rem; overflow: hidden; }
+      font-size: var(--fs-sm); overflow: hidden; }
 .tl-col .veh-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tl-col .veh-id { flex: 0 0 auto; font-size: 0.64rem; padding: 0.03rem 0.3rem; margin-left: 0.2rem; }
+.tl-col .veh-id { flex: 0 0 auto; font-size: var(--fs-xs); padding: 0.03rem 0.3rem; margin-left: 0.2rem; }
 /* 運転者チップは見出しの2段目に回す（◀ ▶＋車名＋バッジを1段目に全幅で見せ、車名を読めるようにする）。
        行は全幅にして改行させ、チップ自体は中身ぶんの幅のまま左に置く。 */
     .tl-col .veh-driver-row { flex: 1 1 100%; display: flex; justify-content: flex-start; min-width: 0; }
-.tl-col .veh-driver { font-size: 0.76rem; max-width: 100%; }
+.tl-col .veh-driver { font-size: var(--fs-xs); max-width: 100%; }
 /* 見出しの2ボタン（＋清掃員・＋移動タスク）はスマホの狭い列でも折り返して全部見せる。 */
     .veh-acts { margin-left: auto; display: flex; gap: 0.2rem; flex-wrap: wrap; justify-content: flex-end; }
 .col-carry-btn, .col-add-btn {
       border: 1px solid var(--green); background: #fff; color: var(--green);
-      border-radius: 999px; padding: 0.14rem 0.4rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; white-space: nowrap;
+      border-radius: 999px; padding: 0.14rem 0.4rem; font-size: var(--fs-sm); font-weight: bold; cursor: pointer; white-space: nowrap;
     }
 /* 車の追加・外す予定（未反映）の帯 */
     .vehicle-ops-bar { margin: 0.4rem 0.5rem 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .vehicle-ops-bar[hidden] { display: none; }
 .veh-op-chip {
-      display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem;
+      display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-sm);
       border-radius: 999px; padding: 0.12rem 0.2rem 0.12rem 0.5rem; border: 1px solid var(--border); background: #fff;
     }
 .veh-op-add { border-color: var(--green); color: var(--green); }
 .veh-op-remove { border-color: var(--red); color: var(--red); }
-.veh-op-cancel { border: none; background: transparent; color: inherit; font-size: 0.95rem; line-height: 1; cursor: pointer; padding: 0 0.2rem; }
+.veh-op-cancel { border: none; background: transparent; color: inherit; font-size: var(--fs); line-height: 1; cursor: pointer; padding: 0 0.2rem; }
 .tl-items { display: flex; flex-direction: column; padding: 0.1rem 0; min-height: 2rem; }
 /* 2段カードで縦を詰める。左端の色帯＝状態（未反映は tl-new で黄色帯＋点）。 */
     .tl-item {
@@ -1299,22 +1286,22 @@
 .tl-item.st-plan { border-left-color: #cfd8dc; }
 /* 未反映は札をやめ、カード左端の黄色帯＋清掃員名の前の小さな点で示す */
     .tl-item.tl-new { border-left-color: var(--amber); }
-.tl-item.tl-new .tl-cleaner::before { content: '●'; color: var(--amber); font-size: 0.6rem; margin-right: 0.2rem; vertical-align: middle; }
+.tl-item.tl-new .tl-cleaner::before { content: '●'; color: var(--amber); font-size: var(--fs-xs); margin-right: 0.2rem; vertical-align: middle; }
 /* 1段目＝番号＋清掃員名（＋待機）＋右端× */
     .tl-head { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
 /* 順番番号（直接入力で並べ替え）。小さめだがタップできる大きさ */
     .tl-num {
       flex: 0 0 auto; width: 1.5rem; height: 1.2rem; text-align: center;
       border: 1px solid var(--border); border-radius: 6px; background: #eef4ff; color: var(--blue);
-      font-size: 0.74rem; font-weight: bold; padding: 0; -moz-appearance: textfield;
+      font-size: var(--fs-xs); font-weight: bold; padding: 0; -moz-appearance: textfield;
     }
 .tl-num::-webkit-outer-spin-button, .tl-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 /* 清掃員の名前（ドライバー列・清掃員タブ・候補で共通の見た目：太字・濃い色・前に色の丸）。 */
-    .tl-cleaner { flex: 1 1 auto; min-width: 0; font-size: 0.72rem; font-weight: bold; color: #333;
+    .tl-cleaner { flex: 1 1 auto; min-width: 0; font-size: var(--fs-xs); font-weight: bold; color: #333;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 2段目＝「出発 → 到着」を1つの文として最大2行で折り返す（… で切らない）。動きは本文（cardText）。 */
     .tl-route-line {
-      flex: 1 1 auto; min-width: 0; font-size: 0.72rem; font-weight: bold; color: #111; line-height: 1.06; word-break: break-word;
+      flex: 1 1 auto; min-width: 0; font-size: var(--fs-xs); font-weight: bold; color: #111; line-height: 1.06; word-break: break-word;
       display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer;
     }
 /* 移動タスク（清掃員の送り）は常に2行：上＝出発地、下＝到着先（先頭に小さく →）。各行は1行で …。 */
@@ -1324,87 +1311,87 @@
     }
 .tl-route-2 .tl-route-to .tl-arrow { margin: 0 0.15rem 0 0; }
 .tl-arrow { color: var(--blue); margin: 0 0.05rem; }
-.tl-wait { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.05rem 0.35rem; }
+.tl-wait { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.05rem 0.35rem; }
 .tl-remove {
       flex: 0 0 auto; width: 1.2rem; height: 1.2rem; border: none; background: transparent;
-      color: var(--muted); font-size: 0.9rem; line-height: 1; cursor: pointer;
+      color: var(--muted); font-size: var(--fs); line-height: 1; cursor: pointer;
     }
 .tl-remove:active { color: var(--red); }
 /* ギャップ（挿入位置）：高さ14px ほどの細い線状のボタン（丸い大きなボタンはやめる） */
     .tl-gap { display: flex; align-items: center; padding: 0 0.3rem; }
 .tl-add-gap {
       width: 100%; height: 8px; border: none; border-top: 1px dashed #cdddf2; background: transparent;
-      color: #9bb8d8; font-size: 0.62rem; line-height: 7px; cursor: pointer; padding: 0;
+      color: #9bb8d8; font-size: var(--fs-xs); line-height: 7px; cursor: pointer; padding: 0;
     }
 .tl-add-gap:active { color: var(--blue); border-top-color: var(--blue); }
 /* T2：下書き帯（未反映の件数・破棄） */
     .draft-bar {
       display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem;
-      background: #fff7ed; border-bottom: 1px solid #fed7aa; font-size: 0.82rem;
+      background: #fff7ed; border-bottom: 1px solid #fed7aa; font-size: var(--fs-sm);
     }
 .draft-bar[hidden] { display: none; }
 .draft-bar-text { flex: 1 1 auto; font-weight: bold; color: #9a3412; }
-.draft-reflect { border: 1px solid var(--green); background: var(--green); color: #fff; border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
+.draft-reflect { border: 1px solid var(--green); background: var(--green); color: #fff; border-radius: 8px; padding: 0.3rem 0.6rem; font-size: var(--fs-sm); font-weight: bold; cursor: pointer; }
 .draft-reflect:disabled { border-color: var(--border); background: #f3f4f6; color: var(--muted); cursor: default; }
-.draft-discard { border: 1px solid var(--red); background: #fff; color: var(--red); border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
-.draft-undo { border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 8px; padding: 0.3rem 0.55rem; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
+.draft-discard { border: 1px solid var(--red); background: #fff; color: var(--red); border-radius: 8px; padding: 0.3rem 0.6rem; font-size: var(--fs-sm); font-weight: bold; cursor: pointer; }
+.draft-undo { border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 8px; padding: 0.3rem 0.55rem; font-size: var(--fs-sm); font-weight: bold; cursor: pointer; }
 .pool-group { margin: 0.25rem 0 0.45rem; }
-.pool-area { font-size: 0.8rem; font-weight: bold; color: var(--muted); margin: 0.3rem 0 0.2rem; }
-.pool-cleaner-head { display: flex; align-items: center; font-size: 0.8rem; font-weight: bold; color: #333; background: #f3f5f8; border-radius: 6px; padding: 0.18rem 0.4rem; margin: 0.3rem 0 0.2rem; }
+.pool-area { font-size: var(--fs-sm); font-weight: bold; color: var(--muted); margin: 0.3rem 0 0.2rem; }
+.pool-cleaner-head { display: flex; align-items: center; font-size: var(--fs-sm); font-weight: bold; color: #333; background: #f3f5f8; border-radius: 6px; padding: 0.18rem 0.4rem; margin: 0.3rem 0 0.2rem; }
 /* 担当（乗せる清掃員）の区切り見出し。上＝このドライバー、下＝他のドライバー */
-    .pool-section-head { font-size: 0.82rem; font-weight: bold; color: var(--green); margin: 0.45rem 0 0.25rem; padding-top: 0.25rem; border-top: 1px solid var(--border); }
+    .pool-section-head { font-size: var(--fs-sm); font-weight: bold; color: var(--green); margin: 0.45rem 0 0.25rem; padding-top: 0.25rem; border-top: 1px solid var(--border); }
 .pool-section-head.other { color: #9a3412; }
 .pool-section-head:first-child { border-top: none; padding-top: 0; }
 /* 候補カード（＋倉庫→○○）。清掃員の順番カード（.casg）と同じ圧縮スタイル・文字サイズ・余白に揃える。 */
     .pool-pick {
       display: flex; align-items: center; gap: 0.35rem; width: 100%; text-align: left;
       border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 0.28rem 0.45rem; margin-bottom: 0.2rem;
-      font-size: 0.84rem; cursor: pointer;
+      font-size: var(--fs-sm); cursor: pointer;
     }
 .pool-pick:active { background: #eef4ff; }
 .pool-pick.picked { border-color: var(--green); background: #f1fbf4; }
 .pool-badge {
       flex: 0 0 auto; width: 1.3rem; height: 1.3rem; border-radius: 50%;
-      display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.8rem;
+      display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: var(--fs-sm);
     }
 .pool-badge.in { background: var(--green); color: #fff; }
 .pool-badge.add { background: #eef4ff; color: var(--blue); }
-.pool-owner { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #9a3412; background: #fff4e5; border-radius: 999px; padding: 0.1rem 0.4rem; }
+.pool-owner { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: bold; color: #9a3412; background: #fff4e5; border-radius: 999px; padding: 0.1rem 0.4rem; }
 .pool-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.pool-cleaner { font-size: 0.8rem; color: var(--muted); }
-.pool-route { font-size: 0.84rem; font-weight: bold; word-break: break-word; }
-.pool-wait { flex: 0 0 auto; font-size: 0.8rem; font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.08rem 0.4rem; }
+.pool-cleaner { font-size: var(--fs-sm); color: var(--muted); }
+.pool-route { font-size: var(--fs-sm); font-weight: bold; word-break: break-word; }
+.pool-wait { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: bold; color: #b26a00; background: #fff4e5; border-radius: 999px; padding: 0.08rem 0.4rem; }
 /* T2c：「乗せる人」複数選択シート */
     .carry-list { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.4rem 0; }
-.carry-row { display: flex; align-items: center; gap: 0.5rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.6rem; font-size: 0.9rem; }
+.carry-row { display: flex; align-items: center; gap: 0.5rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.6rem; font-size: var(--fs); }
 .carry-cb { width: 1.2rem; height: 1.2rem; flex: 0 0 auto; }
 .carry-name { flex: 1 1 auto; min-width: 0; font-weight: bold; }
 /* ── レッグ直し候補の確認リスト ── */
     .cand-list { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.4rem 0; }
-.cand-item { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.6rem; font-size: 0.84rem; }
+.cand-item { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.6rem; font-size: var(--fs-sm); }
 .cand-item .cand-route { font-weight: bold; }
-.cand-note { font-size: 0.78rem; color: var(--muted); margin-top: 0.1rem; }
+.cand-note { font-size: var(--fs-xs); color: var(--muted); margin-top: 0.1rem; }
 .veh-head {
       display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
       padding: 0.55rem 0.65rem; background: #f1f6ff; border-bottom: 1px solid var(--border);
     }
-.veh-name { font-weight: bold; font-size: 0.92rem; }
+.veh-name { font-weight: bold; font-size: var(--fs); }
 /* 車名の横の小さな補助表示（V01 など）。主は車名。 */
-    .veh-id { font-weight: normal; font-size: 0.72rem; color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.05rem 0.4rem; margin-left: 0.35rem; vertical-align: middle; }
-.veh-driver { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; min-width: 0; }
+    .veh-id { font-weight: normal; font-size: var(--fs-xs); color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.05rem 0.4rem; margin-left: 0.35rem; vertical-align: middle; }
+.veh-driver { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-sm); min-width: 0; }
 .veh-driver .driver-val { font-weight: bold; }
 /* 運転者名はタップで変えられる（一覧が出る）。それが分かる見た目にする。 */
     .veh-driver.tappable { cursor: pointer; border: 1px solid var(--border); background: #fff;
       border-radius: 999px; padding: 0.12rem 0.5rem; }
 .veh-driver.tappable:active { background: #eef4ff; }
-.veh-driver .driver-caret { color: var(--muted); font-size: 0.7rem; }
+.veh-driver .driver-caret { color: var(--muted); font-size: var(--fs-xs); }
 /* 運転者・乗せる人に未反映の変更がある車の見出し */
     .veh-driver.pending { border-color: var(--amber); background: #fff7ed; }
-.veh-unsaved { font-size: 0.68rem; font-weight: bold; color: #fff; background: var(--amber);
+.veh-unsaved { font-size: var(--fs-xs); font-weight: bold; color: #fff; background: var(--amber);
       border-radius: 999px; padding: 0.02rem 0.35rem; }
 /* 運転者変更の警告（同じ人が2台） */
     .driver-warn { margin: 0.4rem 0.5rem 0; padding: 0.4rem 0.55rem; background: #fef2f2;
-      border: 1px solid #fecaca; border-radius: 8px; font-size: 0.78rem; color: #991b1b; }
+      border: 1px solid #fecaca; border-radius: 8px; font-size: var(--fs-xs); color: #991b1b; }
 .driver-warn[hidden] { display: none; }
 .driver-warn-title { font-weight: bold; margin-bottom: 0.15rem; }
 .driver-warn-row { line-height: 1.4; }
@@ -1412,23 +1399,23 @@
     .driver-list { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.4rem 0; }
 .driver-pick { display: flex; align-items: center; gap: 0.4rem; width: 100%; text-align: left;
       border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 0.55rem 0.6rem;
-      font-size: 0.9rem; font-weight: bold; cursor: pointer; }
+      font-size: var(--fs); font-weight: bold; cursor: pointer; }
 .driver-pick:active { background: #eef4ff; }
 .driver-pick.current { border-color: var(--green); background: #f1fbf4; }
-.veh-slot { font-size: 0.72rem; color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.15rem 0.45rem; }
+.veh-slot { font-size: var(--fs-xs); color: var(--muted); background: #e7efff; border-radius: 999px; padding: 0.15rem 0.45rem; }
 .veh-load {
       padding: 0.4rem 0.65rem; background: #fffbeb; border-bottom: 1px dashed #fde68a;
-      font-size: 0.78rem; color: #92400e; line-height: 1.4;
+      font-size: var(--fs-xs); color: #92400e; line-height: 1.4;
     }
 .stop-seq {
       flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border-radius: 50%;
-      background: #eef1f4; color: var(--muted); font-size: 0.8rem; font-weight: bold;
+      background: #eef1f4; color: var(--muted); font-size: var(--fs-sm); font-weight: bold;
       display: flex; align-items: center; justify-content: center;
     }
 .stop-body { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
 .stop-line1 { display: flex; align-items: baseline; gap: 0.4rem; flex-wrap: wrap; }
-.stop-prop { font-size: 0.9rem; font-weight: bold; }
-.stop-line2 { font-size: 0.8rem; color: #444; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.stop-prop { font-size: var(--fs); font-weight: bold; }
+.stop-line2 { font-size: var(--fs-sm); color: #444; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
 /* ── 停車の操作（1タップ指示・上/下の並び替え。スマホで押しやすい大きさ） ── */
     .stop-actions {
       flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.3rem;
@@ -1448,14 +1435,14 @@
       animation: slideup 0.18s ease-out;
     }
 .sheet-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.7rem; }
-.sheet-title { font-size: 1rem; font-weight: bold; flex: 1 1 auto; }
-.sheet-sub { font-size: 0.8rem; color: var(--muted); margin-top: -0.5rem; margin-bottom: 0.8rem; }
-.sheet-close { border: none; background: #eef1f4; border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.9rem; cursor: pointer; }
-.sheet-sec-title { font-size: 0.8rem; font-weight: bold; color: var(--muted); margin: 0.7rem 0 0.35rem; }
+.sheet-title { font-size: var(--fs); font-weight: bold; flex: 1 1 auto; }
+.sheet-sub { font-size: var(--fs-sm); color: var(--muted); margin-top: -0.5rem; margin-bottom: 0.8rem; }
+.sheet-close { border: none; background: #eef1f4; border-radius: 8px; padding: 0.4rem 0.6rem; font-size: var(--fs); cursor: pointer; }
+.sheet-sec-title { font-size: var(--fs-sm); font-weight: bold; color: var(--muted); margin: 0.7rem 0 0.35rem; }
 .linen-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
 .linen-actions button {
       flex: 1 1 0; border: 1px solid var(--border); background: #fff; border-radius: 8px;
-      padding: 0.55rem; font-size: 0.82rem; font-weight: bold; cursor: pointer;
+      padding: 0.55rem; font-size: var(--fs-sm); font-weight: bold; cursor: pointer;
     }
 .linen-actions .order { color: var(--blue);  border-color: #bcd9f7; }
 .linen-actions .done { color: var(--green); border-color: #bfe8cf; }
@@ -1463,36 +1450,30 @@
   /* 区切り線（準備タブ：操作ボタンと切り替えの間、切り替えと中身の間）。 */
   .prep-divider { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
 
-  /* 準備タブの切り替え（①清掃員アサイン／②ドライバー・移動）。選択中と主ボタンだけ緑（§10 の方向）。 */
-  .prep-mode-switch { display: flex; gap: 0.5rem; margin: 2px 0; }
-  .prep-mode-btn {
-    flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
-    border: 1px solid var(--border); background: #fff; color: var(--fg);
-    border-radius: 8px; padding: 0.55rem 0.5rem; font-size: 0.9rem; font-weight: 700; cursor: pointer;
-  }
-  .prep-mode-btn.active { background: var(--green); border-color: var(--green); color: #fff; }
-  /* ②に未反映の下書きがあるときの印（①に切り替えても残す）。 */
-  .prep-mode-flag { font-size: 0.64rem; font-weight: 700; color: #fff; background: #d9534f; border-radius: 999px; padding: 0.05rem 0.4rem; white-space: nowrap; }
-  .prep-mode-btn.active .prep-mode-flag { background: #fff; color: #d9534f; }
+  /* 準備タブの切り替え（①清掃員アサイン／②ドライバー・移動）は共通部品 u-seg に寄せる。
+     見た目は shared-ui.css の .u-seg／.u-seg__btn（選択中が緑）に任せ、ここでは全幅と未反映の印だけ足す。 */
+  .prep-mode-switch { display: flex; margin: 2px 0; }
+  .prep-mode-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; font-weight: 700; }
+  /* ②に未反映の下書きがあるときの印（①に切り替えても残す）。状態色（問題＝赤）に揃える。 */
+  .prep-mode-flag { font-size: var(--fs-xs); font-weight: 700; color: #fff; background: var(--st-problem); border-radius: 999px; padding: 0.05rem 0.4rem; white-space: nowrap; }
+  .prep-mode-btn.is-active .prep-mode-flag { background: #fff; color: var(--st-problem); }
 
   /* ② の紺トーン寄せ（管理ボード基準）。細かな見た目は黒木が実機で最終調整（計画 §10-3・段階4）。 */
   /* ②の CSS（.tl-*／.veh-*／.draft-*／.tl-item／.pool-* ほか）は operator.html から取り込んだままで、
-     board の :root に無い変数（--blue／--amber／--red／--purple／--manual／--type-*）を使っていた。
-     ②の範囲（#prep-driver-section と ＋清掃員/＋移動タスクのシート #sheet-backdrop）にだけ定義して、
-     紺の見出しの上でも文字とボタンが読めるようにする。値は operator.html の :root と同じ。 */
+     operator 流の変数名（--blue／--amber／--red／--purple／--manual）を使う。②の範囲
+     （#prep-driver-section と ＋清掃員/＋移動タスクのシート #sheet-backdrop）で、これらを共通の
+     状態トークン（--st-*）に割り当てる。種類の色（--type-move/return/linen）は shared-ui.css の
+     :root 値をそのまま使う（operator の別値＝緑・琥珀・水色は使わない。設計 §2-4）。 */
   #prep-driver-section, #sheet-backdrop {
-    --blue:   #1976d2;
-    --amber:  #f59e0b;
-    --red:    #ef4444;
-    --purple: #7c3aed;
-    --manual: #fff3cd;
-    --type-move:   #0d8a52;
-    --type-return: #8a5a00;
-    --type-linen:  #0891b2;
+    --blue:   var(--st-moving);      /* 移動中・並び替えの青 */
+    --amber:  var(--st-assigned);    /* 候補・未保存の琥珀 */
+    --red:    var(--st-problem);     /* 外す・警告の赤 */
+    --purple: var(--type-linen);     /* リネン系の紫 */
+    --manual: var(--st-assigned-bg); /* 手入力の淡い地色 */
   }
   #prep-driver-section { margin-top: 4px; }
   /* 説明文は折りたたみ（最初は閉じる）。「使い方」を押すと開く。operator と同じ大きさ・色にする。 */
-  #prep-driver-section .step2-hint { font-size: 0.8rem; color: var(--muted); margin: 4px 0 6px; }
+  #prep-driver-section .step2-hint { font-size: var(--fs-sm); color: var(--muted); margin: 4px 0 6px; }
   #prep-driver-section .step2-hint-summary { cursor: pointer; font-weight: 700; color: var(--accent); }
   #prep-driver-section .step2-hint-body { margin-top: 4px; line-height: 1.5; }
   #prep-driver-section .prep-step-title { color: var(--band-fg); font-weight: 700; margin: 6px 0; }
@@ -1506,7 +1487,7 @@
   /* 「（＋移動タスクから入れる）」等の空レーン表示。board には未定義だったので大きく折り返していた。
      operator.html の .lane-empty と同じ大きさ・色にする。 */
   #prep-driver-section .lane-empty,
-  #sheet-backdrop .lane-empty { color: var(--muted); font-size: 0.85rem; padding: 1.2rem 0.7rem; text-align: center; }
+  #sheet-backdrop .lane-empty { color: var(--muted); font-size: var(--fs-sm); padding: 1.2rem 0.7rem; text-align: center; }
 
 
   </style>
@@ -1524,19 +1505,21 @@
       ログインの有効期限が切れました。画面を開き直してください
     </div>
 
-    <div class="app-header">
-      <span class="app-header-title">管理ボード</span>
-      <div class="app-header-right">
-        <span class="app-header-date" id="app-header-date"></span>
+    <!-- 見出し（共通部品 u-header、事務系＝紺）。左に「管理ボード」＋日付、右に PC管理画面／自分の清掃員画面。 -->
+    <div class="app-header u-header u-header--office">
+      <span class="app-header-title u-header__title">管理ボード</span>
+      <span class="app-header-date" id="app-header-date"></span>
+      <span class="u-header__spacer"></span>
+      <div class="app-header-right u-header__actions">
         <a href="pc-admin.html" class="app-header-admin-link">PC管理画面</a>
         <a href="https://liff.line.me/2012021038-Ju8CVZBa" class="app-header-admin-link" target="_blank" rel="noopener noreferrer">自分の清掃員画面</a>
       </div>
     </div>
 
-    <nav class="tabs">
-      <button class="tab-btn active" data-tab="progress">今日の進捗確認</button>
-      <button class="tab-btn"        data-tab="schedule">準備</button>
-      <button class="tab-btn"        data-tab="busy" id="tab-btn-busy" hidden>先の予定</button>
+    <nav class="tabs u-tabs">
+      <button class="tab-btn u-tabs__tab active is-active" data-tab="progress">今日の進捗確認</button>
+      <button class="tab-btn u-tabs__tab" data-tab="schedule">準備</button>
+      <button class="tab-btn u-tabs__tab" data-tab="busy" id="tab-btn-busy" hidden>先の予定</button>
     </nav>
 
     <!-- 進捗確認タブ -->
@@ -1582,22 +1565,22 @@
       </div>
       <input type="search" id="sched-search" class="sched-search" placeholder="物件名で絞り込み">
       <div class="board-stats">
-        <div class="bstat"><span class="bstat-n" id="s-total">-</span><span class="bstat-l">清掃</span></div>
-        <div class="bstat"><span class="bstat-n" id="s-samedayin">-</span><span class="bstat-l">同日イン</span></div>
-        <div class="bstat"><span class="bstat-n" id="s-notin">-</span><span class="bstat-l">インなし</span></div>
-        <div class="bstat"><span class="bstat-n" id="s-tasks">-</span><span class="bstat-l">対応予定</span></div>
+        <div class="bstat u-stat"><span class="bstat-n u-stat__num" id="s-total">-</span><span class="bstat-l u-stat__label">清掃</span></div>
+        <div class="bstat u-stat"><span class="bstat-n u-stat__num" id="s-samedayin">-</span><span class="bstat-l u-stat__label">同日イン</span></div>
+        <div class="bstat u-stat"><span class="bstat-n u-stat__num" id="s-notin">-</span><span class="bstat-l u-stat__label">インなし</span></div>
+        <div class="bstat u-stat"><span class="bstat-n u-stat__num" id="s-tasks">-</span><span class="bstat-l u-stat__label">対応予定</span></div>
       </div>
       <div class="manual-open-row">
-        <button id="btn-open-manual" class="btn-open-manual">手入力予約</button>
-        <button id="btn-open-room-assign" class="btn-open-room-assign" hidden>部屋番号振り分け<span id="room-assign-badge" class="room-assign-badge" hidden></span></button>
+        <button id="btn-open-manual" class="btn-open-manual u-btn u-btn--secondary u-btn--office">手入力予約</button>
+        <button id="btn-open-room-assign" class="btn-open-room-assign u-btn u-btn--secondary u-btn--office" hidden>部屋番号振り分け<span id="room-assign-badge" class="room-assign-badge" hidden></span></button>
       </div>
       <div id="order-mode-bar" hidden>
         <div class="run-now-order-row">
           <div class="run-now-wrap">
-            <button id="btn-run-now" class="btn-run-now">今すぐ反映</button>
+            <button id="btn-run-now" class="btn-run-now u-btn u-btn--reflect u-btn--office">今すぐ反映</button>
             <span id="run-now-info" class="run-now-info"></span>
           </div>
-          <button id="btn-order-mode" class="btn-order-mode">順番を決める</button>
+          <button id="btn-order-mode" class="btn-order-mode u-btn u-btn--secondary u-btn--office">順番を決める</button>
         </div>
         <div id="run-now-desc" class="run-now-desc">担当の変更・キャンセル・LINE の再送は操作後5分以内に自動で反映されます。明日以降の手入力予約の追加・変更・削除を清掃スケジュールに反映するには「今すぐ反映」を使ってください。</div>
       </div>
@@ -1610,17 +1593,17 @@
         </div>
         <div id="order-mode-list" class="order-mode-list"></div>
         <div class="order-mode-actions">
-          <button id="btn-order-reset"  class="btn btn-import">やり直し</button>
-          <button id="btn-order-cancel" class="btn btn-import">キャンセル</button>
-          <button id="btn-order-confirm" class="btn btn-save">確定</button>
+          <button id="btn-order-reset"  class="btn btn-import u-btn u-btn--cancel u-btn--office">やり直し</button>
+          <button id="btn-order-cancel" class="btn btn-import u-btn u-btn--cancel u-btn--office">キャンセル</button>
+          <button id="btn-order-confirm" class="btn btn-save u-btn u-btn--save u-btn--office">確定</button>
         </div>
       </div>
 
       <hr class="prep-divider">
       <!-- 切り替え（どちらか1つを選ぶ）。選んだ側は画面内の変数 S.prepMode で持つ（URL には出さない）。 -->
-      <div class="prep-mode-switch" id="prep-mode-switch">
-        <button type="button" id="btn-prep-mode-1" class="prep-mode-btn active" aria-pressed="true">① 清掃員アサイン</button>
-        <button type="button" id="btn-prep-mode-2" class="prep-mode-btn" aria-pressed="false">② ドライバー・移動<span id="prep-mode-2-flag" class="prep-mode-flag" hidden>未反映</span></button>
+      <div class="prep-mode-switch u-seg" id="prep-mode-switch">
+        <button type="button" id="btn-prep-mode-1" class="prep-mode-btn u-seg__btn active is-active" aria-pressed="true">① 清掃員アサイン</button>
+        <button type="button" id="btn-prep-mode-2" class="prep-mode-btn u-seg__btn" aria-pressed="false">② ドライバー・移動<span id="prep-mode-2-flag" class="prep-mode-flag" hidden>未反映</span></button>
       </div>
       <hr class="prep-divider">
 
@@ -1655,9 +1638,9 @@
            読み込みは②を初めて開いたときだけ（S.driverSectionLoaded）。①を選ぶと隠すが下書きは残す。
            保存（反映）は operator と同じ saveOperatorBatch 経路・同じ確認。新しい LINE 通知は作らない。 -->
       <div id="prep-driver-section" class="prep-driver-section" hidden>
-        <details class="step2-hint" id="step2-hint">
+        <details class="step2-hint u-collapse" id="step2-hint">
           <summary class="step2-hint-summary">使い方</summary>
-          <div class="step2-hint-body">車の見出しの<b>運転者名をタップ</b>で運転者を変更、<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動を足し、番号で並べ替えて<b>反映</b>します。車の見出しの<b>◀ ▶</b>で並び順を変えられます。</div>
+          <div class="step2-hint-body u-collapse__body">車の見出しの<b>運転者名をタップ</b>で運転者を変更、<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動を足し、番号で並べ替えて<b>反映</b>します。車の見出しの<b>◀ ▶</b>で並び順を変えられます。</div>
         </details>
         <div class="car-tabs" id="car-tabs"></div>
         <div class="vehicle-ops-bar" id="vehicle-ops-bar" hidden></div>
@@ -2777,8 +2760,8 @@
 
       if (!allItems.length) {
         document.getElementById('sched-list').innerHTML = isSearchMode
-          ? '<div class="msg">「' + esc(S.scheduleSearchText) + '」に一致する物件はありません</div>'
-          : '<div class="msg">この日の清掃はありません</div>';
+          ? '<div class="msg u-empty">「' + esc(S.scheduleSearchText) + '」に一致する物件はありません</div>'
+          : '<div class="msg u-empty">この日の清掃はありません</div>';
         return;
       }
 
@@ -3987,8 +3970,8 @@
       var b2 = document.getElementById('btn-prep-mode-2');
       var m1 = document.getElementById('prep-mode-1');
       var sec = document.getElementById('prep-driver-section');
-      if (b1) { b1.classList.toggle('active', mode === '1'); b1.setAttribute('aria-pressed', mode === '1' ? 'true' : 'false'); }
-      if (b2) { b2.classList.toggle('active', mode === '2'); b2.setAttribute('aria-pressed', mode === '2' ? 'true' : 'false'); }
+      if (b1) { b1.classList.toggle('active', mode === '1'); b1.classList.toggle('is-active', mode === '1'); b1.setAttribute('aria-pressed', mode === '1' ? 'true' : 'false'); }
+      if (b2) { b2.classList.toggle('active', mode === '2'); b2.classList.toggle('is-active', mode === '2'); b2.setAttribute('aria-pressed', mode === '2' ? 'true' : 'false'); }
       if (m1)  m1.hidden  = (mode === '2');   // ②のとき①（物件の一覧ほか）は出さない
       if (sec) sec.hidden = (mode !== '2');   // ①のとき②（車の列）は出さない
       if (mode === '2' && !S.driverSectionLoaded) loadDriverSection();   // ②は初回だけ読み込む
@@ -4153,8 +4136,8 @@
 
       if (!items.length) {
         document.getElementById('sched-list').innerHTML = isSearchMode
-          ? '<div class="msg">「' + esc(S.scheduleSearchText) + '」に一致する物件はありません</div>'
-          : '<div class="msg">この日の清掃はありません</div>';
+          ? '<div class="msg u-empty">「' + esc(S.scheduleSearchText) + '」に一致する物件はありません</div>'
+          : '<div class="msg u-empty">この日の清掃はありません</div>';
         return;
       }
 
@@ -6051,6 +6034,7 @@
           S.activeTab = tab;
           document.querySelectorAll('.tab-btn').forEach(function(b) {
             b.classList.toggle('active', b === btn);
+            b.classList.toggle('is-active', b === btn);   // 共通部品 u-tabs の現在地
           });
           document.getElementById('panel-progress').hidden    = (tab !== 'progress');
           document.getElementById('panel-schedule').hidden    = (tab !== 'schedule');
