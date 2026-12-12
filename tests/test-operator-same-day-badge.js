@@ -129,10 +129,11 @@ test('バッジは右寄せクラス .casg-sameday に入り、物件名は .cas
   const h = renderCardHtml({ propertyName: 'A', uid: 'u1', staff: '清掃A', order: 1, sameDayIn: true });
   assert.ok(/<span class="casg-prop-main">/.test(h), '物件名は casg-prop-main');
   assert.ok(/casg-sameday/.test(h), '同日イン/インなしは casg-sameday（右寄せ）');
-  // CSS で右寄せ（margin-left:auto）・折り返し（flex-wrap）になっている
+  // CSS で右寄せ（margin-left:auto）。行は折り返さず（nowrap）、物件名だけが残り幅で折り返す
+  // ＝バッジは右端に残り、名前の下へ回り込まない（operator-layout-tune）。
   const style = (/<style>([\s\S]*?)<\/style>/.exec(html) || [, ''])[1];
   assert.ok(/\.casg-sameday\s*\{[^}]*margin-left:\s*auto/.test(style), '.casg-sameday は margin-left:auto で右寄せ');
-  assert.ok(/\.casg-prop\s*\{[^}]*flex-wrap:\s*wrap/.test(style), '.casg-prop は flex-wrap（狭いと下へ回る）');
+  assert.ok(/\.casg-prop\s*\{[^}]*flex-wrap:\s*nowrap/.test(style), '.casg-prop は nowrap（バッジは名前の下に回らない）');
 });
 
 test('文言は従来どおり（同日イン／インなし）', function () {

@@ -45,11 +45,14 @@ test('.timeline は横スクロールのスナップ＋iOS 慣性スクロール
   assert.ok(/-webkit-overflow-scrolling:\s*touch/.test(body), '慣性スクロール');
 });
 
-test('.tl-col は 1画面に約2人分（45vw）・列ごとにスナップ・列の中だけ縦スクロール', function () {
+test('.tl-col は 1画面に約2人分（45vw）・列ごとにスナップ・縦は中身ぶん伸びる（列内スクロールはしない）', function () {
   var body = ruleBody('\\.tl-col');
   assert.ok(/flex:\s*0\s+0\s+45vw/.test(body), '列幅 45vw（約2人分）');
   assert.ok(/scroll-snap-align:\s*start/.test(body), 'scroll-snap-align: start');
-  assert.ok(/overflow:\s*hidden\s+auto/.test(body) || /overflow-y:\s*auto/.test(body), '列の中は縦スクロール');
+  // operator-layout-tune：列の中で縦スクロールを切り、中身ぶん縦に伸ばす
+  // （移動タスクが多い車は、入り切らないぶんをページ全体の縦スクロールで見る）。
+  assert.ok(!/overflow:\s*hidden\s+auto/.test(body) && !/overflow-y:\s*auto/.test(body),
+    '列の中では縦スクロールしない（中身ぶん伸ばしてページで見る）');
 });
 
 test('ドライバー名バーは列の中で上に固定（sticky top:0）＝縦スクロールでも誰の列か分かる', function () {

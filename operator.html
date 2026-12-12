@@ -157,11 +157,14 @@
       display: flex; align-items: center; justify-content: center; cursor: grab;
     }
     .casg-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 0.35rem; }
-    .casg-prop { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.3rem; font-size: var(--fs-sm); font-weight: bold; line-height: 1.2; }
+    .casg-prop { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 0.15rem 0.3rem; font-size: var(--fs-sm); font-weight: bold; line-height: 1.2; }
     /* 物件名（＋進捗バッジ）は左、同日イン/インなしバッジは右寄せ（右端そろえ）。
-       幅が足りないときは flex-wrap でバッジが物件名の下に回り、margin-left:auto で右寄せのまま。 */
-    .casg-prop-main { flex: 1 1 auto; min-width: 0; word-break: break-word; }
-    .casg-sameday   { flex: 0 0 auto; margin-left: auto; }
+       1行は折り返さず（nowrap）、物件名だけが残り幅いっぱいを使って最大2行まで折り返す。
+       バッジは flex:0 で右端に残り、名前が2行になっても align-items:center で縦中央に揃う
+       （名前の下に回り込まない）。 */
+    .casg-prop-main { flex: 1 1 auto; min-width: 0; word-break: break-word;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .casg-sameday   { flex: 0 0 auto; margin-left: auto; padding: 0 0.35rem; line-height: 1.4; }
     /* 清掃員の進捗バッジ（開始／残り20分／完了＋時刻）。状態ごとに色を変える。 */
     .prog-badge { display: inline-flex; align-items: center; gap: 0.2rem; margin-left: 0.3rem; vertical-align: middle;
       font-size: var(--fs-xs); font-weight: bold; border-radius: 999px; padding: 0.05rem 0.4rem; white-space: nowrap; }
@@ -171,12 +174,15 @@
     .prog-almost  { color: var(--st-arrived); background: var(--st-assigned); }
     .prog-done    { color: var(--st-done); background: var(--st-done-bg); }
     .casg-lead { flex: 0 0 auto; }
+    /* 担当の選択は右側に寄せる部品。幅を詰めて（担当名ぶんに収まる最小幅）物件名に幅を譲る。 */
     .casg-lead select {
-      max-width: 8rem; border: 1px solid var(--border); border-radius: 7px;
-      padding: 0.25rem 0.3rem; font-size: var(--fs-sm); background: var(--ui-card);
+      max-width: 6rem; border: 1px solid var(--border); border-radius: 7px;
+      padding: 0.2rem 0.25rem; font-size: var(--fs-xs); background: var(--ui-card);
     }
     .casg-lead select.inactive { color: var(--muted); }
-    .casg-actions { flex: 0 0 auto; display: flex; flex-direction: row; gap: 0.2rem; }
+    .casg-actions { flex: 0 0 auto; display: flex; flex-direction: row; gap: 0.15rem; }
+    /* ▲▼ は小さめにして右側の占有を減らす（指で押せる大きさ＝約24pxは保つ）。 */
+    .casg-actions .reorder-btn { min-width: 1.5rem; min-height: 1.5rem; font-size: var(--fs-xs); }
 
     /* ── レッグ（清掃員の移動）セクション（車・ドライバー側に表示） ── */
     .legs-section { padding: 0 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.8rem; }
@@ -212,18 +218,20 @@
        スマホ（iPhone / LINE ブラウザ）でも全ドライバーの列を横に並べ、1画面に約2人分（45vw）。
        3列目は少しだけのぞく（横スクロールできる合図）。左に時刻・ラベルの固定列は無く、
        幅はすべてドライバー列に使う。
-       横スクロールはこのコンテナだけ・縦スクロールは各列の中だけ（縦横の競合を避ける）。
-       列の高さは画面下まで（fitTimelineHeight_）。 */
+       横スクロール（車の切り替え）はこのコンテナだけ。縦は列の中では切らず、移動タスクが多い車は
+       列が中身ぶん縦に伸び、入り切らないぶんはページ全体を縦スクロールして見る（1画面ぶんの
+       高さでは足りないため）。fitTimelineHeight_ は最低でも画面の高さぶんを確保する下限
+       （minHeight）だけを与え、それ以上は中身ぶん伸ばす。 */
     .timeline {
       padding: 0.6rem; display: flex; flex-direction: row; flex-wrap: nowrap;
-      align-items: stretch; gap: 0.6rem;
-      overflow-x: auto; overflow-y: hidden;
+      align-items: flex-start; gap: 0.6rem;
+      overflow-x: auto;
       scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
     }
     .tl-col {
       flex: 0 0 45vw; max-width: 45vw; scroll-snap-align: start;
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      overflow: hidden auto; -webkit-overflow-scrolling: touch;
+      -webkit-overflow-scrolling: touch;
       display: flex; flex-direction: column;
     }
     /* 列の名前バー（ドライバー名）は列の中で上に固定：縦に長くても誰の列か分かる */
@@ -1756,7 +1764,10 @@
     var bar = $('bottombar');
     var barH = (bar && !bar.hidden) ? bar.getBoundingClientRect().height : 0;
     var h = (window.innerHeight || document.documentElement.clientHeight) - rect.top - barH - 4;
-    tl.style.height = (h > 160 ? h : 160) + 'px';   // 下限 160px（極端に潰れないように）
+    // 高さは固定せず最低限（画面の下まで）を minHeight で確保するだけにする。
+    // 移動タスクが多い車は列が中身ぶん縦に伸び、入り切らないぶんはページ全体を縦スクロールして見る。
+    tl.style.height = '';
+    tl.style.minHeight = (h > 160 ? h : 160) + 'px';   // 下限 160px（極端に潰れないように）
   }
 
   function setLane(lane) {
