@@ -539,7 +539,10 @@
         propertyName: String(a && a.propertyName != null ? a.propertyName : '').trim(),
         uid:          String(a && a.uid != null ? a.uid : '').trim(),
         staff:        String(a && a.staff != null ? a.staff : '').trim(),
-        order:        Number(a && a.order) || 0
+        order:        Number(a && a.order) || 0,
+        // 表示専用：同日イン（getOperatorBoard が返す）。担当変更・並べ替えでも落とさない。
+        // 保存（saveAssignments の rows）には送らない＝送信直前で外す（operator.html saveAssignmentsRows）。
+        sameDayIn:    !!(a && a.sameDayIn)
       };
     }).filter(function (a) { return a.propertyName || a.uid; });
   }

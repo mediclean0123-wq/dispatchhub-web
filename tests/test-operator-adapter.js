@@ -283,7 +283,8 @@ console.log('\nnormalizeAssignments_ / buildCleanerLanes_');
 test('normalizeAssignments_：型をそろえ、物件も UID も無い行は捨てる', function () {
   var out = A.normalizeAssignments_([{ propertyName: ' A01 ', uid: 'U1', staff: ' 清掃員X ', order: '2' }, { propertyName: '', uid: '' }]);
   assert.strictEqual(out.length, 1);
-  assert.deepStrictEqual(out[0], { propertyName: 'A01', uid: 'U1', staff: '清掃員X', order: 2 });
+  // 表示専用の sameDayIn（未指定は false）を保持するようになった（同日イン/インなしバッジ用）。
+  assert.deepStrictEqual(out[0], { propertyName: 'A01', uid: 'U1', staff: '清掃員X', order: 2, sameDayIn: false });
 });
 test('buildCleanerLanes_：担当ごとに order 昇順、未割当は最後', function () {
   var lanes = A.buildCleanerLanes_(sampleAsg());
