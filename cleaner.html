@@ -860,6 +860,16 @@
   var LANG = 'en';
   function t(key) { var d = DICT[LANG] || DICT.ja; var v = d[key]; return (v !== undefined) ? v : key; }
 
+  // 画面に出す物件名。言語が en の人で英語名（propertyNameEn）が空でなければ英語名を使い、
+  // 日本語の人・英語名が空のときは従来どおり propertyName を使う。
+  // 物件の突き合わせや API に送る propertyName には使わない（表示専用）。
+  function displayPropName(obj) {
+    if (!obj) return '';
+    var en = (obj.propertyNameEn != null) ? String(obj.propertyNameEn) : '';
+    if (LANG === 'en' && en) return en;
+    return (obj.propertyName != null) ? String(obj.propertyName) : '';
+  }
+
   var SKIP_REASONS = [
     { id: 'OUT_OF_STOCK', key: 'skipReasonOUT_OF_STOCK' },
     { id: 'FORGOT',       key: 'skipReasonFORGOT' },
@@ -1037,6 +1047,7 @@
     var order = [];
     (rows || []).forEach(function(row) {
       var pn = (row && row.propertyName != null) ? String(row.propertyName) : '';
+      var disp = displayPropName(row);   // 表示名（en の人は英語名。重複判定は内部の pn のまま）
       var srs = (row && row.supplyRequests) || [];
       srs.forEach(function(sr) {
         if (!sr || sr.status !== 'PENDING') return;
@@ -1048,7 +1059,7 @@
         }
         var e = map[item];
         e.count++;
-        if (pn && !e.seen[pn]) { e.seen[pn] = true; e.properties.push(pn); }
+        if (pn && !e.seen[pn]) { e.seen[pn] = true; e.properties.push(disp); }
       });
     });
     var out = order.map(function(item) {
@@ -1082,6 +1093,7 @@
       if (order.length) {
         out.push({
           propertyName: pn,
+          propertyNameEn: (row && row.propertyNameEn != null) ? String(row.propertyNameEn) : '',
           items: order.map(function(it) { return { item: it, count: map[it] }; })
         });
       }
@@ -1361,7 +1373,7 @@
           return it.count > 1 ? (it.item + ' ×' + it.count) : it.item;
         }).join('、');
         return '<div class="supply-by-prop-row">' +
-          '<span class="supply-by-prop-name">' + escHtml(p.propertyName) + '</span>' +
+          '<span class="supply-by-prop-name">' + escHtml(displayPropName(p)) + '</span>' +
           '<span class="supply-by-prop-items">' + escHtml(itemsText) + '</span>' +
         '</div>';
       }).join('');
@@ -1395,7 +1407,7 @@
       return '<div class="prop-card is-' + status.toLowerCase() + '" data-idx="' + idx + '">' +
         '<div class="order">' + escHtml(String(row.order || idx + 1)) + '</div>' +
         '<div class="info">' +
-          '<div class="prop-name">' + escHtml(row.propertyName) + '</div>' +
+          '<div class="prop-name">' + escHtml(displayPropName(row)) + '</div>' +
           '<div class="prop-time">' +
             (row.checkinTime ? escHtml(t('checkinTime') + ' ' + row.checkinTime) : '') +
           '</div>' +
@@ -1631,7 +1643,7 @@
       '<button class="back-btn" id="btn-back">' + escHtml(t('back')) + '</button>' +
 
       '<div class="detail-card">' +
-        '<h2>' + escHtml(row.propertyName) + '</h2>' +
+        '<h2>' + escHtml(displayPropName(row)) + '</h2>' +
         infoRows +
       '</div>' +
 
