@@ -39,7 +39,7 @@
 
   /**
    * buildSuggestionMap_: getAutoAssignSuggestion の suggestions を物件名キーのマップにする。
-   * v3-3：次点2人（runnerUps）・自信（confidence）・迷う印（lowConfidence）も持つ。
+   * v3-3：次点2人（runnerUps）を持つ。confidence / lowConfidence も取り込むが画面には出さない（値だけ保持）。
    * 古い API（runnerUps 等が無い）でも壊れない＝無い項目は空/既定にする。
    * @returns { [pn]: {staff, reason, runnerUps:string[], confidence:number|null, lowConfidence:boolean} }
    */
@@ -100,27 +100,6 @@
     var attendanceSet = {};
     candidates.forEach(function(n) { if (on[n]) attendanceSet[n] = true; });
     return { candidates: candidates, attendanceSet: attendanceSet };
-  }
-
-  /**
-   * lowConfidenceProps_: 空欄（未選択）かつ提案が「迷う（lowConfidence）」物件名の配列。
-   * 「迷う物件だけ」表示・上の案内文の判定に使う純関数。
-   * @param {Array} items getScheduleRange の items（{propertyName, staff}）
-   * @param {Object} suggestionMap buildSuggestionMap_ の戻り
-   * @param {Object} selections 画面の未保存選択（{pn:staff}）。省略可。
-   */
-  function lowConfidenceProps_(items, suggestionMap, selections) {
-    var out = [];
-    (items || []).forEach(function(it) {
-      if (!it) return;
-      var pn = it.propertyName;
-      var cur = (selections && Object.prototype.hasOwnProperty.call(selections, pn))
-        ? selections[pn] : (it.staff || '');
-      if (cur) return;                                  // すでに担当あり＝対象外
-      var s = suggestionMap && suggestionMap[pn];
-      if (s && s.staff && s.lowConfidence) out.push(pn);
-    });
-    return out;
   }
 
   /** applySuggestionsToSelections_: 提案を「空欄の行だけ」に反映した新しい selections を返す。 */
@@ -428,8 +407,7 @@
       absenceListToSet_:             absenceListToSet_,
       applyAbsenceToSet_:            applyAbsenceToSet_,
       defaultAttendance_:            defaultAttendance_,
-      attendBarFromSuggestion_:      attendBarFromSuggestion_,
-      lowConfidenceProps_:           lowConfidenceProps_
+      attendBarFromSuggestion_:      attendBarFromSuggestion_
     };
     return;
   }
@@ -583,16 +561,6 @@
     '.pa-rank-1 { background: #00897b; color: #fff; border: 1px solid #00897b; }',
     '.pa-rank-2, .pa-rank-3 { background: #e0f2f1; color: #00695c; border: 1px dashed #4db6ac; }',
 
-    /* 迷う物件（lowConfidence）の印。物件名の横に小さく。 */
-    '.pa-m-low { flex: 0 0 auto; color: #b26a00; font-size: 0.64rem; background: #fff3e0; border: 1px solid #ffb74d; border-radius: 3px; padding: 0 0.2rem; }',
-
-    /* 上の案内（迷う物件から決めると精度が上がる） */
-    '.pa-lowconf-note {',
-    '  font-size: 0.8rem; background: #fff8e1; border: 1px solid #ffe082;',
-    '  border-radius: 6px; padding: 0.35rem 0.6rem; margin-bottom: 0.4rem; color: #8a6d00; flex: 0 0 auto;',
-    '  display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }',
-    '.pa-lowconf-note .pa-lowconf-toggle { font-weight: bold; color: #00695c; cursor: pointer; white-space: nowrap; }',
-
     /* 出勤者バー：人ごとの見込み件数とチェック（計算だけ・休み登録はしない） */
     '.pa-attend-bar {',
     '  flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center;',
@@ -669,7 +637,6 @@
     suggestLoad:     {},    // v3-3：人ごとの提案件数（見込み）＝GAS の staffLoad
     attendanceSet:   null,  // v3-3：出勤者（計算だけ。null＝まだ提案していない＝既定の全員）
     attendCandidates: [],   // v3-3：出勤者バーに出す候補（初回提案時に GAS の attendees で固定）
-    lowConfOnly:     false, // v3-3：迷う物件だけ表示
     suggesting:      false,
     prevByProp:      {},
     saving:          false
@@ -768,7 +735,6 @@
     var hasSug   = !!(sug && sug.staff && !current);          // 空欄の行にだけ提案を出す
     var sugStaff = hasSug ? sug.staff : '';
     var runnerUps = (hasSug && Array.isArray(sug.runnerUps)) ? sug.runnerUps : [];
-    var isLow    = hasSug && !!sug.lowConfidence;             // 迷う物件
     var prev     = state.prevByProp[pn] || '';
 
     // この行で候補の順位（1=提案・2/3=次点）。押すとその人で確定（セルのクリックと同じ）。
@@ -783,13 +749,11 @@
     var titleParts = [pn];
     if (prev)     titleParts.push('前回: ' + prev);
     if (sugStaff) titleParts.push('提案: ' + sugStaff + (sug.reason ? '（' + sug.reason + '）' : '') +
-                                  (runnerUps.length ? '／次点: ' + runnerUps.join('・') : '') +
-                                  (isLow ? '（迷う物件）' : ''));
+                                  (runnerUps.length ? '／次点: ' + runnerUps.join('・') : ''));
     var cellTitle = titleParts.join(' / ');
 
     var marks = '';
     if (item.isSameDayIn) marks += '<span class="pa-m-sdi">同</span>';
-    if (isLow)    marks += '<span class="pa-m-low" title="迷う物件（自信が低い）。先に決めると精度が上がります">迷</span>';
     if (prev)     marks += '<span class="pa-m-prev">前:' + esc(prev) + '</span>';
     // 提案の 💡 スロットは「常に」確保する（提案の有無で物件名の幅が変わらないようにする）。
     // これをしないと、提案を表示したときだけ 💡 のぶん物件名が削られて左が切れて見える。
@@ -849,7 +813,7 @@
     return o;
   }
 
-  // 自動提案まわりの上部 UI（出勤者バー・迷う物件の案内）。提案を出すまでは隠す。
+  // 自動提案まわりの上部 UI（出勤者バー）。提案を出すまでは隠す。
   function renderSuggestExtras_() {
     // 出勤者バー：人ごとの見込み件数とチェック（外すと再提案・休み登録はしない）
     var bar = $('pa-attend-bar');
@@ -868,27 +832,6 @@
         bar.innerHTML = html; bar.hidden = false;
       }
     }
-    // 迷う物件の案内＋「迷う物件だけ」トグル
-    var note = $('pa-lowconf-note');
-    if (note) {
-      var lows = lowConfidenceProps_(state.items, state.suggestions, state.selections);
-      if (!lows.length && !state.lowConfOnly) {
-        note.hidden = true; note.innerHTML = '';
-      } else {
-        note.hidden = false;
-        note.innerHTML = '<span>迷う物件から決めると精度が上がります（残り ' + lows.length + ' 件）。</span>' +
-          '<span class="pa-lowconf-toggle" id="pa-lowconf-toggle">' +
-          (state.lowConfOnly ? '◀ すべての物件を表示' : '迷う物件だけ表示 ▶') + '</span>';
-      }
-    }
-  }
-
-  // 「迷う物件だけ」表示のときに描く物件（空欄＆lowConfidence）。それ以外は全物件。
-  function displayItems_() {
-    if (!state.lowConfOnly) return state.items;
-    var lowSet = {};
-    lowConfidenceProps_(state.items, state.suggestions, state.selections).forEach(function(pn) { lowSet[pn] = true; });
-    return state.items.filter(function(it) { return lowSet[it.propertyName]; });
   }
 
   function render() {
@@ -906,12 +849,7 @@
     state.viewCleaners = effectiveCleaners_();
     var cc = computeCounts_();
     var ncols = 1 /*prop*/ + 1 /*unassigned*/ + state.viewCleaners.length;
-    var rows2 = displayItems_();
-    if (state.lowConfOnly && !rows2.length) {
-      wrap.innerHTML = '<div class="pa-area-empty">迷う物件はありません（すべて自信のある提案です）</div>';
-      updateSaveButtons_();
-      return;
-    }
+    var rows2 = state.items;
 
     // 見出し行。清掃員名は切れないよう全表示（折り返し可）。各列にチェック＝今日入れる人。
     var hd = '<tr>';
@@ -929,7 +867,7 @@
     }
     hd += '</tr>';
 
-    // 本体（「迷う物件だけ」のときは絞り込んだ rows2 を描く）
+    // 本体（全物件を描く）
     var body = '';
     if (state.viewMode === 'table') {
       for (var i = 0; i < rows2.length; i++) body += rowHtml_(rows2[i]);
@@ -1154,14 +1092,6 @@
     runSuggest_({ attendees: attendeeList_(), useConfirmed: true });
   }
 
-  // 「迷う物件だけ表示 / すべて表示」トグル（案内の中のリンク）。
-  function onLowConfToggleClick(e) {
-    var el = (e.target && e.target.closest) ? e.target.closest('#pa-lowconf-toggle') : null;
-    if (!el) return;
-    state.lowConfOnly = !state.lowConfOnly;
-    render();
-  }
-
   // ── データ取得 ────────────────────────────────────────────────────────────────
 
   function loadData(preserveSelections) {
@@ -1304,13 +1234,11 @@
     state.suggestLoad     = {};
     state.attendanceSet   = null;
     state.attendCandidates = [];
-    state.lowConfOnly     = false;
     var info = $('pa-suggest-info');       if (info) info.hidden = true;
     var ab   = $('pa-apply-suggest-btn');  if (ab)   ab.hidden   = true;
     var cb   = $('pa-clear-suggest-btn');  if (cb)   cb.hidden   = true;
     var re   = $('pa-resuggest-btn');      if (re)   re.hidden   = true;
     var bar  = $('pa-attend-bar');         if (bar)  { bar.hidden = true;  bar.innerHTML = ''; }
-    var note = $('pa-lowconf-note');       if (note) { note.hidden = true; note.innerHTML = ''; }
   }
 
   // いま画面で担当がある（未保存の選択）行を confirmed として送る＝残りだけ再提案するための入力。
@@ -1378,7 +1306,7 @@
       if (info) {
         info.hidden = false;
         info.textContent = cnt > 0
-          ? ('提案 ' + cnt + ' 件。各行の①が提案・②③が次点（押すとその人で確定）。「迷」は自信が低い物件。保存は「一括保存」。')
+          ? ('提案 ' + cnt + ' 件。各行の①が提案・②③が次点（押すとその人で確定）。保存は「一括保存」。')
           : '提案できる空欄はありませんでした。';
       }
       var ab = $('pa-apply-suggest-btn'); if (ab) ab.hidden = (cnt === 0);
@@ -1393,11 +1321,10 @@
     });
   }
 
-  // 「自動提案」ボタン：まっさらに取り直す（出勤者・絞り込みをリセットして既定の全員で）。
+  // 「自動提案」ボタン：まっさらに取り直す（出勤者をリセットして既定の全員で）。
   function loadSuggestions() {
     state.attendanceSet = null;
     state.attendCandidates = [];
-    state.lowConfOnly = false;
     runSuggest_({});
   }
 
@@ -1465,7 +1392,6 @@
       '  </div>',
       '  <div id="pa-conflict-banner" class="pa-warn" hidden></div>',
       '  <div id="pa-attend-bar" class="pa-attend-bar" hidden></div>',
-      '  <div id="pa-lowconf-note" class="pa-lowconf-note" hidden></div>',
       '  <div id="pa-suggest-info" class="pa-info" hidden></div>',
       '  <div id="pa-save-info" class="pa-info" hidden>保存しました。反映まで最大5分かかります。</div>',
       '  <div id="pa-err" class="pa-err" hidden></div>',
@@ -1500,7 +1426,6 @@
     $('pa-clear-suggest-btn').addEventListener('click', clearSuggestions);
     container.addEventListener('click', onCellClick);
     container.addEventListener('click', onAbsentToggleClick);
-    container.addEventListener('click', onLowConfToggleClick);
     container.addEventListener('change', onAttendToggleChange);
 
     // 「今日入れる人だけ表示」トグル
@@ -1554,8 +1479,7 @@
     writeAbsentToStorage_:         writeAbsentToStorage_,
     filterSuggestionsByAbsent_:    filterSuggestionsByAbsent_,
     defaultAttendance_:            defaultAttendance_,
-    attendBarFromSuggestion_:      attendBarFromSuggestion_,
-    lowConfidenceProps_:           lowConfidenceProps_
+    attendBarFromSuggestion_:      attendBarFromSuggestion_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
