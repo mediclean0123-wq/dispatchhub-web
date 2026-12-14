@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>休み候補（人手の見通し）</title>
+  <script src="config.js?v=20261214"></script>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="role-nav.js?v=20261214"></script>
+  <!-- 日付・整形・カレンダー枠の純関数を使うため forecast.js を先に読む（挙動は変えない）。 -->
+  <script src="forecast.js?v=20261214"></script>
+  <script src="capacity.js?v=20261214"></script>
+  <link rel="stylesheet" href="shared-ui.css?v=20261214">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", sans-serif; color: #222; background: #f7f7f8; }
+    header.cap-head { padding: 12px 14px; background: #fff; border-bottom: 1px solid #e3e3e6; }
+    header.cap-head h1 { font-size: 18px; margin: 0; }
+    header.cap-head .cap-sub { font-size: 12px; color: #666; margin-top: 2px; }
+    main { padding: 12px 14px 48px; max-width: 920px; margin: 0 auto; }
+
+    .cap-banner { background: #fff7e6; border: 1px solid #f0d68a; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+    .cap-banner p { font-size: 12.5px; color: #725b16; margin: 2px 0; }
+
+    .cap-toggle { display: flex; gap: 6px; margin-bottom: 10px; }
+    .cap-tab { padding: 7px 14px; border: 1px solid #ccc; background: #fff; border-radius: 999px; font-size: 13px; cursor: pointer; }
+    .cap-tab-on { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
+
+    .cap-loading { padding: 10px; color: #555; font-size: 13px; }
+    .cap-failed { background: #fdecec; border: 1px solid #f3b4b4; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+    .cap-failed .cap-retry { margin-left: 8px; padding: 4px 10px; border: 1px solid #c0392b; background: #fff; color: #c0392b; border-radius: 6px; cursor: pointer; }
+    .cap-auth-error { background: #fdecec; border: 1px solid #f3b4b4; border-radius: 8px; padding: 14px; color: #a33; font-size: 14px; }
+
+    /* 判定の色：candidate=緑（休み候補）/ full=グレー（不可）/ short=赤（委託要） */
+    .cap-candidate { background: #eafaf0; }
+    .cap-full      { background: #f2f2f3; color: #666; }
+    .cap-short     { background: #fdecec; color: #a33; }
+    .cap-none, .cap-nodata { background: #f6f6f7; color: #999; }
+    .cap-admin { color: #a33; font-size: 12.5px; }
+
+    table.cap-table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13px; }
+    table.cap-table th, table.cap-table td { border: 1px solid #e5e5e8; padding: 6px 8px; text-align: center; }
+    table.cap-table th { background: #f0f0f2; }
+    table.cap-table tr.cap-row { cursor: pointer; }
+    table.cap-table tr.cap-row:hover { outline: 2px solid #2b6cb0; }
+    .cap-row-missing td { color: #999; }
+
+    .cap-cal-title { font-size: 15px; margin: 14px 0 6px; }
+    table.cap-cal-grid { width: 100%; border-collapse: collapse; background: #fff; }
+    table.cap-cal-grid th { background: #f0f0f2; font-size: 12px; padding: 4px; border: 1px solid #e5e5e8; }
+    td.cap-cell { border: 1px solid #e5e5e8; height: 66px; vertical-align: top; padding: 3px 4px; font-size: 11.5px; cursor: pointer; }
+    td.cap-cell.cap-empty { background: #fafafa; cursor: default; }
+    td.cap-nodata { cursor: default; }
+    .cap-cell-day { font-weight: 600; font-size: 12px; }
+    .cap-cell-count { color: #333; }
+    .cap-cell-rest { font-size: 11px; }
+
+    .cap-detail { margin-top: 14px; background: #fff; border: 1px solid #e5e5e8; border-radius: 8px; padding: 12px; }
+    .cap-detail h3 { font-size: 15px; margin: 0 0 6px; }
+    table.cap-detail-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+    table.cap-detail-table th, table.cap-detail-table td { border: 1px solid #e5e5e8; padding: 5px 8px; text-align: center; }
+    table.cap-detail-table th { background: #f0f0f2; }
+
+    .cap-sample { font-size: 11px; color: #a33; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <header class="cap-head">
+    <h1>休み候補（先の人手の見通し）</h1>
+    <div class="cap-sub">管理者・オペレーター用／読み取り専用の目安</div>
+  </header>
+  <main>
+    <div id="capacity-root"></div>
+    <div id="cap-sample" class="cap-sample" hidden>※ サンプル表示（ログインの確認ができないため、架空のデータで画面だけ出しています）。</div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      var CFG = (typeof window !== 'undefined' && window.DISPATCH_CONFIG) || {};
+      var root = document.getElementById('capacity-root');
+      function todayIso_() { return window.Forecast.fcTodayIso_(); }
+
+      function start_(api, isMock) {
+        if (isMock) { var s = document.getElementById('cap-sample'); if (s) s.hidden = false; }
+        window.Capacity.mount({ container: root, api: api, todayIso: todayIso_(), doc: document });
+      }
+      function startWithMock_() {
+        start_(window.Capacity.makeApi_({ useMock: true, mock: window.Capacity.makeMock_(todayIso_()) }), true);
+      }
+      function boot_() {
+        var liffId = CFG.OPERATOR_LIFF_ID;   // オペレーターと同じ LIFF（管理者も canUseOperator_ で許可）
+        if (typeof liff === 'undefined' || !liffId) { startWithMock_(); return; }
+        liff.init({ liffId: liffId }).then(function () {
+          if (!liff.isLoggedIn()) { liff.login(); return; }
+          var idToken = liff.getIDToken();
+          if (window.history && window.history.replaceState) { window.history.replaceState(null, '', window.location.pathname); }
+          start_(window.Capacity.makeApi_({ useMock: false, apiUrl: CFG.GAS_API_URL, getIdToken: function () { return idToken; } }), false);
+        }).catch(function () { startWithMock_(); });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot_);
+      else boot_();
+    })();
+  </script>
+</body>
+</html>
