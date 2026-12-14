@@ -15,7 +15,8 @@ const {
   absentStorageKey_,
   parseAbsentArray_,
   readAbsentFromStorage_,
-  writeAbsentToStorage_
+  writeAbsentToStorage_,
+  attendBarFromSuggestion_
 } = require('../pc-assign.js');
 
 let passed = 0;
@@ -135,6 +136,45 @@ test('壊れた JSON を読んでも空配列', function () {
 test('配列の中の非文字列・空文字は除く', function () {
   assert.deepStrictEqual(parseAbsentArray_(JSON.stringify(['山田', 1, '', null, '佐藤'])),
                          ['山田', '佐藤']);
+});
+
+// ── attendBarFromSuggestion_：出勤者バーの候補＝roster・休みはチェックなし（計画 2026-12-14）──
+console.log('\nattendBarFromSuggestion_');
+
+test('roster があれば候補は roster（休みの人も含む）・出勤者 attendees だけチェック', function () {
+  // roster＝C1〜C4（候補）。attendees＝C1,C2,C4（C3 は休み）。
+  var r = { roster: ['C1', 'C2', 'C3', 'C4'], attendees: ['C1', 'C2', 'C4'] };
+  var ab = attendBarFromSuggestion_(r, ['C1', 'C2', 'C3', 'C4', 'C9'], {});
+  assert.deepStrictEqual(ab.candidates, ['C1', 'C2', 'C3', 'C4'], '候補は roster そのまま（C9 は出さない）');
+  assert.deepStrictEqual(ab.attendanceSet, { C1: true, C2: true, C4: true }, 'C3（休み）はチェックなし');
+});
+
+test('全員休み（attendees 空配列）でも候補は roster・チェックはゼロ', function () {
+  var r = { roster: ['C1', 'C2'], attendees: [] };
+  var ab = attendBarFromSuggestion_(r, [], {});
+  assert.deepStrictEqual(ab.candidates, ['C1', 'C2']);
+  assert.deepStrictEqual(ab.attendanceSet, {});
+});
+
+test('roster があり attendees が無い（undefined）なら absentSet で休みを外してチェック', function () {
+  var r = { roster: ['C1', 'C2', 'C3'] };  // attendees なし
+  var ab = attendBarFromSuggestion_(r, [], { C2: true });
+  assert.deepStrictEqual(ab.candidates, ['C1', 'C2', 'C3']);
+  assert.deepStrictEqual(ab.attendanceSet, { C1: true, C3: true }, 'C2（休み）はチェックなし');
+});
+
+test('roster が無い古い返事は今までどおり（attendees を候補にして全員チェック）', function () {
+  var r = { attendees: ['C1', 'C2'] };  // roster なし
+  var ab = attendBarFromSuggestion_(r, ['C1', 'C2', 'C3'], { C3: true });
+  assert.deepStrictEqual(ab.candidates, ['C1', 'C2']);
+  assert.deepStrictEqual(ab.attendanceSet, { C1: true, C2: true });
+});
+
+test('roster も attendees も無い古い返事は cleaners−休みで全員チェック', function () {
+  var r = {};  // roster も attendees も無い
+  var ab = attendBarFromSuggestion_(r, ['C1', 'C2', 'C3'], { C2: true });
+  assert.deepStrictEqual(ab.candidates, ['C1', 'C3'], '休みの C2 は候補から外れる（従来どおり）');
+  assert.deepStrictEqual(ab.attendanceSet, { C1: true, C3: true });
 });
 
 console.log('\n' + passed + ' passed');

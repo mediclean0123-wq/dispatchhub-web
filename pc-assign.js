@@ -70,6 +70,39 @@
   }
 
   /**
+   * attendBarFromSuggestion_: 自動提案の返事から、出勤者バーの候補と初期チェックを決める（計画 2026-12-14）。
+   * - r.roster（候補の現役・休みの人も含む）があれば、それを候補として並べ、出勤者（r.attendees）だけチェックを入れる。
+   *   roster にいて attendees にいない人（＝休み）は、候補に出すがチェックなし。
+   * - roster が無い古い返事のときは今までどおり：attendees があればそれ、無ければ cleaners−休み を候補にして全員チェック。
+   * @param {Object} r getAutoAssignSuggestion の返事（roster?/attendees? を見る）
+   * @param {string[]} cleaners 清掃員の名簿（roster が無い古い返事のときのフォールバック）
+   * @param {Object} absentSet { [name]: true } 休みの人（フォールバックの絞り込み・attendees 省略時の判定に使う）
+   * @returns {{candidates:string[], attendanceSet:Object}}
+   */
+  function attendBarFromSuggestion_(r, cleaners, absentSet) {
+    r = r || {};
+    absentSet = absentSet || {};
+    var candidates, onList;
+    if (Array.isArray(r.roster) && r.roster.length) {
+      candidates = r.roster.slice();
+      onList = Array.isArray(r.attendees)
+        ? r.attendees
+        : r.roster.filter(function(n) { return !absentSet[n]; });
+    } else {
+      // roster が無い古い返事＝今までどおり（attendees＞cleaners−休み。全員チェック）。
+      candidates = (Array.isArray(r.attendees) && r.attendees.length)
+        ? r.attendees.slice()
+        : (cleaners || []).filter(function(c) { return !absentSet[c]; });
+      onList = candidates;
+    }
+    var on = {};
+    (onList || []).forEach(function(n) { on[n] = true; });
+    var attendanceSet = {};
+    candidates.forEach(function(n) { if (on[n]) attendanceSet[n] = true; });
+    return { candidates: candidates, attendanceSet: attendanceSet };
+  }
+
+  /**
    * lowConfidenceProps_: 空欄（未選択）かつ提案が「迷う（lowConfidence）」物件名の配列。
    * 「迷う物件だけ」表示・上の案内文の判定に使う純関数。
    * @param {Array} items getScheduleRange の items（{propertyName, staff}）
@@ -395,6 +428,7 @@
       absenceListToSet_:             absenceListToSet_,
       applyAbsenceToSet_:            applyAbsenceToSet_,
       defaultAttendance_:            defaultAttendance_,
+      attendBarFromSuggestion_:      attendBarFromSuggestion_,
       lowConfidenceProps_:           lowConfidenceProps_
     };
     return;
@@ -1328,14 +1362,13 @@
         buildSuggestionMap_(r.suggestions || []), state.absentSet);
       // 人ごとの見込み件数（古い GAS で staffLoad が無ければ空）。
       state.suggestLoad = (r.staffLoad && typeof r.staffLoad === 'object') ? r.staffLoad : {};
-      // 出勤者：初回（attendanceSet 未設定）だけ GAS の attendees で初期化。以降はユーザーの選択を保つ。
+      // 出勤者：初回（attendanceSet 未設定）だけ GAS の返事で初期化。以降はユーザーの選択を保つ。
+      // 出勤者バーは候補の roster（現役・休みの人も含む）を並べ、出勤者（attendees）だけチェック。
+      // roster が無い古い返事のときは今までどおり（計画 2026-12-14）。
       if (!state.attendanceSet) {
-        var cand = (Array.isArray(r.attendees) && r.attendees.length)
-          ? r.attendees.slice()
-          : state.cleaners.filter(function(c) { return !state.absentSet[c]; });
-        state.attendCandidates = cand;
-        state.attendanceSet = {};
-        cand.forEach(function(n) { state.attendanceSet[n] = true; });
+        var ab = attendBarFromSuggestion_(r, state.cleaners, state.absentSet);
+        state.attendCandidates = ab.candidates;
+        state.attendanceSet = ab.attendanceSet;
       }
       var cnt = 0;
       for (var k in state.suggestions) {
@@ -1521,6 +1554,7 @@
     writeAbsentToStorage_:         writeAbsentToStorage_,
     filterSuggestionsByAbsent_:    filterSuggestionsByAbsent_,
     defaultAttendance_:            defaultAttendance_,
+    attendBarFromSuggestion_:      attendBarFromSuggestion_,
     lowConfidenceProps_:           lowConfidenceProps_
   };
 
