@@ -1,19 +1,17 @@
 'use strict';
 
 /**
- * pc-assign.js の v3-3（次点・自信・迷う物件・出勤者）純関数テスト。
- * - buildSuggestionMap_：runnerUps / confidence / lowConfidence を持つ。古い API 形でも壊れない。
+ * pc-assign.js の v3-3（次点・自信・出勤者）純関数テスト。
+ * - buildSuggestionMap_：runnerUps を持つ。confidence / lowConfidence は値だけ保持（画面には出さない）。古い API 形でも壊れない。
  * - filterSuggestionsByAbsent_：休みの人の提案を捨て、次点からも休みを外す（古い形で runnerUps 無しも安全）。
  * - defaultAttendance_：休み以外の全員を出勤者にする。
- * - lowConfidenceProps_：空欄かつ迷う物件だけを返す（担当済み・選択済みは除く）。
  */
 
 const assert = require('assert');
 const {
   buildSuggestionMap_,
   filterSuggestionsByAbsent_,
-  defaultAttendance_,
-  lowConfidenceProps_
+  defaultAttendance_
 } = require('../pc-assign.js');
 
 let passed = 0;
@@ -76,26 +74,6 @@ console.log('defaultAttendance_');
   });
   test('休み情報が空なら全員', () => {
     assert.deepStrictEqual(defaultAttendance_(['A', 'B'], {}), { A: true, B: true });
-  });
-}
-
-console.log('lowConfidenceProps_');
-{
-  const items = [
-    { propertyName: 'P1', staff: '' },     // 空欄・迷う → 対象
-    { propertyName: 'P2', staff: '' },     // 空欄・自信あり → 対象外
-    { propertyName: 'P3', staff: 'X' }     // 担当済み → 対象外
-  ];
-  const map = {
-    P1: { staff: 'A', lowConfidence: true },
-    P2: { staff: 'B', lowConfidence: false },
-    P3: { staff: 'C', lowConfidence: true }
-  };
-  test('空欄かつ迷う物件だけ返す', () => {
-    assert.deepStrictEqual(lowConfidenceProps_(items, map), ['P1']);
-  });
-  test('選択済み（selections）の行は除く', () => {
-    assert.deepStrictEqual(lowConfidenceProps_(items, map, { P1: 'A' }), []);
   });
 }
 
