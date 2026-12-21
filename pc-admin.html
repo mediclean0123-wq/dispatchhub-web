@@ -16,6 +16,7 @@
   <script src="pc-sales.js"></script>
   <script src="pc-calendar.js"></script>
   <script src="pc-assign-rules.js"></script>
+  <script src="pc-customer-property.js"></script>
   <script src="pc-assign-car.js"></script>
   <link rel="stylesheet" href="pc-assign-car.css">
   <style>
@@ -676,6 +677,7 @@
         <div class="sidebar-sec-label">管理業務</div>
         <button class="sidebar-btn tab-btn" data-tab="supply"  onclick="switchTab('supply')">備品<span id="supply-tab-badge" class="tab-badge" hidden></span></button>
         <button class="sidebar-btn tab-btn" data-tab="master"  onclick="switchTab('master')">物件</button>
+        <button class="sidebar-btn tab-btn" data-tab="custprop" onclick="switchTab('custprop')">顧客・物件</button>
         <button class="sidebar-btn tab-btn" data-tab="sheets"  onclick="switchTab('sheets')">マスター</button>
         <button class="sidebar-btn tab-btn" data-tab="assignrules" onclick="switchTab('assignrules')">アサイン調整</button>
         <hr class="sidebar-sep">
@@ -781,6 +783,9 @@
 
         <!-- 物件マスターパネル -->
         <div class="panel" id="panel-master" hidden></div>
+
+        <!-- 顧客・物件パネル（CP-2。表示だけ） -->
+        <div class="panel" id="panel-custprop" hidden></div>
 
         <!-- 周辺マスターパネル -->
         <div class="panel" id="panel-sheets" hidden></div>
@@ -1097,8 +1102,9 @@
     var salesMounted   = false;
     var calendarMounted = false;
     var assignRulesMounted = false;
+    var custPropMounted = false;
     // 売上(sales)・カレンダー(calendar)は視覚的には「分析」区切りだが、グループUIは既存の admin を流用する
-    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', supply: 'admin', master: 'admin', sheets: 'admin', assignrules: 'admin', sales: 'admin', calendar: 'admin' };
+    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', supply: 'admin', master: 'admin', custprop: 'admin', sheets: 'admin', assignrules: 'admin', sales: 'admin', calendar: 'admin' };
 
     function syncGrpUi(grp) {
       document.querySelectorAll('.grp-btn').forEach(function(btn) {
@@ -1128,6 +1134,7 @@
       document.getElementById('panel-summary').hidden = (tab !== 'summary');
       document.getElementById('panel-supply').hidden  = (tab !== 'supply');
       document.getElementById('panel-master').hidden  = (tab !== 'master');
+      document.getElementById('panel-custprop').hidden = (tab !== 'custprop');
       document.getElementById('panel-sheets').hidden  = (tab !== 'sheets');
       document.getElementById('panel-assign').hidden  = (tab !== 'assign');
       document.getElementById('panel-manual').hidden  = (tab !== 'manual');
@@ -1158,6 +1165,10 @@
       if (tab === 'sheets' && !sheetsMounted && window.PcMasterSheets) {
         sheetsMounted = true;
         window.PcMasterSheets.mount(document.getElementById('panel-sheets'), callApi);
+      }
+      if (tab === 'custprop' && !custPropMounted && window.PcCustomerProperty) {
+        custPropMounted = true;
+        window.PcCustomerProperty.mount(document.getElementById('panel-custprop'), callApi);
       }
       if (tab === 'assign' && !assignMounted && window.PcAssign) {
         assignMounted = true;
