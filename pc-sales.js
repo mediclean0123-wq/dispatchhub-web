@@ -140,6 +140,42 @@
     return '';
   }
 
+  // エラーコード（B-3 API）→ 日本語の文
+  var ERR_JA = {
+    unauthorized:               '権限がありません（請求画面は ADMIN のみ）。',
+    lock_timeout:               '他の保存と重なりました。少し待って、もう一度お試しください。',
+    partner_required:           '請求先が指定されていません。',
+    partner_not_found:          'その請求先が見つかりません。再読み込みしてください。',
+    not_checkable:              '要確認が残っているのでチェックできません。先に直してください。',
+    month_mismatch:             'この月はまだ生成されていません。本体の請求.js で再生成してください。',
+    invalid_year_month:         '対象月が不正です。',
+    source_error:               '請求データの読み込みに失敗しました。',
+    no_billing_by_property:     'この月の請求データ（BillingByProperty）がまだ生成されていません。本体の請求.js（段階2）を実行してください。',
+    billing_extra_header_error: 'BillingExtra シートのヘッダーが不正です。本体の追加対応請求の集計を確認してください。',
+    invalid_kind:               '種別は「除外」か「追加」だけです（上書きは後段）。',
+    reason_required:            '理由を入力してください（必須）。',
+    target_required:            '除外には、物件か項目のどちらかが必要です。',
+    add_fields_required:        '追加には、項目と金額（調整後の値）が必要です。',
+    sheet_not_found:            '対象のシートが見つかりません。本体の準備（シート作成）が必要です。',
+    sheet_config_error:         'シートのヘッダーが不正です。',
+    invalid_date:              '実施日は YYYY-MM-DD の形で入力してください。',
+    property_required:          '物件名を入力してください。',
+    item_code_required:         'ItemCode を入力してください。',
+    invalid_qty:                '数量は数字で入力してください。',
+    invalid_actual_cost:        '実費額は数字で入力してください。',
+    invalid_note:               '備考に改行は使えません。'
+  };
+
+  /**
+   * B-3 API の返事から、画面に出す日本語のエラー文を作る。
+   * @param {object} res  { ok:false, error|reason: '<code>' }
+   * @returns {string}
+   */
+  function errJa_(res) {
+    var code = (res && (res.error || res.reason)) || '';
+    return ERR_JA[code] || ('保存に失敗しました（' + (code || '不明') + '）。');
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -149,7 +185,8 @@
       formatYen_:              formatYen_,
       sectionAmount_:          sectionAmount_,
       billingStats_:           billingStats_,
-      csvGateReason_:          csvGateReason_
+      csvGateReason_:          csvGateReason_,
+      errJa_:                  errJa_
     };
     return;
   }
@@ -158,16 +195,20 @@
   // 以下はブラウザ専用コード
   // ─────────────────────────────────────────────────────────────────────────────
 
-  // チェック保存 / 請求調整 / 追加対応 追記の書き込み API（B-3）は未接続。
-  // 接続したら true にして、各ボタンの無効化を外す。
-  var CHECK_WIRED = false;
+  // チェック保存 / 請求調整 / 追加対応 追記の書き込み API（B-3）を接続済み。
+  var CHECK_WIRED = true;
 
   var S = {
     panelEl:  null,
     callApi:  null,
     data:     null,     // getBillingSource の返事
+    status:   null,     // getBillingCheckStatus の返事
     selected: null,     // 選択中の請求先（billingName）
-    filter:   ''        // 請求先フィルタ（'' = 全て）
+    filter:   '',       // 請求先フィルタ（'' = 全て）
+    msg:      null,     // 画面上部の一時メッセージ {kind:'ok'|'warn', text}
+    showAdjust: false,  // 請求調整フォームの開閉
+    showAdd:    false,  // 追加対応フォームの開閉
+    busy:     false     // 書き込み中（二重送信防止）
   };
 
   function esc(s) {
@@ -231,6 +272,18 @@
       '.bil-hint{font-size:0.78rem;color:var(--muted);}',
       '.bil-csvbar{margin-top:1rem;padding:0.75rem;border:1px dashed var(--border);border-radius:8px;display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;}',
       '.bil-empty{color:var(--muted);padding:0.5rem 0;}',
+      '.bil-msg{padding:0.5rem 0.75rem;border-radius:6px;margin-bottom:0.75rem;font-size:0.9rem;}',
+      '.bil-msg.ok{background:var(--s-done-bg);color:var(--s-done-fg);border:1px solid #a9d9bd;}',
+      '.bil-msg.warn{background:var(--s-prob-bg);color:var(--s-prob-fg);border:1px solid #f3c0c0;}',
+      '.bil-checked{color:var(--s-done-fg);font-weight:bold;}',
+      '.bil-form{margin-top:0.75rem;padding:0.75rem;border:1px solid var(--border);border-radius:8px;background:#f9fcfe;}',
+      '.bil-form h4{margin:0 0 0.5rem;font-size:0.9rem;}',
+      '.bil-form label{display:block;font-size:0.8rem;color:var(--muted);margin:0.4rem 0 0.1rem;}',
+      '.bil-form input,.bil-form select,.bil-form textarea{width:100%;box-sizing:border-box;padding:0.3rem 0.4rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--fg);font-size:0.85rem;}',
+      '.bil-form .req{color:var(--s-prob-fg);}',
+      '.bil-form-row{display:flex;gap:0.6rem;flex-wrap:wrap;}',
+      '.bil-form-row>div{flex:1 1 8rem;}',
+      '.bil-form-actions{margin-top:0.6rem;display:flex;gap:0.5rem;}',
       '.bil-unassigned{margin-top:1rem;border:1px solid #f3c0c0;border-radius:8px;overflow:hidden;}',
       '.bil-unassigned .uh{background:var(--s-prob-bg);color:var(--s-prob-fg);font-weight:bold;padding:0.5rem 0.75rem;}',
       '.bil-unassigned .ub{padding:0.5rem 0.75rem;}'
@@ -249,18 +302,28 @@
   }
 
   function mount(container, callApi) {
-    S.panelEl  = container;
-    S.callApi  = callApi;
-    S.selected = null;
-    S.filter   = '';
+    S.panelEl    = container;
+    S.callApi    = callApi;
+    S.selected   = null;
+    S.filter     = '';
+    S.msg        = null;
+    S.showAdjust = false;
+    S.showAdd    = false;
+    S.busy       = false;
+    S.adjustDraft = {};
+    S.addDraft    = {};
     injectCss_();
     render_('<div class="bil-empty">読み込み中…</div>');
     load_();
   }
 
   function load_() {
-    S.callApi({ action: 'getBillingSource' }).then(function(res) {
-      S.data = res || {};
+    Promise.all([
+      S.callApi({ action: 'getBillingSource' }),
+      S.callApi({ action: 'getBillingCheckStatus' }).catch(function() { return null; })
+    ]).then(function(res) {
+      S.data   = res[0] || {};
+      S.status = res[1] || null;
       // 既定の選択＝最初の請求先
       var ps = S.data.partners || [];
       if (ps.length && !ps.some(function(p) { return p.billingName === S.selected; })) {
@@ -269,7 +332,42 @@
       renderData_();
     }).catch(function() {
       S.data = { ok: false, reason: '' };
+      S.status = null;
       renderData_();
+    });
+  }
+
+  /** getBillingCheckStatus の返事から partner→{checked,checkedBy,at} を引く map を作る */
+  function checkMap_() {
+    var map = {};
+    var ps = (S.status && S.status.partners) || [];
+    ps.forEach(function(p) {
+      map[p.partner] = { checked: !!p.checked, checkedBy: p.checkedBy || '', at: p.at || '' };
+    });
+    return map;
+  }
+
+  /** 書き込み API を呼び、結果メッセージを出して再読み込みする（二重送信防止つき） */
+  function doWrite_(body, okText) {
+    if (S.busy) return;
+    S.busy = true;
+    S.msg = { kind: 'ok', text: '保存中…' };
+    renderData_();
+    S.callApi(body).then(function(res) {
+      if (res && res.ok) {
+        S.msg = { kind: 'ok', text: okText };
+        S.showAdjust = false;
+        S.showAdd = false;
+        S.adjustDraft = {};
+        S.addDraft = {};
+      } else {
+        S.msg = { kind: 'warn', text: errJa_(res) };
+      }
+    }).catch(function() {
+      S.msg = { kind: 'warn', text: '通信に失敗しました。時間をおいて、もう一度お試しください。' };
+    }).then(function() {
+      S.busy = false;
+      load_();   // 成功・失敗どちらも最新状態を読み直す（msg は renderData_ で表示）
     });
   }
 
@@ -280,14 +378,21 @@
 
     // ヘッダー
     var stats = billingStats_(data);
+    var cmap = checkMap_();
+    var checkedCount = 0;
+    (data.partners || []).forEach(function(p) { if (cmap[p.billingName] && cmap[p.billingName].checked) checkedCount++; });
     html += '<div class="bil-head">';
     html += '<span class="bil-month">対象月：' + esc(yearMonth) + '</span>';
     if (data.ok) {
-      html += '<span class="bil-prog">チェック可 ' + stats.checkableCount + ' / ' + stats.partnerCount + ' 件</span>';
+      html += '<span class="bil-prog">チェック済 ' + checkedCount + ' / ' + stats.partnerCount + ' 件（チェック可 ' + stats.checkableCount + '）</span>';
+      if (S.status && S.status.allChecked) html += '<span class="bil-badge ok">全チェック済</span>';
       if (stats.hasUnassigned) html += '<span class="bil-badge warn">請求先不明あり</span>';
     }
-    html += '<button class="bil-reload" id="bil-reload-btn">再読み込み</button>';
+    html += '<button class="bil-reload" id="bil-reload-btn"' + (S.busy ? ' disabled' : '') + '>再読み込み</button>';
     html += '</div>';
+
+    // 一時メッセージ（保存の結果・エラー）
+    if (S.msg) html += '<div class="bil-msg ' + (S.msg.kind === 'warn' ? 'warn' : 'ok') + '">' + esc(S.msg.text) + '</div>';
 
     // 未生成・権限などのエラー
     if (!data.ok) {
@@ -301,8 +406,8 @@
       html += '<div class="bil-banner warn">指定した月はまだ生成されていません（シートには別の月が入っています）。本体の請求.js で再生成してください。</div>';
     }
 
-    // B-5 の範囲メモ（書き込みは未接続）
-    html += '<div class="bil-banner info">この画面は今は<strong>一覧とプレビューの表示だけ</strong>です。チェック・請求調整（除外／追加）・追加対応の追記・一括 CSV は、書き込み API（B-3）の接続後に有効になります。</div>';
+    // 範囲メモ（チェック・請求調整・追加対応は接続済み／一括CSVは準備中）
+    html += '<div class="bil-banner info">チェック・請求調整（除外／追加）・追加対応の追記は<strong>保存できます</strong>。一括 CSV は<strong>準備中</strong>です。</div>';
 
     var partners = data.partners || [];
     if (!partners.length) {
@@ -320,6 +425,7 @@
     html += '</div>';
 
     html += renderUnassigned_(data.unassigned);
+    html += renderAddForm_();
     html += renderCsvBar_(data);
 
     render_(html);
@@ -386,14 +492,84 @@
     var warns = (p.warnings || []);
     if (warns.length) h += renderWarnings_(warns);
 
-    // 操作ボタン（B-3 未接続なので無効）
+    // 操作ボタン（チェック／調整）
+    var cst = checkMap_()[p.billingName] || { checked: false };
     h += '<div class="bil-actions">';
-    h += '<button class="bil-btn" disabled title="B-3（チェック保存 API）の接続後に有効になります">' +
-      (p.checkable ? 'このオーナーをチェック済みにする' : '要確認を直すとチェックできます') + '</button>';
-    h += '<span class="bil-hint">（チェック・請求調整・追加対応の追記は準備中）</span>';
+    if (cst.checked) {
+      h += '<span class="bil-checked">✓ チェック済' + (cst.checkedBy ? '（' + esc(cst.checkedBy) + '）' : '') + '</span>';
+      h += '<button class="bil-btn ghost" data-act="uncheck"' + (S.busy ? ' disabled' : '') + '>チェックを取消</button>';
+    } else if (p.checkable) {
+      h += '<button class="bil-btn" data-act="check"' + (S.busy ? ' disabled' : '') + '>このオーナーをチェック済みにする</button>';
+    } else {
+      h += '<button class="bil-btn" disabled>要確認を直すとチェックできます</button>';
+    }
+    h += '<button class="bil-btn ghost" data-act="toggle-adjust"' + (S.busy ? ' disabled' : '') + '>' +
+      (S.showAdjust ? '請求調整を閉じる' : '請求調整を追加（除外／追加）') + '</button>';
     h += '</div>';
 
+    if (S.showAdjust) h += renderAdjustForm_(p);
+
     h += '</div>';
+    return h;
+  }
+
+  function dval_(obj, key) {
+    return esc((obj && obj[key] != null) ? obj[key] : '');
+  }
+
+  /** 請求調整フォーム（除外／追加・理由必須）。請求先・対象月はプレビューから固定。 */
+  function renderAdjustForm_(p) {
+    var ym = (S.data && S.data.yearMonth) || '';
+    var d = S.adjustDraft || {};
+    var kindAdd = (d.kind === '追加');
+    var h = '<div class="bil-form" id="bil-adjust-form">';
+    h += '<h4>請求調整を追加（' + esc(p.billingName) + ' / ' + esc(ym) + '）</h4>';
+    h += '<div class="bil-hint">元データは書き換えません。ここで積んだ「除外／追加」を、一括 CSV のときに重ねます（上書きは後段）。</div>';
+    h += '<div class="bil-form-row">';
+    h += '<div><label>種別 <span class="req">*</span></label><select id="adj-kind">' +
+      '<option value="除外"' + (kindAdd ? '' : ' selected') + '>除外（この明細を落とす）</option>' +
+      '<option value="追加"' + (kindAdd ? ' selected' : '') + '>追加（1行足す）</option></select></div>';
+    h += '<div><label>物件（PropertyName）</label><input id="adj-property" value="' + dval_(d, 'property') + '" placeholder="除外は物件か項目が必要"></div>';
+    h += '<div><label>項目（摘要／清掃・ItemCode 等）</label><input id="adj-item" value="' + dval_(d, 'item') + '" placeholder="追加は摘要として使う"></div>';
+    h += '</div>';
+    h += '<div class="bil-form-row">';
+    h += '<div><label>元の値（監査用・任意）</label><input id="adj-orig" value="' + dval_(d, 'orig') + '"></div>';
+    h += '<div><label>調整後の値（追加は金額・必須）</label><input id="adj-new" value="' + dval_(d, 'new') + '" placeholder="例 5000"></div>';
+    h += '</div>';
+    h += '<label>理由 <span class="req">*</span></label><input id="adj-reason" value="' + dval_(d, 'reason') + '" placeholder="なぜ直すか（必須）">';
+    h += '<div class="bil-form-actions">';
+    h += '<button class="bil-btn" data-act="submit-adjust"' + (S.busy ? ' disabled' : '') + '>保存する</button>';
+    h += '<button class="bil-btn ghost" data-act="toggle-adjust">閉じる</button>';
+    h += '</div></div>';
+    return h;
+  }
+
+  /** 追加対応の新規入力フォーム（追加対応請求 へ1行 append）。請求先に依らない（物件で入る）。 */
+  function renderAddForm_() {
+    var h = '<div class="bil-csvbar" style="border-style:solid;">';
+    h += '<button class="bil-btn ghost" data-act="toggle-add"' + (S.busy ? ' disabled' : '') + '>' +
+      (S.showAdd ? '追加対応の入力を閉じる' : '＋ 追加対応を新規入力') + '</button>';
+    h += '<span class="bil-hint">追加対応請求（入力シート）に1行足します。金額の計算は本体がまとめて行います。</span>';
+    h += '</div>';
+    if (!S.showAdd) return h;
+
+    var d = S.addDraft || {};
+    h += '<div class="bil-form" id="bil-add-form">';
+    h += '<h4>追加対応を新規入力</h4>';
+    h += '<div class="bil-form-row">';
+    h += '<div><label>実施日 <span class="req">*</span></label><input id="add-date" value="' + dval_(d, 'date') + '" placeholder="YYYY-MM-DD"></div>';
+    h += '<div><label>物件（PropertyName）<span class="req">*</span></label><input id="add-property" value="' + dval_(d, 'property') + '"></div>';
+    h += '<div><label>ItemCode <span class="req">*</span></label><input id="add-itemcode" value="' + dval_(d, 'itemcode') + '"></div>';
+    h += '</div>';
+    h += '<div class="bil-form-row">';
+    h += '<div><label>数量</label><input id="add-qty" value="' + dval_(d, 'qty') + '" placeholder="数字"></div>';
+    h += '<div><label>実費額</label><input id="add-cost" value="' + dval_(d, 'cost') + '" placeholder="数字"></div>';
+    h += '<div><label>備考</label><input id="add-note" value="' + dval_(d, 'note') + '"></div>';
+    h += '</div>';
+    h += '<div class="bil-form-actions">';
+    h += '<button class="bil-btn" data-act="submit-add"' + (S.busy ? ' disabled' : '') + '>保存する</button>';
+    h += '<button class="bil-btn ghost" data-act="toggle-add">閉じる</button>';
+    h += '</div></div>';
     return h;
   }
 
@@ -472,10 +648,9 @@
   }
 
   function renderCsvBar_(data) {
-    var reason = csvGateReason_(data, CHECK_WIRED);
     var h = '<div class="bil-csvbar">';
     h += '<button class="bil-btn" disabled>一括 CSV を出す</button>';
-    h += '<span class="bil-hint">' + esc(reason || '全オーナーがチェック済みです。') + '</span>';
+    h += '<span class="bil-hint">準備中（一括 CSV は後段で有効になります）</span>';
     h += '</div>';
     return h;
   }
@@ -484,10 +659,18 @@
     if (S.panelEl) S.panelEl.innerHTML = html;
   }
 
+  function val_(id) {
+    var el = document.getElementById(id);
+    return el ? String(el.value || '').trim() : '';
+  }
+
   function bindEvents_() {
+    if (!S.panelEl) return;
+
     var reload = document.getElementById('bil-reload-btn');
     if (reload) reload.addEventListener('click', function() {
-      reload.disabled = true;
+      if (S.busy) return;
+      S.msg = null;
       load_();
     });
 
@@ -497,13 +680,82 @@
       renderData_();
     });
 
-    var rows = S.panelEl ? S.panelEl.querySelectorAll('.bil-row') : [];
+    var rows = S.panelEl.querySelectorAll('.bil-row');
     Array.prototype.forEach.call(rows, function(tr) {
       tr.addEventListener('click', function() {
-        S.selected = tr.getAttribute('data-partner');
+        if (S.busy) return;
+        S.selected    = tr.getAttribute('data-partner');
+        S.showAdjust  = false;      // 調整フォームは請求先ごと
+        S.adjustDraft = {};
+        S.msg         = null;
         renderData_();
       });
     });
+
+    var btns = S.panelEl.querySelectorAll('[data-act]');
+    Array.prototype.forEach.call(btns, function(b) {
+      b.addEventListener('click', function() { handleAct_(b.getAttribute('data-act')); });
+    });
+  }
+
+  function handleAct_(act) {
+    if (S.busy && act.indexOf('toggle') !== 0) return;
+    var ym = (S.data && S.data.yearMonth) || '';
+
+    if (act === 'toggle-adjust') { S.showAdjust = !S.showAdjust; S.adjustDraft = {}; S.msg = null; renderData_(); return; }
+    if (act === 'toggle-add')    { S.showAdd    = !S.showAdd;    S.addDraft    = {}; S.msg = null; renderData_(); return; }
+
+    if (act === 'check') {
+      doWrite_({ action: 'saveBillingCheck', yearMonth: ym, partner: S.selected }, 'チェック済みにしました。');
+      return;
+    }
+    if (act === 'uncheck') {
+      doWrite_({ action: 'clearBillingCheck', yearMonth: ym, partner: S.selected }, 'チェックを取り消しました。');
+      return;
+    }
+
+    if (act === 'submit-adjust') {
+      var d = {
+        kind:     val_('adj-kind') || '除外',
+        property: val_('adj-property'),
+        item:     val_('adj-item'),
+        orig:     val_('adj-orig'),
+        'new':    val_('adj-new'),
+        reason:   val_('adj-reason')
+      };
+      S.adjustDraft = d;
+      // 画面側の軽い確認（詳しい検証は GAS 側でも行い、日本語で返す）
+      if (!d.reason) { S.msg = { kind: 'warn', text: ERR_JA.reason_required }; renderData_(); return; }
+      if (d.kind === '除外' && !d.property && !d.item) { S.msg = { kind: 'warn', text: ERR_JA.target_required }; renderData_(); return; }
+      if (d.kind === '追加' && (!d.item || d['new'] === '')) { S.msg = { kind: 'warn', text: ERR_JA.add_fields_required }; renderData_(); return; }
+      doWrite_({
+        action: 'addBillingAdjustment', yearMonth: ym, partner: S.selected,
+        kind: d.kind, property: d.property, item: d.item,
+        origValue: d.orig, newValue: d['new'], reason: d.reason
+      }, '請求調整を保存しました（' + d.kind + '）。');
+      // 下書きは doWrite_ の成功時にクリアする（サーバーエラー時は残して再入力を省く）
+      return;
+    }
+
+    if (act === 'submit-add') {
+      var a = {
+        date:     val_('add-date'),
+        property: val_('add-property'),
+        itemcode: val_('add-itemcode'),
+        qty:      val_('add-qty'),
+        cost:     val_('add-cost'),
+        note:     val_('add-note')
+      };
+      S.addDraft = a;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date)) { S.msg = { kind: 'warn', text: ERR_JA.invalid_date }; renderData_(); return; }
+      if (!a.property) { S.msg = { kind: 'warn', text: ERR_JA.property_required }; renderData_(); return; }
+      if (!a.itemcode) { S.msg = { kind: 'warn', text: ERR_JA.item_code_required }; renderData_(); return; }
+      doWrite_({
+        action: 'addAdditionalBilling', date: a.date, property: a.property, itemCode: a.itemcode,
+        qty: a.qty, actualCost: a.cost, note: a.note
+      }, '追加対応を保存しました。');
+      return;
+    }
   }
 
   global.PcSales = {
@@ -513,7 +765,8 @@
     _formatYen:              formatYen_,
     _sectionAmount:          sectionAmount_,
     _billingStats:           billingStats_,
-    _csvGateReason:          csvGateReason_
+    _csvGateReason:          csvGateReason_,
+    _errJa:                  errJa_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
