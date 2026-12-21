@@ -176,6 +176,42 @@
     return ERR_JA[code] || ('保存に失敗しました（' + (code || '不明') + '）。');
   }
 
+  /**
+   * 「明細を追加」フォーム用の選択肢を、masterSheetGet の返事3つから組み立てる。
+   * masterSheetGet の rows は「ヘッダー名をキーにしたオブジェクト」。
+   * @param {object} itemRes     追加対応マスタ（ItemCode・項目名）
+   * @param {object} propRes     物件請求マスタ（物件名・請求先）
+   * @param {object} partnerRes  請求先マスタ（請求先）
+   * @returns {{items:Array<{code,name}>, props:Array<{name,partner}>, partners:Array<string>}}
+   */
+  function buildMasters_(itemRes, propRes, partnerRes) {
+    var items = [];
+    if (itemRes && itemRes.ok) (itemRes.rows || []).forEach(function(r) {
+      var code = String((r && r.ItemCode) || '').trim();
+      if (!code) return;
+      var name = String((r && (r['項目名'] || r['品目'] || r['名称'])) || '').trim();
+      items.push({ code: code, name: name });
+    });
+
+    var props = [];
+    if (propRes && propRes.ok) (propRes.rows || []).forEach(function(r) {
+      var name = String((r && r['物件名']) || '').trim();
+      if (!name) return;
+      props.push({ name: name, partner: String((r && r['請求先']) || '').trim() });
+    });
+
+    // 請求先の一覧＝請求先マスタ ∪ 物件請求マスタの請求先（清掃の無い請求先も拾う）
+    var set = {};
+    if (partnerRes && partnerRes.ok) (partnerRes.rows || []).forEach(function(r) {
+      var p = String((r && r['請求先']) || '').trim();
+      if (p) set[p] = true;
+    });
+    props.forEach(function(p) { if (p.partner) set[p.partner] = true; });
+    var partners = Object.keys(set).sort();
+
+    return { items: items, props: props, partners: partners };
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -186,7 +222,8 @@
       sectionAmount_:          sectionAmount_,
       billingStats_:           billingStats_,
       csvGateReason_:          csvGateReason_,
-      errJa_:                  errJa_
+      errJa_:                  errJa_,
+      buildMasters_:           buildMasters_
     };
     return;
   }
@@ -207,8 +244,10 @@
     filter:   '',       // 請求先フィルタ（'' = 全て）
     msg:      null,     // 画面上部の一時メッセージ {kind:'ok'|'warn', text}
     showAdjust: false,  // 請求調整フォームの開閉
-    showAdd:    false,  // 追加対応フォームの開閉
-    busy:     false     // 書き込み中（二重送信防止）
+    showAdd:    false,  // 明細を追加フォームの開閉
+    busy:     false,    // 書き込み中（二重送信防止）
+    masters:  null,     // {items,props,partners}（明細追加フォーム用・遅延読込）
+    mastersLoading: false
   };
 
   function esc(s) {
@@ -312,6 +351,8 @@
     S.busy       = false;
     S.adjustDraft = {};
     S.addDraft    = {};
+    S.masters       = null;
+    S.mastersLoading = false;
     injectCss_();
     render_('<div class="bil-empty">読み込み中…</div>');
     load_();
@@ -333,6 +374,25 @@
     }).catch(function() {
       S.data = { ok: false, reason: '' };
       S.status = null;
+      renderData_();
+    });
+  }
+
+  /** 明細を追加フォーム用のマスタ（請求項目・物件・請求先）を遅延読込する */
+  function loadMasters_() {
+    if (S.masters || S.mastersLoading) return;
+    S.mastersLoading = true;
+    Promise.all([
+      S.callApi({ action: 'masterSheetGet', sheetId: 'additional_master' }).catch(function() { return null; }),
+      S.callApi({ action: 'masterSheetGet', sheetId: 'prop_billing_master' }).catch(function() { return null; }),
+      S.callApi({ action: 'masterSheetGet', sheetId: 'partner_master' }).catch(function() { return null; })
+    ]).then(function(res) {
+      S.masters = buildMasters_(res[0], res[1], res[2]);
+      S.mastersLoading = false;
+      renderData_();
+    }).catch(function() {
+      S.masters = { items: [], props: [], partners: [] };
+      S.mastersLoading = false;
       renderData_();
     });
   }
@@ -505,6 +565,7 @@
     }
     h += '<button class="bil-btn ghost" data-act="toggle-adjust"' + (S.busy ? ' disabled' : '') + '>' +
       (S.showAdjust ? '請求調整を閉じる' : '請求調整を追加（除外／追加）') + '</button>';
+    h += '<button class="bil-btn ghost" data-act="add-for-partner"' + (S.busy ? ' disabled' : '') + '>この請求先に明細を追加</button>';
     h += '</div>';
 
     if (S.showAdjust) h += renderAdjustForm_(p);
@@ -544,28 +605,59 @@
     return h;
   }
 
-  /** 追加対応の新規入力フォーム（追加対応請求 へ1行 append）。請求先に依らない（物件で入る）。 */
+  /**
+   * 明細を追加するフォーム（追加対応請求 へ1行 append）。
+   * - 請求項目は「追加対応マスタ」（masterSheetGet）から選ぶ＝文字を打たない（§8）。
+   * - 請求先を選ぶと物件を絞れる。清掃の無い請求先にも明細を足せる（§8・入口）。
+   * 請求先に依らず PropertyName で入り、金額の計算は本体がまとめて行う。
+   */
   function renderAddForm_() {
     var h = '<div class="bil-csvbar" style="border-style:solid;">';
     h += '<button class="bil-btn ghost" data-act="toggle-add"' + (S.busy ? ' disabled' : '') + '>' +
-      (S.showAdd ? '追加対応の入力を閉じる' : '＋ 追加対応を新規入力') + '</button>';
-    h += '<span class="bil-hint">追加対応請求（入力シート）に1行足します。金額の計算は本体がまとめて行います。</span>';
+      (S.showAdd ? '明細の追加を閉じる' : '＋ 明細を追加（請求項目から選ぶ・清掃の無い請求先も）') + '</button>';
+    h += '<span class="bil-hint">請求項目（追加対応マスタ）から選んで、追加対応請求に1行足します。金額の計算は本体がまとめて行います。</span>';
     h += '</div>';
     if (!S.showAdd) return h;
 
+    if (!S.masters) {
+      h += '<div class="bil-form"><div class="bil-empty">請求項目・物件の一覧を読み込み中…</div></div>';
+      return h;
+    }
+
     var d = S.addDraft || {};
+    var partners = S.masters.partners || [];
+    var items    = S.masters.items || [];
+    // 物件は選択中の請求先で絞る（未選択なら全件）
+    var props = (S.masters.props || []).filter(function(p) { return !d.partner || p.partner === d.partner; });
+
     h += '<div class="bil-form" id="bil-add-form">';
-    h += '<h4>追加対応を新規入力</h4>';
+    h += '<h4>明細を追加</h4>';
+    h += '<div class="bil-hint">請求先を選ぶと物件を絞れます。清掃の無い請求先（管理費だけ等）にも明細を足せます。</div>';
+
     h += '<div class="bil-form-row">';
-    h += '<div><label>実施日 <span class="req">*</span></label><input id="add-date" value="' + dval_(d, 'date') + '" placeholder="YYYY-MM-DD"></div>';
-    h += '<div><label>物件（PropertyName）<span class="req">*</span></label><input id="add-property" value="' + dval_(d, 'property') + '"></div>';
-    h += '<div><label>ItemCode <span class="req">*</span></label><input id="add-itemcode" value="' + dval_(d, 'itemcode') + '"></div>';
+    h += '<div><label>請求先</label><select id="add-partner"><option value="">（すべて）</option>';
+    partners.forEach(function(p) { h += '<option value="' + esc(p) + '"' + (p === d.partner ? ' selected' : '') + '>' + esc(p) + '</option>'; });
+    h += '</select></div>';
+    h += '<div><label>物件 <span class="req">*</span></label><select id="add-property"><option value="">（選択）</option>';
+    props.forEach(function(p) { h += '<option value="' + esc(p.name) + '"' + (p.name === d.property ? ' selected' : '') + '>' + esc(p.name) + '</option>'; });
+    h += '</select></div>';
+    h += '<div><label>日付 <span class="req">*</span></label><input id="add-date" value="' + dval_(d, 'date') + '" placeholder="YYYY-MM-DD"></div>';
     h += '</div>';
+
     h += '<div class="bil-form-row">';
+    h += '<div><label>請求項目 <span class="req">*</span></label><select id="add-itemcode"><option value="">（選択）</option>';
+    items.forEach(function(it) {
+      var lbl = it.code + (it.name ? '　—　' + it.name : '');
+      h += '<option value="' + esc(it.code) + '"' + (it.code === d.itemcode ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+    });
+    h += '</select></div>';
     h += '<div><label>数量</label><input id="add-qty" value="' + dval_(d, 'qty') + '" placeholder="数字"></div>';
     h += '<div><label>実費額</label><input id="add-cost" value="' + dval_(d, 'cost') + '" placeholder="数字"></div>';
-    h += '<div><label>備考</label><input id="add-note" value="' + dval_(d, 'note') + '"></div>';
     h += '</div>';
+
+    if (!items.length) h += '<div class="bil-hint" style="color:var(--s-prob-fg)">請求項目がありません（追加対応マスタが未セットアップの可能性）。</div>';
+
+    h += '<label>備考</label><input id="add-note" value="' + dval_(d, 'note') + '">';
     h += '<div class="bil-form-actions">';
     h += '<button class="bil-btn" data-act="submit-add"' + (S.busy ? ' disabled' : '') + '>保存する</button>';
     h += '<button class="bil-btn ghost" data-act="toggle-add">閉じる</button>';
@@ -692,6 +784,14 @@
       });
     });
 
+    // 請求先を変えたら物件の選択肢を絞り直す（他の入力は下書きに退避して保つ）
+    var addPartner = document.getElementById('add-partner');
+    if (addPartner) addPartner.addEventListener('change', function() {
+      captureAddDraft_();
+      S.addDraft.property = '';   // 請求先が変わったら物件は選び直し
+      renderData_();
+    });
+
     var btns = S.panelEl.querySelectorAll('[data-act]');
     Array.prototype.forEach.call(btns, function(b) {
       b.addEventListener('click', function() { handleAct_(b.getAttribute('data-act')); });
@@ -703,7 +803,15 @@
     var ym = (S.data && S.data.yearMonth) || '';
 
     if (act === 'toggle-adjust') { S.showAdjust = !S.showAdjust; S.adjustDraft = {}; S.msg = null; renderData_(); return; }
-    if (act === 'toggle-add')    { S.showAdd    = !S.showAdd;    S.addDraft    = {}; S.msg = null; renderData_(); return; }
+    if (act === 'toggle-add')    { S.showAdd    = !S.showAdd;    S.addDraft    = {}; S.msg = null; if (S.showAdd) loadMasters_(); renderData_(); return; }
+    if (act === 'add-for-partner') {   // プレビューの「この請求先に明細を追加」
+      S.showAdd   = true;
+      S.addDraft  = { partner: S.selected || '' };
+      S.msg       = null;
+      loadMasters_();
+      renderData_();
+      return;
+    }
 
     if (act === 'check') {
       doWrite_({ action: 'saveBillingCheck', yearMonth: ym, partner: S.selected }, 'チェック済みにしました。');
@@ -738,24 +846,31 @@
     }
 
     if (act === 'submit-add') {
-      var a = {
-        date:     val_('add-date'),
-        property: val_('add-property'),
-        itemcode: val_('add-itemcode'),
-        qty:      val_('add-qty'),
-        cost:     val_('add-cost'),
-        note:     val_('add-note')
-      };
-      S.addDraft = a;
+      var a = captureAddDraft_();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date)) { S.msg = { kind: 'warn', text: ERR_JA.invalid_date }; renderData_(); return; }
       if (!a.property) { S.msg = { kind: 'warn', text: ERR_JA.property_required }; renderData_(); return; }
       if (!a.itemcode) { S.msg = { kind: 'warn', text: ERR_JA.item_code_required }; renderData_(); return; }
       doWrite_({
         action: 'addAdditionalBilling', date: a.date, property: a.property, itemCode: a.itemcode,
         qty: a.qty, actualCost: a.cost, note: a.note
-      }, '追加対応を保存しました。');
+      }, '明細（追加対応）を保存しました。');
       return;
     }
+  }
+
+  /** 明細を追加フォームの現在値を S.addDraft に読み取って返す（再描画で値を失わないため） */
+  function captureAddDraft_() {
+    var a = {
+      partner:  val_('add-partner'),
+      property: val_('add-property'),
+      date:     val_('add-date'),
+      itemcode: val_('add-itemcode'),
+      qty:      val_('add-qty'),
+      cost:     val_('add-cost'),
+      note:     val_('add-note')
+    };
+    S.addDraft = a;
+    return a;
   }
 
   global.PcSales = {
@@ -766,7 +881,8 @@
     _sectionAmount:          sectionAmount_,
     _billingStats:           billingStats_,
     _csvGateReason:          csvGateReason_,
-    _errJa:                  errJa_
+    _errJa:                  errJa_,
+    _buildMasters:           buildMasters_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));
