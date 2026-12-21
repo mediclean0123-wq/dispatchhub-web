@@ -163,7 +163,15 @@
     item_code_required:         'ItemCode を入力してください。',
     invalid_qty:                '数量は数字で入力してください。',
     invalid_actual_cost:        '実費額は数字で入力してください。',
-    invalid_note:               '備考に改行は使えません。'
+    invalid_note:               '備考に改行は使えません。',
+    // B-5d（プレビュー・CSV・作り直し）
+    no_freee_csv:               '請求書（最終形）はまだ作成されていません。「請求書を作り直す」を押してください。',
+    freee_csv_header_error:     'FreeeInvoiceCsv シートのヘッダーが不正です。本体の生成を確認してください。',
+    not_all_checked:            '全オーナーがチェック済みではありません。',
+    has_unchecked:              '未チェックの請求先があります。先に全てチェックしてください。',
+    has_unassigned:             '請求先不明（要確認）が残っています。先に直してください。',
+    has_warning:                '要確認の請求先があります。先に直してください。',
+    no_partners:                '請求先がありません。'
   };
 
   /**
@@ -174,6 +182,18 @@
   function errJa_(res) {
     var code = (res && (res.error || res.reason)) || '';
     return ERR_JA[code] || ('保存に失敗しました（' + (code || '不明') + '）。');
+  }
+
+  /**
+   * CSV をダウンロードできない理由（getBillingCheckStatus の返事から）。
+   * ダウンロードできる（全チェック済み）なら ''。
+   * @param {object} status  getBillingCheckStatus の返事
+   * @returns {string}
+   */
+  function csvDownloadReason_(status) {
+    if (!status || !status.ok) return '請求状態を確認できませんでした。再読み込みしてください。';
+    if (status.allChecked) return '';
+    return ERR_JA[status.reason] || '全オーナーがチェック済みではありません。';
   }
 
   /**
@@ -223,7 +243,8 @@
       billingStats_:           billingStats_,
       csvGateReason_:          csvGateReason_,
       errJa_:                  errJa_,
-      buildMasters_:           buildMasters_
+      buildMasters_:           buildMasters_,
+      csvDownloadReason_:      csvDownloadReason_
     };
     return;
   }
@@ -247,7 +268,12 @@
     showAdd:    false,  // 明細を追加フォームの開閉
     busy:     false,    // 書き込み中（二重送信防止）
     masters:  null,     // {items,props,partners}（明細追加フォーム用・遅延読込）
-    mastersLoading: false
+    mastersLoading: false,
+    view:     'invoice',// プレビューの見方：'invoice'（最終形）/ 'source'（元データ）
+    dirty:    false,    // 調整・追加のあと＝作り直すと反映される
+    rebuilding: false,  // 作り直し待ち（ポーリング中）
+    rebuildTimer: null, // ポーリングの setTimeout id
+    rebuildTries: 0     // ポーリング回数（上限ガード）
   };
 
   function esc(s) {
@@ -277,6 +303,11 @@
       '.bil-badge.warn{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-reload{padding:0.3rem 0.8rem;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--accent);cursor:pointer;}',
       '.bil-reload:disabled{opacity:0.5;cursor:default;}',
+      '.bil-viewsw{display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;}',
+      '.bil-vbtn{padding:0.3rem 0.9rem;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--accent);cursor:pointer;font-size:0.85rem;}',
+      '.bil-vbtn.active{background:var(--accent);color:#fff;font-weight:bold;}',
+      '.bil-vbtn:disabled{opacity:0.5;cursor:default;}',
+      '.bil-rebuild{display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.75rem;padding:0.5rem 0.6rem;background:#f7fafd;border:1px dashed var(--border);border-radius:8px;}',
       '.bil-banner{padding:0.5rem 0.75rem;border-radius:6px;margin-bottom:0.75rem;font-size:0.9rem;}',
       '.bil-banner.warn{background:var(--s-prob-bg);color:var(--s-prob-fg);border:1px solid #f3c0c0;}',
       '.bil-banner.info{background:var(--s-todo-bg);color:var(--s-todo-fg);border:1px solid var(--border);}',
@@ -337,6 +368,8 @@
     if (r === 'billing_extra_header_error') return 'BillingExtra シートのヘッダーが不正です。本体の追加対応請求の集計を確認してください。';
     if (r === 'no_sheet') return 'この月の請求シートはまだ生成されていません。';
     if (r === 'no_data')  return 'この月の請求データがありません。';
+    if (r === 'no_freee_csv') return '請求書（最終形）はまだ作成されていません。「請求書を作り直す」を押すと作成します。';
+    if (r === 'freee_csv_header_error') return ERR_JA.freee_csv_header_error;
     return '読み込みに失敗しました。時間をおいて再読み込みしてください。';
   }
 
@@ -353,14 +386,19 @@
     S.addDraft    = {};
     S.masters       = null;
     S.mastersLoading = false;
+    S.view        = 'invoice';
+    S.dirty       = false;
+    stopRebuild_();
     injectCss_();
     render_('<div class="bil-empty">読み込み中…</div>');
     load_();
   }
 
   function load_() {
+    // 最終形＝getBillingInvoicePreview（FreeeInvoiceCsv）、元データ＝getBillingSource（12月つなぎ）
+    var previewAction = (S.view === 'source') ? 'getBillingSource' : 'getBillingInvoicePreview';
     Promise.all([
-      S.callApi({ action: 'getBillingSource' }),
+      S.callApi({ action: previewAction }),
       S.callApi({ action: 'getBillingCheckStatus' }).catch(function() { return null; })
     ]).then(function(res) {
       S.data   = res[0] || {};
@@ -407,8 +445,11 @@
     return map;
   }
 
-  /** 書き込み API を呼び、結果メッセージを出して再読み込みする（二重送信防止つき） */
-  function doWrite_(body, okText) {
+  /**
+   * 書き込み API を呼び、結果メッセージを出して再読み込みする（二重送信防止つき）。
+   * opts.dirty=true の操作（調整・追加・メモ）が成功したら、最終形は作り直しが要る印を立てる。
+   */
+  function doWrite_(body, okText, opts) {
     if (S.busy) return;
     S.busy = true;
     S.msg = { kind: 'ok', text: '保存中…' };
@@ -420,6 +461,7 @@
         S.showAdd = false;
         S.adjustDraft = {};
         S.addDraft = {};
+        if (opts && opts.dirty) S.dirty = true;
       } else {
         S.msg = { kind: 'warn', text: errJa_(res) };
       }
@@ -451,12 +493,19 @@
     html += '<button class="bil-reload" id="bil-reload-btn"' + (S.busy ? ' disabled' : '') + '>再読み込み</button>';
     html += '</div>';
 
+    // プレビューの見方の切り替え（最終形／元データ）
+    html += renderViewSwitch_();
+
     // 一時メッセージ（保存の結果・エラー）
     if (S.msg) html += '<div class="bil-msg ' + (S.msg.kind === 'warn' ? 'warn' : 'ok') + '">' + esc(S.msg.text) + '</div>';
 
     // 未生成・権限などのエラー
     if (!data.ok) {
       html += '<div class="bil-banner warn">' + esc(reasonText_(data)) + '</div>';
+      // 最終形が空（まだ作っていない）→ 作り直すボタンを出す
+      if (S.view === 'invoice' && data.reason === 'no_freee_csv') {
+        html += renderRebuildBar_();
+      }
       render_(html);
       bindEvents_();
       return;
@@ -466,8 +515,8 @@
       html += '<div class="bil-banner warn">指定した月はまだ生成されていません（シートには別の月が入っています）。本体の請求.js で再生成してください。</div>';
     }
 
-    // 範囲メモ（チェック・請求調整・追加対応は接続済み／一括CSVは準備中）
-    html += '<div class="bil-banner info">チェック・請求調整（除外／追加）・追加対応の追記は<strong>保存できます</strong>。一括 CSV は<strong>準備中</strong>です。</div>';
+    // 最終形ビューでは「作り直す」バー（dirty のとき反映案内）
+    if (S.view === 'invoice') html += renderRebuildBar_();
 
     var partners = data.partners || [];
     if (!partners.length) {
@@ -490,6 +539,32 @@
 
     render_(html);
     bindEvents_();
+  }
+
+  /** プレビューの見方の切り替え（請求書＝最終形／元データ） */
+  function renderViewSwitch_() {
+    var inv = (S.view !== 'source');
+    var h = '<div class="bil-viewsw">';
+    h += '<button class="bil-vbtn' + (inv ? ' active' : '') + '" data-act="view-invoice"' + (S.busy ? ' disabled' : '') + '>請求書（最終形）</button>';
+    h += '<button class="bil-vbtn' + (!inv ? ' active' : '') + '" data-act="view-source"' + (S.busy ? ' disabled' : '') + '>元データ</button>';
+    h += '<span class="bil-hint">' + (inv ? 'freee に出す最終形（FreeeInvoiceCsv）を表示しています。' : '清掃・備品・追加対応の元データ（つなぎ）を表示しています。') + '</span>';
+    h += '</div>';
+    return h;
+  }
+
+  /** 「請求書を作り直す」バー（最終形ビュー）。作成待ち・反映案内もここに出す。 */
+  function renderRebuildBar_() {
+    var h = '<div class="bil-rebuild">';
+    h += '<button class="bil-btn" data-act="rebuild"' + ((S.busy || S.rebuilding) ? ' disabled' : '') + '>請求書を作り直す</button>';
+    if (S.rebuilding) {
+      h += '<span class="bil-hint">作成待ち…（本体が最終形を作成しています。しばらくお待ちください）</span>';
+    } else if (S.dirty) {
+      h += '<span class="bil-hint" style="color:var(--s-prob-fg)">調整・追加・メモの変更は「請求書を作り直す」と最終形に反映されます。</span>';
+    } else {
+      h += '<span class="bil-hint">元データ（調整・追加）を変えたら、作り直すと最終形に反映されます。</span>';
+    }
+    h += '</div>';
+    return h;
   }
 
   function renderInvoiceList_(partners) {
@@ -740,9 +815,11 @@
   }
 
   function renderCsvBar_(data) {
+    var reason = csvDownloadReason_(S.status);
+    var canDownload = (reason === '');
     var h = '<div class="bil-csvbar">';
-    h += '<button class="bil-btn" disabled>一括 CSV を出す</button>';
-    h += '<span class="bil-hint">準備中（一括 CSV は後段で有効になります）</span>';
+    h += '<button class="bil-btn" data-act="download-csv"' + ((canDownload && !S.busy) ? '' : ' disabled') + '>CSV をダウンロード</button>';
+    h += '<span class="bil-hint">' + esc(canDownload ? '全オーナーがチェック済みです。freee にインポートできます。' : reason) + '</span>';
     h += '</div>';
     return h;
   }
@@ -799,8 +876,22 @@
   }
 
   function handleAct_(act) {
-    if (S.busy && act.indexOf('toggle') !== 0) return;
-    var ym = (S.data && S.data.yearMonth) || '';
+    if (S.busy && act.indexOf('toggle') !== 0 && act.indexOf('view-') !== 0) return;
+    // 最終形が空（no_freee_csv）のときは S.data.yearMonth が無いので、チェック状態の月で補う
+    var ym = (S.data && S.data.yearMonth) || (S.status && S.status.yearMonth) || '';
+
+    if (act === 'view-invoice' || act === 'view-source') {
+      var v = (act === 'view-source') ? 'source' : 'invoice';
+      if (v === S.view) return;
+      S.view = v;
+      S.msg = null;
+      render_('<div class="bil-empty">読み込み中…</div>');
+      load_();
+      return;
+    }
+
+    if (act === 'rebuild')      { requestRebuild_(ym); return; }
+    if (act === 'download-csv') { downloadCsv_(ym); return; }
 
     if (act === 'toggle-adjust') { S.showAdjust = !S.showAdjust; S.adjustDraft = {}; S.msg = null; renderData_(); return; }
     if (act === 'toggle-add')    { S.showAdd    = !S.showAdd;    S.addDraft    = {}; S.msg = null; if (S.showAdd) loadMasters_(); renderData_(); return; }
@@ -840,7 +931,7 @@
         action: 'addBillingAdjustment', yearMonth: ym, partner: S.selected,
         kind: d.kind, property: d.property, item: d.item,
         origValue: d.orig, newValue: d['new'], reason: d.reason
-      }, '請求調整を保存しました（' + d.kind + '）。');
+      }, '請求調整を保存しました（' + d.kind + '）。', { dirty: true });
       // 下書きは doWrite_ の成功時にクリアする（サーバーエラー時は残して再入力を省く）
       return;
     }
@@ -853,9 +944,110 @@
       doWrite_({
         action: 'addAdditionalBilling', date: a.date, property: a.property, itemCode: a.itemcode,
         qty: a.qty, actualCost: a.cost, note: a.note
-      }, '明細（追加対応）を保存しました。');
+      }, '明細（追加対応）を保存しました。', { dirty: true });
       return;
     }
+  }
+
+  // ── 作り直し（requestBillingRebuild → getBillingRebuildStatus ポーリング）──────
+
+  var REBUILD_POLL_MS = 20000;   // 数十秒おき
+  var REBUILD_MAX_TRIES = 30;    // 約10分であきらめる（取りこぼし防止）
+
+  function stopRebuild_() {
+    if (S.rebuildTimer) { clearTimeout(S.rebuildTimer); S.rebuildTimer = null; }
+    S.rebuilding = false;
+    S.rebuildTries = 0;
+  }
+
+  function requestRebuild_(ym) {
+    if (S.busy || S.rebuilding) return;
+    S.busy = true;
+    S.msg = { kind: 'ok', text: '作り直しを依頼しています…' };
+    renderData_();
+    S.callApi({ action: 'requestBillingRebuild', yearMonth: ym }).then(function(res) {
+      S.busy = false;
+      if (res && res.ok) {
+        // 追記できた／既に未処理あり、どちらも作成待ちとしてポーリング開始
+        S.rebuilding = true;
+        S.rebuildTries = 0;
+        S.msg = { kind: 'ok', text: '作成待ち…（本体が最終形を作成しています）' };
+        renderData_();
+        S.rebuildTimer = setTimeout(pollRebuild_, REBUILD_POLL_MS);
+      } else {
+        S.msg = { kind: 'warn', text: errJa_(res) };
+        renderData_();
+      }
+    }).catch(function() {
+      S.busy = false;
+      S.msg = { kind: 'warn', text: '通信に失敗しました。時間をおいて、もう一度お試しください。' };
+      renderData_();
+    });
+  }
+
+  function pollRebuild_() {
+    S.rebuildTries++;
+    S.callApi({ action: 'getBillingRebuildStatus' }).then(function(res) {
+      var req = res && res.ok ? res.request : null;
+      var status = req ? req.status : null;
+      if (status === '完了') {
+        stopRebuild_();
+        S.dirty = false;
+        S.msg = { kind: 'ok', text: '請求書を作り直しました。最終形を読み直します。' };
+        load_();
+        return;
+      }
+      if (S.rebuildTries >= REBUILD_MAX_TRIES) {
+        stopRebuild_();
+        S.msg = { kind: 'warn', text: 'まだ作成中のようです。あとで「再読み込み」で確認してください。' };
+        renderData_();
+        return;
+      }
+      // まだ未処理 → 作成待ちのまま次のポーリング
+      S.msg = { kind: 'ok', text: '作成待ち…（本体が最終形を作成しています）' };
+      renderData_();
+      S.rebuildTimer = setTimeout(pollRebuild_, REBUILD_POLL_MS);
+    }).catch(function() {
+      if (S.rebuildTries >= REBUILD_MAX_TRIES) { stopRebuild_(); renderData_(); return; }
+      S.rebuildTimer = setTimeout(pollRebuild_, REBUILD_POLL_MS);
+    });
+  }
+
+  // ── CSV ダウンロード ─────────────────────────────────────────────────────────
+
+  function downloadCsv_(ym) {
+    if (S.busy) return;
+    S.busy = true;
+    S.msg = { kind: 'ok', text: 'CSV を取得しています…' };
+    renderData_();
+    S.callApi({ action: 'getFreeeInvoiceCsv', yearMonth: ym }).then(function(res) {
+      S.busy = false;
+      if (res && res.ok && typeof res.csv === 'string') {
+        saveCsvFile_(res.filename || ('freee_invoice_' + (ym || '') + '.csv'), res.csv);
+        S.msg = { kind: 'ok', text: 'CSV をダウンロードしました（' + (res.rowCount != null ? res.rowCount + ' 行・' : '') + 'freee にインポートできます）。' };
+      } else {
+        // not_all_checked は reason をあわせて日本語で
+        S.msg = { kind: 'warn', text: errJa_({ error: (res && res.error), reason: (res && res.reason) }) };
+      }
+      renderData_();
+    }).catch(function() {
+      S.busy = false;
+      S.msg = { kind: 'warn', text: '通信に失敗しました。時間をおいて、もう一度お試しください。' };
+      renderData_();
+    });
+  }
+
+  /** CSV 文字列を、返ってきたまま（変換なし）ファイルとして保存する */
+  function saveCsvFile_(filename, csv) {
+    var blob = new Blob([csv], { type: 'text/csv' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
   }
 
   /** 明細を追加フォームの現在値を S.addDraft に読み取って返す（再描画で値を失わないため） */
@@ -882,7 +1074,8 @@
     _billingStats:           billingStats_,
     _csvGateReason:          csvGateReason_,
     _errJa:                  errJa_,
-    _buildMasters:           buildMasters_
+    _buildMasters:           buildMasters_,
+    _csvDownloadReason:      csvDownloadReason_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));

@@ -11,9 +11,8 @@
     { id: 'personnel',  label: '人員',       sheets: ['staff', 'master_cleaners'] },
     { id: 'supplies',   label: '備品・リネン', sheets: ['supply_master', 'master_linen_types'] },
     { id: 'properties', label: '物件まわり',  sheets: ['building_map', 'room_list', 'property_defaults', 'manual_property_list', 'master_owners'] },
-    // 請求まわりの5マスタ（dispatchhub U-2・報告書 2026-12-22-billing-master-tab.md §2）。
-    // 「請求固定項目」は dispatchhub feat/billing-preview-csv で id が決まったら足す（あとで足す）。
-    { id: 'billing',    label: '請求',        sheets: ['prop_billing_master', 'partner_master', 'additional_master', 'additional_prop_pricing', 'billing_exclude'] },
+    // 請求まわりのマスタ（dispatchhub U-2・U-4。報告書 2026-12-22-billing-master-tab.md §2 / 2026-12-22-billing-preview-csv.md）。
+    { id: 'billing',    label: '請求',        sheets: ['prop_billing_master', 'partner_master', 'additional_master', 'additional_prop_pricing', 'billing_exclude', 'billing_fixed_items'] },
     { id: 'settings',   label: '設定',        sheets: ['area_settings'] }
   ];
 
@@ -35,7 +34,8 @@
     partner_master:          { label: '請求先マスタ',       numberCols: ['備品代行費の金額', 'ゴミ回収の対応費', 'ゴミ回収の袋単価'], boolCols: [] },
     additional_master:       { label: '追加対応マスタ',     numberCols: ['基本額', '数量単価', '清掃費に対する％'], boolCols: [] },
     additional_prop_pricing: { label: '追加対応物件別料金', numberCols: ['基本額'], boolCols: [] },
-    billing_exclude:         { label: 'BillingExclude',     numberCols: [], boolCols: [] }
+    billing_exclude:         { label: 'BillingExclude',     numberCols: [], boolCols: [] },
+    billing_fixed_items:     { label: '請求固定項目',       numberCols: ['数量', '金額'], boolCols: [] }
   };
 
   var container_ = null;
