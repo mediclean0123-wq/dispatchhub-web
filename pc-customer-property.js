@@ -149,7 +149,8 @@
     var f = ((data && data.master) || {}).fields || {};
     var labels = ['請求書グループ', '件名パターン', '支払期日',
       '備品代行費の方式', '備品代行費の名称', '備品代行費の金額', '備品実費のまとめ方',
-      'ゴミ回収の方式', 'ゴミ回収の対応費', 'ゴミ回収の袋単価', '請求書の備考', 'エリア', '別名'];
+      'ゴミ回収の方式', 'ゴミ回収の対応費', 'ゴミ回収の袋単価', '請求書の備考',
+      '税の方式', 'エリア', '別名'];
     return labels.map(function(label) {
       return { label: label, value: YEN_FIELDS_[label] ? formatYen_(f[label]) : fmtVal_(f[label]) };
     });
@@ -172,6 +173,106 @@
     return { text: parts.join(' ・ '), cls: b.checked ? 'ok' : 'warn', warnings: warnings };
   }
 
+  // ── 請求先マスタの編集（CP-4b。純関数：フォーム項目・差分・リクエスト組み立て）──
+  //
+  // 顧客画面から請求先マスタ（partner_master）を既存の masterSheetUpdate で編集する。
+  //   - キー列（請求先）はロック（expectedKey に入れるが changes には入れない）
+  //   - 設定表 SHEET_CONFIGS_PMS_ の許可列だけ・変えた列だけを送る
+  //   - 行全体の rowToken（getCustomer が返す master.rowToken）で競合検知
+  //   - 全成功/全中止は GAS 側 masterSheetUpdate_ の 2 フェーズが担う
+  // 支払期日・送付方法は「選択肢＋自由入力」（combo＝datalist）。
+  // 税の方式・エリア・備品代行費の方式は選択（既存値が選択肢に無ければ値を保つ）。
+
+  var PARTNER_EDIT_SPECS_ = [
+    { col: '請求書グループ',     type: 'text' },
+    { col: '件名パターン',       type: 'text' },
+    { col: '支払期日',           type: 'combo',  suggestions: ['翌月10日', '翌月末日'] },
+    { col: '備品代行費の方式',   type: 'select', options: [
+        { value: '',             label: 'なし' },
+        { value: '固定額',       label: '固定額' },
+        { value: '部屋数×単価',  label: '部屋数×単価' } ] },
+    { col: '備品代行費の名称',   type: 'text' },
+    { col: '備品代行費の金額',   type: 'number' },
+    { col: '備品実費のまとめ方', type: 'text' },
+    { col: 'ゴミ回収の方式',     type: 'text' },
+    { col: 'ゴミ回収の対応費',   type: 'number' },
+    { col: 'ゴミ回収の袋単価',   type: 'number' },
+    { col: '請求書の備考',       type: 'textarea' },
+    { col: '送付方法',           type: 'combo',  suggestions: ['メール', '郵送'] },
+    { col: '送付先',             type: 'text' },
+    { col: '宛先メモ',           type: 'text' },
+    { col: '税の方式',           type: 'select', options: [
+        { value: '',     label: '内税（空欄）' },
+        { value: '外税', label: '外税' } ] },
+    { col: 'エリア',             type: 'select', options: [
+        { value: '東京', label: '東京' },
+        { value: '大阪', label: '大阪' },
+        { value: '福岡', label: '福岡' } ] },
+    { col: '別名',               type: 'text' }
+  ];
+  // キー列（請求先）は編集フォームに出さない（改名はこの画面では扱わない）。
+
+  /** 入力値を保存用の文字列に正規化する。number は ¥・カンマを外す（空は空）。他は trim。 */
+  function partnerEditNormalize_(spec, raw) {
+    if (spec && spec.type === 'number') {
+      if (raw === '' || raw == null) return '';
+      return String(toNum_(raw));
+    }
+    return String(raw == null ? '' : raw).trim();
+  }
+
+  /**
+   * 選択（select）の選択肢を作る。現在値が定義済みの選択肢に無ければ、
+   * 値を失わないよう現在値を先頭に足して選択状態にする。
+   * @returns {Array<{value:string,label:string,selected:boolean}>}
+   */
+  function partnerSelectOptions_(spec, currentValue) {
+    var cur = String(currentValue == null ? '' : currentValue).trim();
+    var opts = (spec && spec.options ? spec.options : []).map(function(o) {
+      return { value: o.value, label: o.label, selected: o.value === cur };
+    });
+    var has = opts.some(function(o) { return o.value === cur; });
+    if (!has) opts.unshift({ value: cur, label: cur === '' ? '（空欄）' : cur, selected: true });
+    return opts;
+  }
+
+  /**
+   * 元の値（master.fields）とフォームの値を比べ、変わった列だけを返す。
+   * 比較も保存も partnerEditNormalize_ を通す（number は数値文字列、他は trim）。
+   * @param {object} original  master.fields（number 列は数値 or 空文字）
+   * @param {object} form      { 列名: 入力文字列 }
+   * @returns {object} changes  変わった列だけ { 列名: 正規化後の文字列 }
+   */
+  function partnerDiffChanges_(original, form) {
+    var orig = original || {};
+    var f = form || {};
+    var changes = {};
+    PARTNER_EDIT_SPECS_.forEach(function(spec) {
+      var origNorm = partnerEditNormalize_(spec, orig[spec.col]);
+      var newNorm  = partnerEditNormalize_(spec, f[spec.col]);
+      if (origNorm !== newNorm) changes[spec.col] = newNorm;
+    });
+    return changes;
+  }
+
+  /**
+   * masterSheetUpdate（partner_master）のリクエスト本文を組み立てる。変更が無ければ null。
+   * キー列（請求先）は expectedKey に入れ、changes には入れない（GAS 側でロック）。
+   * rowToken は getCustomer が返す master.rowToken（行全体のハッシュ・競合検知用）。
+   */
+  function buildPartnerUpdateRequest_(partner, master, changes) {
+    if (!partner || !master || !master.found) return null;
+    if (!changes || !Object.keys(changes).length) return null;
+    return {
+      action:      'masterSheetUpdate',
+      sheetId:     'partner_master',
+      rowNumber:   master.rowNumber,
+      expectedKey: { '請求先': partner },
+      rowToken:    master.rowToken,
+      changes:     changes
+    };
+  }
+
   // ── Node.js テスト用エクスポート（DOM に触る前に return する）────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -187,7 +288,12 @@
       custContactRows_:  custContactRows_,
       custSendRows_:     custSendRows_,
       custRuleRows_:     custRuleRows_,
-      billingStatusView_: billingStatusView_
+      billingStatusView_: billingStatusView_,
+      PARTNER_EDIT_SPECS_:      PARTNER_EDIT_SPECS_,
+      partnerEditNormalize_:    partnerEditNormalize_,
+      partnerSelectOptions_:    partnerSelectOptions_,
+      partnerDiffChanges_:      partnerDiffChanges_,
+      buildPartnerUpdateRequest_: buildPartnerUpdateRequest_
     };
     return;
   }
@@ -249,7 +355,20 @@
       '.cp-note.info{background:#f7fafd;color:var(--muted);border:1px dashed var(--border);}',
       '.cp-empty{color:var(--muted);padding:0.75rem 0;}',
       '.cp-proplist{list-style:none;margin:0;padding:0;}',
-      '.cp-proplist li{padding:0.3rem 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:0.5rem;}'
+      '.cp-proplist li{padding:0.3rem 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:0.5rem;}',
+      '.cp-editbtn{margin-left:auto;padding:0.15rem 0.7rem;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--accent);cursor:pointer;font-size:0.8rem;font-family:inherit;}',
+      '.cp-modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;}',
+      '.cp-modal{display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--card);border-radius:10px;padding:1.1rem 1.3rem;width:min(96vw,520px);max-height:90vh;overflow:auto;z-index:1001;}',
+      '.cp-modal h3{margin:0 0 0.4rem;font-size:1rem;color:var(--accent-dark);}',
+      '.cp-modal-key{font-size:0.82rem;color:var(--muted);margin-bottom:0.75rem;}',
+      '.cp-fld{margin-bottom:0.6rem;}',
+      '.cp-fld label{display:block;font-size:0.8rem;color:var(--muted);margin-bottom:0.2rem;}',
+      '.cp-fld input,.cp-fld select,.cp-fld textarea{width:100%;padding:0.4rem 0.5rem;border:1px solid var(--border);border-radius:6px;font-size:0.88rem;font-family:inherit;background:var(--card);color:var(--fg);box-sizing:border-box;}',
+      '.cp-fld textarea{min-height:3.5rem;resize:vertical;}',
+      '.cp-modal-foot{margin-top:0.9rem;text-align:right;}',
+      '.cp-btn{padding:0.4rem 1.1rem;border:1px solid var(--accent);border-radius:6px;background:var(--accent);color:#fff;cursor:pointer;font-size:0.88rem;font-family:inherit;}',
+      '.cp-btn[disabled]{opacity:0.6;cursor:default;}',
+      '.cp-btn.ghost{background:var(--card);color:var(--accent);margin-left:0.5rem;}'
     ].join('');
     document.head.appendChild(st);
   }
@@ -348,6 +467,8 @@
     host.querySelectorAll('[data-link-property]').forEach(function(el) {
       el.addEventListener('click', function() { openProperty_(el.getAttribute('data-link-property')); });
     });
+    var editBtn = host.querySelector('#cp-edit-partner');
+    if (editBtn) editBtn.addEventListener('click', openPartnerEdit_);
   }
 
   /** {label,value} の配列を table にする。isPartner の行は顧客詳細へのリンクにする。 */
@@ -388,9 +509,13 @@
     html += '<div class="cp-sec">連絡先（freee・読むだけ）</div>';
     html += contact.length ? rowsTable_(contact) : '<div class="cp-note info">FreeePartners に行がありません。</div>';
 
-    html += '<div class="cp-sec">送付</div>' + rowsTable_(custSendRows_(d));
-    html += '<div class="cp-sec">請求ルール</div>';
-    if (!d.master || !d.master.found) html += '<div class="cp-note info">請求先マスタに行がありません。</div>';
+    var canEdit = !!(d.master && d.master.found);
+    html += '<div class="cp-sec" style="display:flex;align-items:center;gap:0.5rem;">' +
+      '<span>請求ルール・送付</span>' +
+      (canEdit ? '<button class="cp-editbtn" id="cp-edit-partner">編集</button>' : '') +
+      '</div>';
+    if (!canEdit) html += '<div class="cp-note info">請求先マスタに行がありません。</div>';
+    html += rowsTable_(custSendRows_(d));
     html += rowsTable_(custRuleRows_(d));
 
     var st = billingStatusView_(d);
@@ -470,6 +595,129 @@
       S.detail = { ok: false, error: '' };
       renderDetail_();
     });
+  }
+
+  // ── 請求先マスタの編集（モーダル・DOM。純関数は上の PARTNER_EDIT_SPECS_ ほか）──
+
+  function toast_(msg) { if (window.showToast) window.showToast(msg); }
+
+  /** position:fixed のモーダルを body に 1 組だけ用意する（render_ の innerHTML 差し替えで消えない）。 */
+  function ensureModal_() {
+    if (document.getElementById('cp-modal')) return;
+    var bg = document.createElement('div');
+    bg.id = 'cp-modal-bg';
+    bg.className = 'cp-modal-bg';
+    bg.addEventListener('click', closeModal_);
+    var modal = document.createElement('div');
+    modal.id = 'cp-modal';
+    modal.className = 'cp-modal';
+    document.body.appendChild(bg);
+    document.body.appendChild(modal);
+  }
+
+  function openModal_(innerHtml) {
+    ensureModal_();
+    var modal = document.getElementById('cp-modal');
+    modal.innerHTML = innerHtml;
+    document.getElementById('cp-modal-bg').style.display = 'block';
+    modal.style.display = 'block';
+  }
+
+  function closeModal_() {
+    var modal = document.getElementById('cp-modal');
+    var bg = document.getElementById('cp-modal-bg');
+    if (modal) { modal.style.display = 'none'; modal.innerHTML = ''; }
+    if (bg) bg.style.display = 'none';
+  }
+
+  /** 1 項目の入力欄の HTML（spec・現在値・連番 idx）。idx を id に使う（列名に記号があるため）。 */
+  function partnerFieldHtml_(spec, idx, value) {
+    var id = 'cp-ef-' + idx;
+    var v  = (value == null) ? '' : value;
+    var label = '<label for="' + id + '">' + esc(spec.col) + '</label>';
+    var inner;
+    if (spec.type === 'number') {
+      inner = '<input type="number" id="' + id + '" min="0" step="1" value="' + esc(v) + '">';
+    } else if (spec.type === 'textarea') {
+      inner = '<textarea id="' + id + '">' + esc(v) + '</textarea>';
+    } else if (spec.type === 'select') {
+      inner = '<select id="' + id + '">' + partnerSelectOptions_(spec, v).map(function(o) {
+        return '<option value="' + esc(o.value) + '"' + (o.selected ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('') + '</select>';
+    } else if (spec.type === 'combo') {
+      var listId = 'cp-dl-' + idx;
+      inner = '<input type="text" id="' + id + '" list="' + listId + '" value="' + esc(v) + '">' +
+        '<datalist id="' + listId + '">' + (spec.suggestions || []).map(function(s) {
+          return '<option value="' + esc(s) + '"></option>';
+        }).join('') + '</datalist>';
+    } else {
+      inner = '<input type="text" id="' + id + '" value="' + esc(v) + '">';
+    }
+    return '<div class="cp-fld">' + label + inner + '</div>';
+  }
+
+  function openPartnerEdit_() {
+    var d = S.detail;
+    if (!d || !d.ok || S.detailKind !== 'customer') return;
+    var master = d.master;
+    if (!master || !master.found) return;
+    var f = master.fields || {};
+    var fields = PARTNER_EDIT_SPECS_.map(function(spec, idx) {
+      return partnerFieldHtml_(spec, idx, f[spec.col]);
+    }).join('');
+    openModal_(
+      '<h3>請求ルール・送付の編集</h3>' +
+      '<div class="cp-modal-key">請求先：' + esc(d.partner) + '（変更不可）</div>' +
+      '<div>' + fields + '</div>' +
+      '<div class="cp-modal-foot">' +
+        '<button class="cp-btn" id="cp-save-partner">保存</button>' +
+        '<button class="cp-btn ghost" id="cp-cancel-partner">キャンセル</button>' +
+      '</div>'
+    );
+    var saveBtn = document.getElementById('cp-save-partner');
+    var cancelBtn = document.getElementById('cp-cancel-partner');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal_);
+    if (saveBtn) saveBtn.addEventListener('click', function() { submitPartnerEdit_(d.partner, master, saveBtn); });
+  }
+
+  function submitPartnerEdit_(partner, master, saveBtn) {
+    var form = {};
+    PARTNER_EDIT_SPECS_.forEach(function(spec, idx) {
+      var inp = document.getElementById('cp-ef-' + idx);
+      if (inp) form[spec.col] = inp.value;
+    });
+    var changes = partnerDiffChanges_(master.fields, form);
+    if (!Object.keys(changes).length) { closeModal_(); toast_('変更はありません'); return; }
+
+    var body = buildPartnerUpdateRequest_(partner, master, changes);
+    if (!body) { closeModal_(); return; }
+
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '保存中…'; }
+    S.callApi(body).then(function(r) {
+      handlePartnerSave_(r, partner, saveBtn);
+    }).catch(function(e) {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '保存'; }
+      alert('通信エラー: ' + ((e && e.message) || ''));
+    });
+  }
+
+  function handlePartnerSave_(r, partner, saveBtn) {
+    r = r || {};
+    if (!r.ok) {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '保存'; }
+      if (r.error === 'unauthorized' && window.showReloginPrompt) { window.showReloginPrompt(); return; }
+      var msg = r.error || '不明なエラー';
+      if (r.details && r.details.length) {
+        msg += '\n' + r.details.map(function(dt) { return dt.column + ': ' + dt.reason; }).join('\n');
+      }
+      alert('保存に失敗しました: ' + msg);
+      // 競合（他の人が先に更新）のときは閉じて再読込（新しい rowToken を取り直す）。
+      if (r.error === 'conflict') { closeModal_(); openCustomer_(partner); }
+      return;
+    }
+    closeModal_();
+    toast_('保存しました');
+    openCustomer_(partner);   // getCustomer を取り直して表示を更新（新しい rowToken も入る）
   }
 
   // ── マウント ───────────────────────────────────────────────────────────────
