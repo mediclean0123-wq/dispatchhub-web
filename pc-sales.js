@@ -303,6 +303,34 @@
     return { items: items, props: props, partners: partners };
   }
 
+  /**
+   * 止まった請求先（会社の都合で停止＝請求書が作られていない）の赤枠 HTML を作る。
+   * - stops：getBillingStopList の stops 配列（[{yearMonth,billingName,reason,property,count}]）。
+   * - yearMonth：表示中の月。渡されたら、その月（または月の無い行）だけに絞る。空なら全件。
+   * - 1件も無ければ空文字（＝何も出さない）。
+   */
+  function renderStopBox_(stops, yearMonth) {
+    var list = (stops || []).filter(function(s) {
+      if (!s || !s.billingName) return false;
+      if (yearMonth && s.yearMonth && s.yearMonth !== yearMonth) return false;
+      return true;
+    });
+    if (!list.length) return '';
+    var h = '<div class="bil-stop">';
+    h += '<div class="sh">⚠ 請求書が作られていません（会社の都合で止めた請求先）</div>';
+    h += '<table><thead><tr><th>請求先</th><th>理由</th><th>物件</th><th>件数</th></tr></thead><tbody>';
+    list.forEach(function(s) {
+      h += '<tr>' +
+        '<td>' + esc(s.billingName) + '</td>' +
+        '<td>' + esc(s.reason || '') + '</td>' +
+        '<td>' + esc(s.property || '') + '</td>' +
+        '<td class="num">' + esc(s.count != null && s.count !== '' ? s.count : '') + '</td>' +
+        '</tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -318,7 +346,8 @@
       csvGateReason_:          csvGateReason_,
       errJa_:                  errJa_,
       buildMasters_:           buildMasters_,
-      csvDownloadReason_:      csvDownloadReason_
+      csvDownloadReason_:      csvDownloadReason_,
+      renderStopBox_:          renderStopBox_
     };
     return;
   }
@@ -335,6 +364,7 @@
     callApi:  null,
     data:     null,     // getBillingSource の返事
     status:   null,     // getBillingCheckStatus の返事
+    stops:    null,     // getBillingStopList の返事（会社の都合で止めた請求先）
     selected: null,     // 選択中の請求先（billingName）
     filter:   '',       // 請求先フィルタ（'' = 全て）
     msg:      null,     // 画面上部の一時メッセージ {kind:'ok'|'warn', text}
@@ -386,7 +416,13 @@
       '.bil-banner.warn{background:var(--s-prob-bg);color:var(--s-prob-fg);border:1px solid #f3c0c0;}',
       '.bil-banner.info{background:var(--s-todo-bg);color:var(--s-todo-fg);border:1px solid var(--border);}',
       '.bil-layout{display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;}',
-      '.bil-list{flex:1 1 22rem;min-width:20rem;}',
+      '.bil-list{flex:1 1 22rem;min-width:20rem;overflow-x:auto;}',
+      '.bil-stop{margin-bottom:0.9rem;border:2px solid var(--s-prob-fg);border-radius:8px;overflow:hidden;}',
+      '.bil-stop .sh{background:var(--s-prob-bg);color:var(--s-prob-fg);font-weight:bold;padding:0.5rem 0.75rem;}',
+      '.bil-stop table{border-collapse:collapse;width:100%;font-size:0.85rem;}',
+      '.bil-stop th,.bil-stop td{border:1px solid #f3c0c0;padding:0.35rem 0.5rem;text-align:left;vertical-align:top;}',
+      '.bil-stop th{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
+      '.bil-stop td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
       '.bil-preview{flex:2 1 30rem;min-width:24rem;}',
       '.bil-sec-title{font-size:0.95rem;font-weight:bold;margin:0.25rem 0 0.4rem;}',
       '.bil-filter{padding:0.25rem 0.4rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--fg);}',
@@ -473,10 +509,12 @@
     var previewAction = (S.view === 'source') ? 'getBillingSource' : 'getBillingInvoicePreview';
     Promise.all([
       S.callApi({ action: previewAction }),
-      S.callApi({ action: 'getBillingCheckStatus' }).catch(function() { return null; })
+      S.callApi({ action: 'getBillingCheckStatus' }).catch(function() { return null; }),
+      S.callApi({ action: 'getBillingStopList' }).catch(function() { return null; })
     ]).then(function(res) {
       S.data   = res[0] || {};
       S.status = res[1] || null;
+      S.stops  = res[2] || null;
       // 既定の選択＝最初の請求先
       var ps = S.data.partners || [];
       if (ps.length && !ps.some(function(p) { return p.billingName === S.selected; })) {
@@ -569,6 +607,10 @@
 
     // プレビューの見方の切り替え（最終形／元データ）
     html += renderViewSwitch_();
+
+    // 止まった請求先（会社の都合で停止＝請求書が作られていない）を上のほうに赤枠で出す。
+    // 止まっていなければ何も出さない。シートが空・未生成でも崩れない。
+    html += renderStopBox_((S.stops && S.stops.stops) || [], resolveYearMonth_(data, S.status));
 
     // 一時メッセージ（保存の結果・エラー）
     if (S.msg) html += '<div class="bil-msg ' + (S.msg.kind === 'warn' ? 'warn' : 'ok') + '">' + esc(S.msg.text) + '</div>';
