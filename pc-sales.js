@@ -36,6 +36,77 @@
     return '¥' + v.toLocaleString('en-US', { maximumFractionDigits: 0 });
   }
 
+  // ── 表示整形（支払期日・税率・対象月）用の純関数 ─────────────────────────────
+
+  var DUE_MONTHS_ = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06',
+                      Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' };
+
+  /**
+   * 支払期日を YYYY-MM-DD に整える（issue #1）。
+   * GAS が期日セル（Date 値）を String() したため「Sun Jan 17 2027 00:00:00 GMT+0900 (日本標準時)」
+   * のような JS Date.toString() 文字列で届くことがある。これを YYYY-MM-DD に直す。
+   * すでに YYYY-MM-DD・空欄・想定外の文字列はそのまま返す（壊さない）。
+   * タイムゾーンのズレを避けるため、Date には通さず文字列から「月名 日 年」を直接読む。
+   * @param {*} v
+   * @returns {string}
+   */
+  function formatDueDate_(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (s === '') return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    var m = s.match(/\b([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{4})\b/);
+    if (m && DUE_MONTHS_[m[1]]) {
+      var day = m[2].length < 2 ? '0' + m[2] : m[2];
+      return m[3] + '-' + DUE_MONTHS_[m[1]] + '-' + day;
+    }
+    return s;
+  }
+
+  /**
+   * 明細の税率を表示用に整える（issue #2）。
+   * 0.1→「10%」、0→「0%」、空・null→「—」。すでに「10%」等の % 付き文字列はそのまま。
+   * 1 より大きい値など想定外の値はそのまま表示する。
+   * @param {*} v
+   * @returns {string}
+   */
+  function formatTaxRate_(v) {
+    if (v == null) return '—';
+    if (typeof v === 'number') {
+      if (!isFinite(v)) return String(v);
+      if (v === 0) return '0%';
+      if (v > 0 && v <= 1) return Math.round(v * 100) + '%';
+      return String(v);
+    }
+    var s = String(v).trim();
+    if (s === '') return '—';
+    if (/%$/.test(s)) return s;              // すでに「10%」等
+    var n = Number(s);
+    if (!isFinite(n)) return s;              // 数字でない → そのまま
+    if (n === 0) return '0%';
+    if (n > 0 && n <= 1) return Math.round(n * 100) + '%';
+    return s;                                // 1 超など想定外 → そのまま
+  }
+
+  /**
+   * ヘッダーの「対象月」を YYYY-MM で決める（issue #3）。
+   * 最終形（FreeeInvoiceCsv）ビューでは data.yearMonth が空になることがある
+   * （発行日セルが Date 値で届き、GAS 側の YYYY-MM 判定が外れるため）。
+   * 件名は「10月 請負分」で年が無く、明細にも対象月は無いので、件名・明細だけでは
+   * YYYY-MM を復元できない。そこで同時に読んでいる請求チェック状態
+   * （getBillingCheckStatus の yearMonth＝BillingByProperty 由来で信頼できる）で補う。
+   * どちらも使えなければ、空でない方を返す（無ければ ''）。
+   * @param {object} data    プレビュー API（getBillingInvoicePreview / getBillingSource）の返事
+   * @param {object} status  getBillingCheckStatus の返事
+   * @returns {string}
+   */
+  function resolveYearMonth_(data, status) {
+    var fromData = String((data && data.yearMonth) || '').trim();
+    if (/^\d{4}-\d{2}$/.test(fromData)) return fromData;
+    var fromStatus = String((status && status.yearMonth) || '').trim();
+    if (/^\d{4}-\d{2}$/.test(fromStatus)) return fromStatus;
+    return fromData || fromStatus || '';
+  }
+
   // ── 旧 API 用（互換のため残置：この画面では未使用）─────────────────────────
 
   function parseBillingSummary_(rows) {
@@ -239,6 +310,9 @@
       parseBillingByProperty_: parseBillingByProperty_,
       toNum_:                  toNum_,
       formatYen_:              formatYen_,
+      formatDueDate_:          formatDueDate_,
+      formatTaxRate_:          formatTaxRate_,
+      resolveYearMonth_:       resolveYearMonth_,
       sectionAmount_:          sectionAmount_,
       billingStats_:           billingStats_,
       csvGateReason_:          csvGateReason_,
@@ -475,7 +549,7 @@
 
   function renderData_() {
     var data = S.data || {};
-    var yearMonth = data.yearMonth || '—';
+    var yearMonth = resolveYearMonth_(data, S.status) || '—';
     var html = '';
 
     // ヘッダー
@@ -612,7 +686,8 @@
     h += '</div>';
     var meta = [];
     meta.push('請求先：' + esc(p.billingName));
-    if (p.dueDate) meta.push('支払期日：' + esc(p.dueDate));
+    var due = formatDueDate_(p.dueDate);
+    if (due) meta.push('支払期日：' + esc(due));
     h += '<div class="bil-inv-meta">' + meta.join('　/　') + '</div>';
 
     (p.sections || []).forEach(function(sec) {
@@ -765,7 +840,7 @@
         '<td class="num">' + qty + '</td>' +
         '<td class="num">' + yen_(ln.unitPrice) + '</td>' +
         '<td class="num">' + yen_(ln.amount) + '</td>' +
-        '<td>' + num_(ln.taxRate) + '</td>' +
+        '<td>' + esc(formatTaxRate_(ln.taxRate)) + '</td>' +
         '<td>' + esc(ln.note || '') + '</td>' +
         '</tr>';
     });
@@ -1070,6 +1145,9 @@
     _parseBillingSummary:    parseBillingSummary_,
     _parseBillingByProperty: parseBillingByProperty_,
     _formatYen:              formatYen_,
+    _formatDueDate:          formatDueDate_,
+    _formatTaxRate:          formatTaxRate_,
+    _resolveYearMonth:       resolveYearMonth_,
     _sectionAmount:          sectionAmount_,
     _billingStats:           billingStats_,
     _csvGateReason:          csvGateReason_,
