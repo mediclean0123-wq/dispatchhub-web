@@ -181,13 +181,30 @@
     return confirmedCounts_((data && data.partners) || []);
   }
 
-  /** 確定モデルの集計：確定/対象外の数、要確認（確定後の変更・当たらない修正）の数、合計金額。 */
-  function confirmedCounts_(partners) {
+  /**
+   * 要確認かどうかの共通判定（一覧のバッジ・件数・絞り込み・赤枠でそろえる）。
+   * 確定後に変更あり／当たらない修正／要確認（単価なし・部屋番号なし等＝warnings）／
+   * 「出力済み・要確認」の停止一覧に載っている請求先（attentionNames）を要確認とする。
+   * ただし確定済み（state='確定'）で確定後に変更がないものは「チェック済み」のまま（要確認にしない）。
+   * @param {object} p  請求先
+   * @param {Object=} attentionNames  停止一覧（出力済み・要確認）の請求先名の集合 {name:true}
+   */
+  function partnerIsAttention_(p, attentionNames) {
+    if (!p) return false;
+    if (p.state === '対象外') return false;
+    if (p.state === '確定' && !p.changedAfterFinalize) return false;   // 確定済み・変更なしは確定のまま
+    if (p.changedAfterFinalize || p.hasUnmatched || (p.warnings && p.warnings.length)) return true;
+    if (attentionNames && attentionNames[p.billingName]) return true;
+    return false;
+  }
+
+  /** 確定モデルの集計：チェック済み/送付なしの数、要確認の数、合計金額。 */
+  function confirmedCounts_(partners, attentionNames) {
     partners = partners || [];
     var confirmed = 0, attention = 0, total = 0;
     partners.forEach(function(p) {
       if (p && (p.state === '確定' || p.state === '対象外')) confirmed++;
-      if (p && (p.changedAfterFinalize || p.hasUnmatched)) attention++;
+      if (partnerIsAttention_(p, attentionNames)) attention++;
       total += toNum_(p && p.total);
     });
     return {
@@ -199,36 +216,34 @@
     };
   }
 
-  /** 請求先の一覧／絞り込み（''＝全て、'unconfirmed'＝未確定だけ、'attention'＝要確認だけ）。 */
-  function filterPartners_(partners, mode) {
+  /** 請求先の一覧／絞り込み（''＝全て、'unconfirmed'＝未チェックだけ、'attention'＝要確認だけ）。 */
+  function filterPartners_(partners, mode, attentionNames) {
     return (partners || []).filter(function(p) {
       if (mode === 'unconfirmed') return !(p.state === '確定' || p.state === '対象外');
-      if (mode === 'attention')   return !!(p.changedAfterFinalize || p.hasUnmatched);
+      if (mode === 'attention')   return partnerIsAttention_(p, attentionNames);
       return true;
     });
   }
 
-  /** 出力済みだが要確認の請求先（確定後に変更あり・当たらない修正・要確認）を赤枠用にまとめる。 */
+  /** 赤枠「出力済み・要確認」に出す請求先（確定後の変更・当たらない修正・要確認）。停止一覧分は別途足す。 */
   function partnersNeedingAttention_(partners) {
     return (partners || []).filter(function(p) {
-      return p && (p.changedAfterFinalize || p.hasUnmatched || (p.warnings && p.warnings.length));
+      return partnerIsAttention_(p, null);
     }).map(function(p) {
-      var reason = p.changedAfterFinalize ? '確定後に変更あり'
+      var reason = p.changedAfterFinalize ? 'チェック後に変更あり'
         : p.hasUnmatched ? '当たらない修正あり'
         : '要確認';
       return { billingName: p.billingName, reason: reason };
     });
   }
 
-  /** 請求先の状態バッジ（一覧用・短く1行。詳しい文言はプレビューのバナーで出す）。 */
-  function partnerBadge_(p) {
+  /** 請求先の状態バッジ（表示語：チェック済み／未チェック／送付なし／要確認）。値（確定/対象外）は変えない。 */
+  function partnerBadge_(p, attentionNames) {
     p = p || {};
-    if (p.state === '対象外') return { label: '対象外', cls: 'warn' };
-    if (p.state === '確定')   return p.changedAfterFinalize
-      ? { label: '要確認', cls: 'warn' }
-      : { label: '確定', cls: 'ok' };
-    if (p.hasUnmatched)       return { label: '要確認', cls: 'warn' };
-    return { label: '未確定', cls: 'todo' };
+    if (p.state === '対象外') return { label: '送付なし', cls: 'warn' };
+    if (partnerIsAttention_(p, attentionNames)) return { label: '要確認', cls: 'warn' };
+    if (p.state === '確定')   return { label: 'チェック済み', cls: 'ok' };
+    return { label: '未チェック', cls: 'todo' };
   }
 
   // ── 行編集（摘要の形を見分けて編集フォームを作る）─────────────────────────────
@@ -353,17 +368,17 @@
     // B-5d（プレビュー・CSV・作り直し）
     no_freee_csv:               '請求書（最終形）はまだ作成されていません。「請求書を作り直す」を押してください。',
     freee_csv_header_error:     'FreeeInvoiceCsv シートのヘッダーが不正です。本体の生成を確認してください。',
-    not_all_checked:            '未確定の請求先があります。先に全て確定（または対象外に）してください。',
-    has_unchecked:              '未確定の請求先があります。先に全て確定してください。',
+    not_all_checked:            '未チェックの請求先があります。先に全てチェック済み（または送付なしに）してください。',
+    has_unchecked:              '未チェックの請求先があります。先に全てチェックしてください。',
     has_unassigned:             '請求先不明（要確認）が残っています。先に直してください。',
     has_warning:                '要確認の請求先があります。先に直してください。',
     no_partners:                '請求先がありません。',
     // 確定モデル（2026-12-26）
-    has_unfinalized:            '未確定の請求先があります。先に全て確定（または対象外に）してください。',
-    locked_finalized:           '確定中は直せません。先に「確定を解除」してください。',
-    has_unmatched:              '当たらない修正があります。取り消すか直し直してから確定してください。',
-    confirm_too_large:          '確定内容が大きすぎて固定できません（明細を分けてください）。',
-    not_finalized:              'この請求先はまだ確定していません。',
+    has_unfinalized:            '未チェックの請求先があります。先に全てチェック済み（または送付なしに）してください。',
+    locked_finalized:           'チェック済みの間は直せません。先に「チェックを外す」を押してください。',
+    has_unmatched:              '当たらない修正があります。取り消すか直し直してからチェックしてください。',
+    confirm_too_large:          'チェック内容が大きすぎて固定できません（明細を分けてください）。',
+    not_finalized:              'この請求先はまだチェックしていません。',
     invalid_target:             '対象の行が指定されていません。再読み込みしてください。',
     invalid_new_value:          '入力した値が不正です。'
   };
@@ -388,7 +403,7 @@
     if (!status || !status.ok) return '請求の状態を確認できませんでした。再読み込みしてください。';
     if (status.allConfirmed) return '';
     if (status.reason === 'no_partners') return '請求先がありません。';
-    return ERR_JA[status.reason] || '未確定の請求先があります。先に全て確定（または対象外に）してください。';
+    return ERR_JA[status.reason] || '未チェックの請求先があります。先に全てチェック済み（または送付なしに）してください。';
   }
 
   /**
@@ -444,6 +459,12 @@
       if (yearMonth && s.yearMonth && s.yearMonth !== yearMonth) return false;
       return true;
     });
+  }
+  /** 停止一覧「出力済み・要確認」の請求先名の集合（一覧のバッジ・件数・絞り込みで要確認にそろえる）。 */
+  function attentionNamesFromStops_(stops, yearMonth) {
+    var set = {};
+    billingStopsForMonth_(stops, yearMonth).filter(billingStopIsBilled_).forEach(function(s) { set[s.billingName] = true; });
+    return set;
   }
 
   function renderStopBox_(stops, yearMonth) {
@@ -526,6 +547,9 @@
       confirmedCounts_:        confirmedCounts_,
       filterPartners_:         filterPartners_,
       partnersNeedingAttention_: partnersNeedingAttention_,
+      partnerIsAttention_:     partnerIsAttention_,
+      attentionNamesFromStops_: attentionNamesFromStops_,
+      invoiceTotals_:          invoiceTotals_,
       partnerBadge_:           partnerBadge_,
       parseCleaningName_:      parseCleaningName_,
       countDays_:              countDays_,
@@ -574,7 +598,8 @@
     rebuildTries: 0,    // ポーリング回数（上限ガード）
     busySeasonOpen: false,   // 繁忙期料金の設定パネルの開閉
     busySeason: null,        // getBusySeasonSettings の返事
-    busySeasonLoading: false // 繁忙期料金の設定を読込中
+    busySeasonLoading: false, // 繁忙期料金の設定を読込中
+    paperZoom: false         // 紙プレビューの拡大オーバーレイ
   };
 
   function esc(s) {
@@ -619,7 +644,7 @@
       // （class 祖先セレクタで詳細度を上げる）。これがないと右のプレビューの表が切れる。
       '.bil-root table{min-width:0;overflow:visible;box-shadow:none;border-radius:0;background:transparent;}',
       '.bil-layout{display:flex;gap:0.8rem;align-items:flex-start;flex-wrap:wrap;}',
-      '.bil-list{flex:1.3 1 20rem;min-width:0;overflow-x:auto;}',
+      '.bil-list{flex:1 1 18rem;min-width:0;overflow-x:auto;}',
       '.bil-stop{margin-bottom:0.9rem;border:2px solid var(--s-prob-fg);border-radius:8px;overflow:hidden;}',
       '.bil-stop .sh{background:var(--s-prob-bg);color:var(--s-prob-fg);font-weight:bold;padding:0.5rem 0.75rem;}',
       '.bil-stop table{border-collapse:collapse;width:100%;font-size:0.85rem;}',
@@ -627,39 +652,52 @@
       '.bil-stop th{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-stop td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
       // 右：プレビュー。紙（請求書）を縦に並べる領域だけが縦スクロールする。
-      '.bil-preview{flex:1 1 18rem;min-width:0;font-size:0.82rem;overflow:hidden;display:flex;flex-direction:column;}',
+      // 右の列（プレビュー）は画面の約半分。紙は固定 A4（794×1123px）で組み、列幅に合わせて縮小する。
+      '.bil-preview{flex:1.1 1 24rem;min-width:0;font-size:0.82rem;overflow:hidden;display:flex;flex-direction:column;}',
       '.bil-prevwrap{display:flex;flex-direction:column;min-height:0;}',
-      '.bil-toolbar{flex:0 0 auto;margin-bottom:0.5rem;}',
-      // 紙を並べる領域：画面の高さに収め、はみ出す分はこの中だけを縦スクロール。
-      '.bil-paper-area{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 12rem);padding:0.25rem 0.1rem;background:#eceff3;border-radius:6px;}',
-      // 紙（A4 縦の比率）。高さは画面に収め（固定）、幅は高さ÷1.414（A4）と枠幅の小さい方。
-      // 長い請求書は紙の中だけを縦スクロール。幅が枠を超えないので横スクロールは出ない。
-      '.bil-paper{height:min(640px, calc(100vh - 13rem));width:min(100%, calc((100vh - 13rem) / 1.414), 452px);' +
-        'margin:0 auto 0.9rem;background:#fff;box-shadow:0 2px 10px rgba(30,60,100,0.22);border:1px solid #d7dde3;overflow-y:auto;overflow-x:hidden;}',
-      '.bil-paper-doc{padding:1.1rem 1.1rem 1.4rem;}',
-      '.bil-paper-title{text-align:center;font-size:1.1rem;font-weight:bold;letter-spacing:0.3em;border-bottom:2px solid #333;padding-bottom:0.3rem;margin-bottom:0.8rem;}',
-      '.bil-paper-to{font-size:0.95rem;font-weight:bold;border-bottom:1px solid #666;display:inline-block;padding:0 0.5rem 0.1rem 0;margin-bottom:0.7rem;}',
-      '.bil-paper-meta{font-size:0.75rem;color:#333;margin-bottom:0.6rem;line-height:1.5;}',
-      '.bil-paper-amount{display:flex;justify-content:space-between;align-items:baseline;background:#f1f5f9;border:1px solid #cfd8e3;border-radius:4px;padding:0.4rem 0.6rem;font-weight:bold;margin-bottom:0.8rem;}',
-      '.bil-paper-amount-v{font-size:1.15rem;}',
-      '.bil-paper-sec-h{font-weight:bold;font-size:0.76rem;color:#334;margin:0.5rem 0 0.2rem;}',
-      '.bil-paper-sec-h .mini{font-weight:normal;font-size:0.7rem;color:var(--muted);margin-left:0.3rem;}',
-      // 紙の明細表：5列（品目・数量・単価・金額・税率）。幅を枠内に固定して切れないようにする。
-      '.bil-paper-table{font-size:0.72rem;table-layout:fixed;}',
-      '.bil-paper-table th,.bil-paper-table td{padding:0.2rem 0.3rem;overflow-wrap:anywhere;border:1px solid #cfd8e3;}',
-      '.bil-paper-table th{background:#eef2f6;}',
-      '.bil-paper-table th:nth-child(1),.bil-paper-table td:nth-child(1){width:40%;}',
-      '.bil-paper-table th:nth-child(2),.bil-paper-table td:nth-child(2){width:13%;}',
-      '.bil-paper-table th:nth-child(3),.bil-paper-table td:nth-child(3){width:17%;}',
-      '.bil-paper-table th:nth-child(4),.bil-paper-table td:nth-child(4){width:18%;}',
-      '.bil-paper-table th:nth-child(5),.bil-paper-table td:nth-child(5){width:12%;}',
-      '.bil-paper-table td.num{white-space:normal;}',
-      '.bil-paper-table tr.sub td{background:#f3f6f9;font-weight:bold;}',
-      '.bil-paper-row{cursor:pointer;}',
-      '.bil-paper-row:hover td{background:#eef7ff;}',
-      '.bil-edit-mark{color:var(--accent);font-size:0.72rem;opacity:0.7;}',
-      '.bil-paper-total{display:flex;justify-content:space-between;font-weight:bold;border-top:2px solid #333;margin-top:0.6rem;padding-top:0.4rem;}',
-      '.bil-paper-note{margin-top:0.6rem;padding:0.4rem 0.5rem;background:#f7fafd;border:1px dashed #cfd8e3;border-radius:4px;font-size:0.72rem;color:#445;white-space:pre-wrap;}',
+      '.bil-toolbar{flex:0 0 auto;margin-bottom:0.4rem;}',
+      '.bil-paper-tools{margin-top:0.3rem;display:flex;gap:0.5rem;align-items:center;}',
+      // 紙を並べる領域：画面の高さに収め、はみ出す分はこの中だけ縦スクロール（横は出さない）。
+      '.bil-paper-area{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 11rem);background:#e9edf1;border-radius:6px;padding:0.5rem;}',
+      '.bil-paper-fit{position:relative;width:100%;overflow:hidden;}',
+      '.bil-pages{width:794px;transform-origin:top left;}',  // JS が transform:scale で列幅に合わせる
+      // A4 ページ（固定 794×1123px）。中の文字サイズは px で固定（紙に対して一定）。
+      '.bil-page{width:794px;min-height:1123px;background:#fff;box-shadow:0 1px 6px rgba(30,60,100,0.25);border:1px solid #c9d2db;margin:0 auto 18px;box-sizing:border-box;}',
+      '.bil-page .fv-doc{padding:48px 48px 40px;font-size:13px;color:#1a1a1a;line-height:1.55;}',
+      '.fv-title{text-align:center;font-size:26px;font-weight:bold;letter-spacing:0.4em;margin-bottom:22px;}',
+      '.fv-row1{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;gap:16px;}',
+      '.fv-to{max-width:55%;}',
+      '.fv-to-name{font-size:17px;font-weight:bold;border-bottom:2px solid #333;padding-bottom:3px;display:inline-block;overflow-wrap:anywhere;}',
+      '.fv-to-hon{font-size:15px;margin-top:2px;}',
+      '.fv-issue{font-size:12px;text-align:right;color:#333;line-height:1.7;white-space:nowrap;}',
+      '.fv-row2{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px;}',
+      '.fv-lead{font-size:13px;}',
+      '.fv-subject{margin-top:6px;font-weight:bold;overflow-wrap:anywhere;}',
+      '.fv-from{width:40%;min-height:72px;border:1px solid #bbb;border-radius:4px;padding:8px;font-size:11px;color:#777;background:#fafafa;}',
+      '.fv-sum{border:2px solid #333;border-radius:4px;margin:0 0 14px;max-width:340px;}',
+      '.fv-sum-r{display:flex;justify-content:space-between;gap:12px;padding:6px 12px;border-bottom:1px solid #ccc;font-size:13px;}',
+      '.fv-sum-r:last-child{border-bottom:none;}',
+      '.fv-sum-grand{background:#eef3f8;font-size:16px;font-weight:bold;}',
+      '.fv-pay{font-size:12px;border:1px solid #bbb;border-radius:4px;padding:6px 10px;margin-bottom:16px;background:#fafafa;}',
+      '.fv-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;}',
+      '.fv-table th,.fv-table td{border:1px solid #9aa7b4;padding:5px 7px;overflow-wrap:anywhere;}',
+      '.fv-table th{background:#dfe7ef;text-align:center;font-weight:bold;}',
+      '.fv-c-name{width:52%;}', '.fv-c-qty{width:12%;}', '.fv-c-unit{width:18%;}', '.fv-c-amt{width:18%;}',
+      '.fv-table td.num{text-align:right;white-space:normal;}',
+      '.fv-sec td{background:#eef2f6;font-weight:bold;}',
+      '.fv-editable{cursor:pointer;}',
+      '.fv-editable:hover td{background:#eef7ff;}',
+      '.bil-edit-mark{color:var(--accent);font-size:11px;opacity:0.7;}',
+      '.fv-breakdown{margin-top:14px;margin-left:auto;max-width:300px;border:1px solid #9aa7b4;border-radius:4px;}',
+      '.fv-breakdown-h{background:#dfe7ef;padding:4px 10px;font-weight:bold;font-size:12px;}',
+      '.fv-note{margin-top:14px;padding:8px 10px;border:1px dashed #bbb;border-radius:4px;font-size:12px;white-space:pre-wrap;}',
+      '.fv-pageno{text-align:center;font-size:11px;color:#666;margin-top:16px;}',
+      // 拡大（原寸の紙を画面中央に重ねる）
+      '.bil-zoom-bg{position:fixed;inset:0;background:rgba(20,30,45,0.55);z-index:1000;}',
+      '.bil-zoom{position:fixed;inset:3vh 2vw;z-index:1001;background:#e9edf1;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,0.4);}',
+      '.bil-zoom-head{flex:0 0 auto;padding:0.5rem;text-align:right;}',
+      '.bil-zoom-scroll{flex:1 1 auto;overflow:auto;padding:1rem;text-align:center;}',
+      '.bil-pages-native{display:inline-block;transform:none;width:794px;}',
       '.bil-sec-title{font-size:0.9rem;font-weight:bold;margin:0.25rem 0 0.4rem;}',
       '.bil-filter{padding:0.2rem 0.35rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--fg);font-size:0.8rem;}',
       '.bil-table{border-collapse:collapse;width:100%;font-size:0.8rem;table-layout:auto;}',
@@ -674,7 +712,7 @@
       '.bil-list .bil-table th:nth-child(1),.bil-list .bil-table td:nth-child(1){width:30%;}',
       '.bil-list .bil-table th:nth-child(3),.bil-list .bil-table td:nth-child(3){width:3rem;white-space:nowrap;text-align:right;}',
       '.bil-list .bil-table th:nth-child(4),.bil-list .bil-table td:nth-child(4){width:6.2rem;white-space:nowrap;}',
-      '.bil-list .bil-table th:nth-child(5),.bil-list .bil-table td:nth-child(5){width:5rem;white-space:nowrap;text-align:center;}',
+      '.bil-list .bil-table th:nth-child(5),.bil-list .bil-table td:nth-child(5){width:6.2rem;white-space:nowrap;text-align:center;}',
       // 請求先・件名だけ折り返す（合計・状態は上で nowrap・省略なし）。
       '.bil-list .bil-table td:nth-child(1),.bil-list .bil-table td:nth-child(2),.bil-list .bil-table th:nth-child(1),.bil-list .bil-table th:nth-child(2){overflow-wrap:anywhere;}',
       '.bil-row{cursor:pointer;}',
@@ -765,10 +803,29 @@
     S.busySeasonOpen = false;
     S.busySeason     = null;
     S.busySeasonLoading = false;
+    S.paperZoom      = false;
     stopRebuild_();
     injectCss_();
+    if (!S.fitBound) {
+      S.fitBound = true;
+      if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', fitPages_);
+    }
     render_('<div class="bil-empty">読み込み中…</div>');
     load_();
+  }
+
+  /** 紙（固定 794px）を右の列の幅に合わせて transform で縮小する。縦は紙の枠の中でスクロール。 */
+  function fitPages_() {
+    if (!S.panelEl) return;
+    var fit = S.panelEl.querySelector('.bil-paper-fit');
+    if (!fit) return;
+    var pages = fit.querySelector('.bil-pages');
+    if (!pages) return;
+    var w = fit.clientWidth;
+    if (!w) return;
+    var s = w / 794;
+    pages.style.transform = 'scale(' + s + ')';
+    fit.style.height = (pages.offsetHeight * s) + 'px';
   }
 
   function load_() {
@@ -858,25 +915,28 @@
   function renderData_() {
     var data = S.data || {};
     var yearMonth = resolveYearMonth_(data, S.status) || '—';
+    var stopYm = resolveYearMonth_(data, S.status);
+    // 停止一覧「出力済み・要確認」の請求先も要確認に含める（バッジ・件数・絞り込みでそろえる）
+    var attn = attentionNamesFromStops_((S.stops && S.stops.stops) || [], stopYm);
     var html = '';
 
-    // ヘッダー（確定 n / 全体・要確認の数・絞り込み）
-    var stats = confirmedCounts_(data.partners || []);
+    // ヘッダー（チェック済み n / 全体・要確認の数・絞り込み）
+    var stats = confirmedCounts_(data.partners || [], attn);
     html += '<div class="bil-head">';
     html += '<span class="bil-month">対象月：' + esc(yearMonth) + '</span>';
     if (data.ok) {
-      html += '<span class="bil-prog">確定 ' + stats.confirmedCount + ' / ' + stats.partnerCount + ' 件</span>';
-      if (S.status && S.status.allConfirmed) html += '<span class="bil-badge ok">全て確定</span>';
+      html += '<span class="bil-prog">チェック済み ' + stats.confirmedCount + ' / ' + stats.partnerCount + ' 件</span>';
+      if (S.status && S.status.allConfirmed) html += '<span class="bil-badge ok">全てチェック済み</span>';
       if (stats.attentionCount) html += '<span class="bil-badge warn">要確認 ' + stats.attentionCount + ' 件</span>';
     }
     html += '<button class="bil-reload" id="bil-reload-btn"' + (S.busy ? ' disabled' : '') + '>再読み込み</button>';
     html += '<button class="bil-reload" data-act="busy-toggle"' + (S.busy ? ' disabled' : '') + '>繁忙期料金</button>';
     html += '</div>';
 
-    // 一覧の絞り込み（全て／未確定だけ／要確認だけ）
+    // 一覧の絞り込み（全て／未チェックだけ／要確認だけ）
     if (data.ok && S.view === 'invoice' && (data.partners || []).length) {
       html += '<div class="bil-listfilter">';
-      [['', '全て'], ['unconfirmed', '未確定だけ'], ['attention', '要確認だけ']].forEach(function(f) {
+      [['', '全て'], ['unconfirmed', '未チェックだけ'], ['attention', '要確認だけ']].forEach(function(f) {
         var active = (S.listFilter === f[0]) ? ' active' : '';
         html += '<button class="bil-vbtn' + active + '" data-act="lf-' + (f[0] || 'all') + '"' + (S.busy ? ' disabled' : '') + '>' + f[1] + '</button>';
       });
@@ -891,7 +951,6 @@
 
     // 止まった請求先（会社の都合で停止＝請求書が作られていない）を上のほうに赤枠で出す。
     // 止まっていなければ何も出さない。シートが空・未生成でも崩れない。
-    var stopYm = resolveYearMonth_(data, S.status);
     html += renderStopBox_((S.stops && S.stops.stops) || [], stopYm);
     html += renderAttentionBox_(data.partners || [], (S.stops && S.stops.stops) || [], stopYm);
 
@@ -928,7 +987,7 @@
     }
 
     html += '<div class="bil-layout">';
-    html += '<div class="bil-list">' + renderInvoiceList_(partners) + '</div>';
+    html += '<div class="bil-list">' + renderInvoiceList_(partners, attn) + '</div>';
     html += '<div class="bil-preview">' + renderPreview_(partners) + '</div>';
     html += '</div>';
 
@@ -1052,8 +1111,8 @@
     return h;
   }
 
-  function renderInvoiceList_(partners) {
-    var shown = filterPartners_(partners, S.listFilter);
+  function renderInvoiceList_(partners, attentionNames) {
+    var shown = filterPartners_(partners, S.listFilter, attentionNames);
     var h = '<div class="bil-sec-title">請求書の一覧（請求先ごと）';
     h += ' <select class="bil-filter" id="bil-filter">';
     h += '<option value="">全ての請求先</option>';
@@ -1070,7 +1129,7 @@
     shown.forEach(function(p) {
       if (S.filter && p.billingName !== S.filter) return;
       var sel = (p.billingName === S.selected) ? ' sel' : '';
-      var b = partnerBadge_(p);
+      var b = partnerBadge_(p, attentionNames);
       var status = '<span class="bil-badge ' + b.cls + '">' + esc(b.label) + '</span>';
       if (p.over500) status += ' <span class="bil-badge warn">500行注意</span>';
       h += '<tr class="bil-row' + sel + '" data-partner="' + esc(p.billingName) + '">' +
@@ -1100,12 +1159,12 @@
     // ── 紙の外（固定の位置）：状態のバナー＋操作ボタン＋行追加フォーム ──
     h += '<div class="bil-toolbar">';
     if (p.state === '確定') {
-      h += '<div class="bil-banner info">✓ 確定済' +
+      h += '<div class="bil-banner info">✓ チェック済み' +
         (p.confirmedBy ? '（' + esc(p.confirmedBy) + (p.confirmedAt ? ' ' + esc(p.confirmedAt) : '') + '）' : '') +
         '。内容は固定されています。' + (p.fromFrozen ? '（今の請求書からは消えています）' : '') + '</div>';
       if (p.changedAfterFinalize) h += renderChangeBox_(p);
     } else if (p.state === '対象外') {
-      h += '<div class="bil-banner warn">今回は出さない（対象外）。CSV には含めません。</div>';
+      h += '<div class="bil-banner warn">送付なし。CSV には含めません。</div>';
     } else if (p.hasUnmatched) {
       h += renderUnmatched_(p);
     }
@@ -1113,16 +1172,16 @@
 
     h += '<div class="bil-actions">';
     if (p.state === '確定') {
-      h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>確定を解除</button>';
+      h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>チェックを外す</button>';
     } else if (p.state === '対象外') {
-      h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>対象外を解除</button>';
+      h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>送付なしを解除</button>';
     } else {
       if (p.hasUnmatched) {
-        h += '<button class="bil-btn" disabled>当たらない修正を直すと確定できます</button>';
+        h += '<button class="bil-btn" disabled>当たらない修正を直すとチェックできます</button>';
       } else {
-        h += '<button class="bil-btn" data-act="finalize"' + (S.busy ? ' disabled' : '') + '>この請求書を確定する</button>';
+        h += '<button class="bil-btn" data-act="finalize"' + (S.busy ? ' disabled' : '') + '>チェック済みにする</button>';
       }
-      h += '<button class="bil-btn ghost" data-act="exclude"' + (S.busy ? ' disabled' : '') + '>今回は出さない</button>';
+      h += '<button class="bil-btn ghost" data-act="exclude"' + (S.busy ? ' disabled' : '') + '>送付なしにする</button>';
       h += '<button class="bil-btn ghost" data-act="toggle-add-line"' + (S.busy ? ' disabled' : '') + '>' +
         (S.showAddLine ? '行の追加を閉じる' : '＋ 行を追加') + '</button>';
     }
@@ -1131,35 +1190,149 @@
     if (editable && S.showAddLine) h += renderAddLineForm_(p);
     h += '</div>'; // toolbar
 
-    // ── 紙（PDF の請求書に見える）。複数通は1通1枚で縦に並べる ──
-    h += '<div class="bil-paper-area">';
-    var groups = (p.invoiceGroups && p.invoiceGroups.length) ? p.invoiceGroups
-      : [{ subject: p.subject, dueDate: p.dueDate, note: p.note, sections: p.sections || [], total: p.total }];
-    groups.forEach(function(g, gi) {
-      h += renderPaper_(p, g, editable, gi + 1, groups.length);
-    });
-    h += '</div>'; // paper-area
+    // 拡大ボタン（原寸の紙を重ねて表示）
+    h += '<div class="bil-paper-tools"><button class="bil-btn ghost" data-act="zoom">拡大</button>' +
+      '<span class="bil-hint">freee の請求書 PDF と同じ見た目のプレビューです。</span></div>';
+    h += '</div>'; // toolbar
+
+    // ── 紙（freee の請求書 PDF）。固定 A4（794×1123）で組み、列幅に合わせて縮小表示する ──
+    h += '<div class="bil-paper-area"><div class="bil-paper-fit"><div class="bil-pages">';
+    h += renderAllPages_(p, editable);
+    h += '</div></div></div>';
 
     h += '</div>'; // prevwrap
+
+    // 拡大オーバーレイ（原寸の紙を画面中央に重ねる）
+    if (S.paperZoom) {
+      h += '<div class="bil-zoom-bg" data-act="zoom-close"></div>';
+      h += '<div class="bil-zoom"><div class="bil-zoom-head"><button class="bil-btn ghost" data-act="zoom-close">閉じる</button></div>';
+      h += '<div class="bil-zoom-scroll"><div class="bil-pages bil-pages-native">' + renderAllPages_(p, editable) + '</div></div></div>';
+    }
     return h;
   }
 
-  /** 1通＝1枚の紙（請求書に見える）。見出し→御中→件名・期日→ご請求金額→明細表→合計→備考。 */
-  function renderPaper_(p, g, editable, idx, count) {
-    var h = '<div class="bil-paper"><div class="bil-paper-doc">';
-    h += '<div class="bil-paper-title">請求書' + (count > 1 ? '（' + idx + ' / ' + count + '）' : '') + '</div>';
-    h += '<div class="bil-paper-to">' + esc(p.billingName) + '　御中</div>';
-    var meta = '';
-    if (g.subject) meta += '<div>件名：' + esc(g.subject) + '</div>';
-    var due = formatDueDate_(g.dueDate);
-    if (due) meta += '<div>支払期日：' + esc(due) + '</div>';
-    if (meta) h += '<div class="bil-paper-meta">' + meta + '</div>';
-    h += '<div class="bil-paper-amount"><span>ご請求金額</span><span class="bil-paper-amount-v">' + yen_(g.total) + '</span></div>';
-    (g.sections || []).forEach(function(sec) { h += renderPaperSection_(sec, editable); });
-    h += '<div class="bil-paper-total"><span>合計（内税）</span><span>' + yen_(g.total) + '</span></div>';
-    if (g.note) h += '<div class="bil-paper-note">備考：' + esc(g.note) + '</div>';
-    h += '</div></div>';
+  /** 選択中の請求先の全通ぶんの A4 ページ HTML（通ごとに別のページ）。 */
+  function renderAllPages_(p, editable) {
+    var groups = (p.invoiceGroups && p.invoiceGroups.length) ? p.invoiceGroups
+      : [{ subject: p.subject, issueDate: p.issueDate, dueDate: p.dueDate, note: p.note, sections: p.sections || [], total: p.total }];
+    var h = '';
+    groups.forEach(function(g, gi) { h += renderInvoicePages_(p, g, editable, gi + 1, groups.length); });
     return h;
+  }
+
+  /** 1通ぶんの請求書を A4 ページ（長ければ複数）に分けて返す。freee の PDF と同じ配置。 */
+  function renderInvoicePages_(p, g, editable, invIdx, invCount) {
+    var t = invoiceTotals_(g.sections);
+    // 明細を「見出し行＋明細行」の並びにして、ページ容量で分ける。
+    var items = [];
+    (g.sections || []).forEach(function(sec) {
+      items.push({ kind: 'heading', heading: sec.heading });
+      (sec.lines || []).forEach(function(ln) { items.push({ kind: 'line', ln: ln, heading: sec.heading }); });
+    });
+    var pages = paginateItems_(items, 16, 26);
+    var n = pages.length;
+    var out = '';
+    pages.forEach(function(pageItems, pi) {
+      var isFirst = (pi === 0), isLast = (pi === n - 1);
+      out += '<div class="bil-page"><div class="fv-doc">';
+      if (isFirst) out += renderInvoiceHead_(p, g, t, invIdx, invCount);
+      // 明細表（2ページ目以降も見出し＝列ヘッダーを付ける）
+      out += '<table class="fv-table"><thead><tr>' +
+        '<th class="fv-c-name">摘要</th><th class="fv-c-qty">数量</th><th class="fv-c-unit">単価</th><th class="fv-c-amt">明細金額</th>' +
+        '</tr></thead><tbody>';
+      if (!isFirst && pageItems.length && pageItems[0].kind === 'line') {
+        out += fvHeadingRow_(pageItems[0].heading, true);   // ページをまたいだ区分の続き
+      }
+      pageItems.forEach(function(it) {
+        out += (it.kind === 'heading') ? fvHeadingRow_(it.heading, false) : fvLineRow_(it.ln, editable);
+      });
+      out += '</tbody></table>';
+      if (isLast) out += renderInvoiceFoot_(g, t);
+      out += '<div class="fv-pageno">' + (invCount > 1 ? (invIdx + '通目　') : '') + (pi + 1) + ' / ' + n + ' ページ</div>';
+      out += '</div></div>';
+    });
+    return out;
+  }
+
+  /** 紙の上部（中央タイトル／左上 宛名御中／右上 請求日／発行元枠／件名／金額枠／入金期日枠）。 */
+  function renderInvoiceHead_(p, g, t, invIdx, invCount) {
+    var h = '<div class="fv-title">請 求 書</div>';
+    h += '<div class="fv-row1">';
+    h += '<div class="fv-to"><div class="fv-to-name">' + esc(p.billingName) + '</div><div class="fv-to-hon">御中</div></div>';
+    h += '<div class="fv-issue"><div>請求日：' + esc(formatDueDate_(g.issueDate) || '—') + '</div>' +
+      (invCount > 1 ? '<div>（' + invIdx + ' / ' + invCount + ' 通目）</div>' : '') + '</div>';
+    h += '</div>';
+    h += '<div class="fv-row2">';
+    h += '<div class="fv-lead"><div>下記の通りご請求申し上げます。</div>' +
+      (g.subject ? '<div class="fv-subject">件名：' + esc(g.subject) + '</div>' : '') + '</div>';
+    h += '<div class="fv-from">発行元・振込先は freee で記載</div>';
+    h += '</div>';
+    h += '<div class="fv-sum">' +
+      '<div class="fv-sum-r"><span>小計</span><span>' + yen_(t.subtotal) + '</span></div>' +
+      '<div class="fv-sum-r"><span>消費税</span><span>' + yen_(t.tax) + '</span></div>' +
+      '<div class="fv-sum-r fv-sum-grand"><span>ご請求金額</span><span>' + yen_(t.total) + '</span></div>' +
+      '</div>';
+    h += '<div class="fv-pay">入金期日：' + esc(formatDueDate_(g.dueDate) || '—') + '　／　振込先：freee で記載</div>';
+    return h;
+  }
+
+  /** 紙の下部（右下に内訳＝10%対象の税抜・消費税／備考）。 */
+  function renderInvoiceFoot_(g, t) {
+    var h = '<div class="fv-breakdown"><div class="fv-breakdown-h">内訳</div>' +
+      '<div class="fv-sum-r"><span>10%対象（税抜）</span><span>' + yen_(t.net10) + '</span></div>' +
+      '<div class="fv-sum-r"><span>消費税</span><span>' + yen_(t.tax) + '</span></div></div>';
+    if (g.note) h += '<div class="fv-note">備考：' + esc(g.note) + '</div>';
+    return h;
+  }
+
+  function fvHeadingRow_(heading, cont) {
+    return '<tr class="fv-sec"><td colspan="4">' + esc(heading || '（明細）') + (cont ? '（続き）' : '') + '</td></tr>';
+  }
+  function fvLineRow_(ln, editable) {
+    var name = esc(ln.name || '');
+    var qty = (ln.qty == null) ? '' : esc(ln.qty) + (ln.unit ? ' ' + esc(ln.unit) : '');
+    var attr = ' class="fv-line"';
+    if (editable) {
+      var ds = ln.addId != null ? ' data-line-add="' + esc(ln.addId) + '"'
+        : ' data-line-ident="' + esc(JSON.stringify(ln.ident || {})) + '"';
+      attr = ' class="fv-line fv-editable" title="クリックで直す" data-act="edit-line"' + ds;
+      name += ' <span class="bil-edit-mark">✎</span>';
+    }
+    var h = '<tr' + attr + '>' +
+      '<td>' + name + '</td>' +
+      '<td class="num">' + qty + '</td>' +
+      '<td class="num">' + yen_(ln.unitPrice) + '</td>' +
+      '<td class="num">' + yen_(ln.amount) + '</td>' +
+      '</tr>';
+    if (editable && isEditingLine_(ln)) h += renderLineEditForm_(ln);
+    return h;
+  }
+
+  /** 明細の消費税など（税込金額から計算）。10%行の税込×10÷110（切り捨て）。0%行は消費税に入れない。 */
+  function invoiceTotals_(sections) {
+    var total = 0, tax10incl = 0;
+    (sections || []).forEach(function(sec) {
+      if (sec && sec.billable === false) return;   // 表示のみの区分は合計に入れない
+      (sec.lines || []).forEach(function(ln) {
+        var amt = toNum_(ln && ln.amount);
+        total += amt;
+        if (/10/.test(String((ln && ln.taxRate) || ''))) tax10incl += amt;
+      });
+    });
+    var tax = Math.floor(tax10incl * 10 / 110);
+    return { total: total, tax: tax, subtotal: total - tax, net10: tax10incl - tax };
+  }
+
+  /** 明細アイテム（見出し／行）を A4 ページ容量で分ける。先頭ページは c1 行、以降は cn 行。 */
+  function paginateItems_(items, c1, cn) {
+    var pages = [];
+    var i = 0, first = true;
+    while (i < items.length) {
+      var cap = first ? c1 : cn;
+      pages.push(items.slice(i, i + cap));
+      i += cap; first = false;
+    }
+    return pages.length ? pages : [[]];
   }
 
   function dval_(obj, key) {
@@ -1169,14 +1342,14 @@
   /** 「確定後に変更あり」の中身（増えた／減った／変わった行）＋［このままでよい］［解除して直す］。 */
   function renderChangeBox_(p) {
     var t = changeDetailText_(p.changeDetail);
-    var h = '<div class="bil-warns"><b>要確認：確定後に変更あり</b>';
-    h += '<div class="bil-hint">固定した内容と、今の請求書が違います。固定した内容で出すか、確定を解除して直してください。</div>';
+    var h = '<div class="bil-warns"><b>要確認：チェック後に変更あり</b>';
+    h += '<div class="bil-hint">固定した内容と、今の請求書が違います。固定した内容で出すか、チェックを外して直してください。</div>';
     if (t.added.length)   { h += '<div class="bil-chg">増えた行：<ul>';   t.added.forEach(function(s) { h += '<li>' + esc(s) + '</li>'; });   h += '</ul></div>'; }
     if (t.removed.length) { h += '<div class="bil-chg">減った行：<ul>';   t.removed.forEach(function(s) { h += '<li>' + esc(s) + '</li>'; }); h += '</ul></div>'; }
     if (t.changed.length) { h += '<div class="bil-chg">変わった行：<ul>'; t.changed.forEach(function(s) { h += '<li>' + esc(s) + '</li>'; }); h += '</ul></div>'; }
     h += '<div class="bil-form-actions">';
     h += '<button class="bil-btn" data-act="acknowledge"' + (S.busy ? ' disabled' : '') + '>このままでよい</button>';
-    h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>確定を解除して直す</button>';
+    h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>チェックを外して直す</button>';
     h += '</div></div>';
     return h;
   }
@@ -1184,7 +1357,7 @@
   /** 当たらなかった修正（元の行が変わった）の赤枠。取り消すと確定できるようになる。 */
   function renderUnmatched_(p) {
     var list = p.unmatched || [];
-    var h = '<div class="bil-warns"><b>当たらなかった修正（確定できません）</b>';
+    var h = '<div class="bil-warns"><b>当たらなかった修正（チェックできません）</b>';
     h += '<div class="bil-hint">元の行が変わったため当てられませんでした。取り消すか、直し直してください。</div><ul>';
     list.forEach(function(u, i) {
       h += '<li>' + esc(u.kind || '') + '：' + esc(u.name || '') +
@@ -1235,7 +1408,7 @@
   /** 明細行の編集フォーム（清掃形は 名前・日付・単価・税率／それ以外は 摘要・数量・単価・税率）。 */
   function renderLineEditForm_(ln) {
     var f = lineFormModel_(ln);
-    var h = '<tr class="bil-lineedit" id="bil-lineedit-form"><td colspan="5">';
+    var h = '<tr class="bil-lineedit" id="bil-lineedit-form"><td colspan="4">';
     h += '<div class="bil-form">';
     if (f.mode === 'cleaning') {
       var hint = f.suffix
@@ -1338,45 +1511,6 @@
   }
 
   /** 紙の中の明細表（品目・数量・単価・金額・税率）。直せるときは行クリックで編集（直す列は無し）。 */
-  function renderPaperSection_(sec, editable) {
-    var billable = !!sec.billable;
-    var h = '<div class="bil-paper-sec-h">' + esc(sec.heading || '（明細）');
-    if (!billable) h += '<span class="mini">（表示のみ・合計に含めない）</span>';
-    if (sec.note)  h += '<span class="mini">' + esc(sec.note) + '</span>';
-    h += '</div>';
-
-    var lines = sec.lines || [];
-    if (!lines.length) { return h + '<div class="bil-empty">（明細なし）</div>'; }
-
-    h += '<table class="bil-table bil-paper-table"><thead><tr>' +
-      '<th>品目</th><th>数量</th><th>単価</th><th>金額</th><th>税率</th>' +
-      '</tr></thead><tbody>';
-    lines.forEach(function(ln) {
-      var name = esc(ln.name || '');
-      var qty = (ln.qty == null) ? '—' : esc(ln.qty) + (ln.unit ? ' ' + esc(ln.unit) : '');
-      var rowAttr = ' class="bil-line"';
-      if (editable) {
-        // 行クリックで編集フォームを開く（直せる印＝ペン）。
-        var ds = ln.addId != null ? ' data-line-add="' + esc(ln.addId) + '"'
-          : ' data-line-ident="' + esc(JSON.stringify(ln.ident || {})) + '"';
-        rowAttr = ' class="bil-line bil-paper-row" title="クリックで直す" data-act="edit-line"' + ds;
-        name += ' <span class="bil-edit-mark">✎</span>';
-      }
-      h += '<tr' + rowAttr + '>' +
-        '<td>' + name + '</td>' +
-        '<td class="num">' + qty + '</td>' +
-        '<td class="num">' + yen_(ln.unitPrice) + '</td>' +
-        '<td class="num">' + yen_(ln.amount) + '</td>' +
-        '<td>' + esc(formatTaxRate_(ln.taxRate)) + '</td>' +
-        '</tr>';
-      if (editable && isEditingLine_(ln)) h += renderLineEditForm_(ln);
-    });
-    var subLabel = billable ? '小計' : '小計（合計外）';
-    h += '<tr class="sub"><td colspan="3">' + subLabel + '</td>' +
-      '<td class="num">' + yen_(sectionAmount_(sec)) + '</td><td></td></tr>';
-    h += '</tbody></table>';
-    return h;
-  }
 
   function renderWarnings_(warns) {
     var h = '<div class="bil-warns">要確認：<ul>';
@@ -1423,9 +1557,9 @@
     var h = '<div class="bil-csvbar">';
     h += '<button class="bil-btn" data-act="download-csv"' + ((canDownload && !S.busy) ? '' : ' disabled') + '>CSV をダウンロード</button>';
     var hint = canDownload
-      ? '全ての請求先が確定（または対象外）です。確定した内容で freee にインポートできます。'
+      ? '全ての請求先がチェック済み（または送付なし）です。チェックした内容で freee にインポートできます。'
       : reason;
-    if (canDownload && changed) hint += '（確定後に変更ありの請求先があります。固定した内容で出します）';
+    if (canDownload && changed) hint += '（チェック後に変更ありの請求先があります。固定した内容で出します）';
     h += '<span class="bil-hint">' + esc(hint) + '</span>';
     h += '</div>';
     return h;
@@ -1485,6 +1619,8 @@
         handleAct_(b.getAttribute('data-act'), b);
       });
     });
+
+    fitPages_();   // 紙を列幅に合わせて縮小（描画のたび）
   }
 
   /** 今選ばれている請求先オブジェクトを返す。 */
@@ -1538,12 +1674,16 @@
       return;
     }
 
+    // 紙プレビューの拡大（原寸を重ねる）／閉じる
+    if (act === 'zoom')       { S.paperZoom = true;  renderData_(); return; }
+    if (act === 'zoom-close') { S.paperZoom = false; renderData_(); return; }
+
     if (act === 'rebuild')      { requestRebuild_(ym); return; }
     if (act === 'download-csv') {
       // 確定後に変更ありが残るなら、固定した内容で出すことを確認する
       if (S.status && S.status.hasChangedAfterFinalize) {
         var n = (S.status.partners || []).filter(function(p) { return p.changedAfterFinalize; }).length;
-        if (!confirm_(n + ' 社に確定後の変更があります。確定した内容で出しますか？')) return;
+        if (!confirm_(n + ' 社にチェック後の変更があります。固定した内容で出しますか？')) return;
       }
       downloadCsv_(ym);
       return;
@@ -1558,22 +1698,22 @@
 
     // 確定・対象外・解除・このままでよい
     if (act === 'finalize') {
-      if (!confirm_('請求書を確定しますか？（確定すると内容が固定されます）')) return;
-      doWrite_({ action: 'finalizeBillingInvoice', yearMonth: ym, partner: S.selected }, '請求書を確定しました。');
+      if (!confirm_('この請求書を「チェック済み」にしますか？（チェックすると内容が固定されます）')) return;
+      doWrite_({ action: 'finalizeBillingInvoice', yearMonth: ym, partner: S.selected }, 'チェック済みにしました。');
       return;
     }
     if (act === 'exclude') {
-      if (!confirm_('この請求先を「今回は出さない（対象外）」にしますか？')) return;
-      doWrite_({ action: 'excludeBillingInvoice', yearMonth: ym, partner: S.selected }, '対象外にしました。');
+      if (!confirm_('この請求先を「送付なし」にしますか？')) return;
+      doWrite_({ action: 'excludeBillingInvoice', yearMonth: ym, partner: S.selected }, '送付なしにしました。');
       return;
     }
     if (act === 'unlock') {
-      if (!confirm_('確定（または対象外）を解除しますか？')) return;
+      if (!confirm_('チェック済み（または送付なし）を解除しますか？')) return;
       doWrite_({ action: 'unlockBillingInvoice', yearMonth: ym, partner: S.selected }, '解除しました。直せます。');
       return;
     }
     if (act === 'acknowledge') {
-      doWrite_({ action: 'acknowledgeBillingChange', yearMonth: ym, partner: S.selected }, '確定後の変更を確認済みにしました。');
+      doWrite_({ action: 'acknowledgeBillingChange', yearMonth: ym, partner: S.selected }, 'チェック後の変更を確認済みにしました。');
       return;
     }
 
