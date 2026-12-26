@@ -11,9 +11,10 @@
  *
  * 画面ファイルの探索順：
  *   1. 環境変数 DISPATCHHUB_WEB_DIR（別名 DISPATCHHUB_WEB）が指すディレクトリ
- *   2. <リポジトリ直下>/web
- *   3. <リポジトリ直下>/../dispatchhub-web（隣に置かれた公開リポジトリ）
- *   4. <リポジトリ直下>（公開リポジトリは画面ファイルが直下にある。従来互換のフォールバック）
+ *   2. <リポジトリ直下>（自分の直下に画面ファイルがあれば最優先。worktree で自分の
+ *      変更を見るため。隣の dispatchhub-web より先に読む）
+ *   3. <リポジトリ直下>/web
+ *   4. <リポジトリ直下>/../dispatchhub-web（隣に置かれた公開リポジトリ）
  *
  * テスト用ブラウザ（Playwright / Chromium）の実行ファイルは環境変数で差し替えられる：
  *   DISPATCHHUB_CHROME（最優先） / PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH / CHROME_PATH
@@ -29,9 +30,9 @@ function candidateRoots() {
   const roots = [];
   const env = process.env.DISPATCHHUB_WEB_DIR || process.env.DISPATCHHUB_WEB;
   if (env) roots.push(path.resolve(env));
-  roots.push(path.join(REPO_ROOT, 'web'));
-  roots.push(path.join(REPO_ROOT, '..', 'dispatchhub-web'));
-  roots.push(REPO_ROOT);
+  roots.push(REPO_ROOT);                                      // 自リポジトリ直下を最優先
+  roots.push(path.join(REPO_ROOT, 'web'));                    // ./web
+  roots.push(path.join(REPO_ROOT, '..', 'dispatchhub-web'));  // 隣の dispatchhub-web
   return roots;
 }
 
