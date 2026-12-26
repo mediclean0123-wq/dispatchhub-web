@@ -38,17 +38,6 @@
     billing_fixed_items:     { label: '請求固定項目',       numberCols: ['数量', '金額'], boolCols: [] }
   };
 
-  // 案件 段階2：物件・請求先・オーナーの編集は「案件」タブに集約したので、
-  // ここ（マスタータブ）では重なる表を閲覧のみにする（直接の追加・編集ボタンを出さない）。
-  // GAS 側の書き込みは案件タブが使うため許可のまま＝ここはUIの導線を外すだけ。
-  var READONLY_SHEETS_ = {
-    prop_billing_master: '案件タブの物件編集',
-    partner_master:      '案件タブの請求先編集',
-    master_owners:       '案件タブ（請求先を新規登録でオーナーを追加）',
-    building_map:        '案件タブ'
-  };
-  function isReadOnly_(sheetId) { return Object.prototype.hasOwnProperty.call(READONLY_SHEETS_, sheetId); }
-
   var container_ = null;
   var callApi_   = null;
 
@@ -121,15 +110,10 @@
   function buildSectionHtml_(sheetId) {
     var cfg   = CLIENT_CONFIGS[sheetId] || {};
     var label = cfg.label || sheetId;
-    var readOnly = isReadOnly_(sheetId);
-    var roBadge = readOnly
-      ? '<span style="font-size:0.78rem;color:var(--muted);border:1px solid var(--border);border-radius:10px;padding:0.05rem 0.5rem">閲覧のみ・編集は' + esc_(READONLY_SHEETS_[sheetId]) + 'から</span>'
-      : '';
     return (
       '<div class="ms-section" id="ms-section-' + sheetId + '" style="margin-bottom:2rem">' +
         '<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.6rem;flex-wrap:wrap">' +
           '<h3 style="margin:0;font-size:0.95rem;font-weight:600">' + esc_(label) + '</h3>' +
-          roBadge +
           '<input type="text" id="ms-search-' + sheetId + '" placeholder="検索（部分一致）" ' +
             'style="padding:0.3rem 0.6rem;border:1px solid var(--border);border-radius:6px;' +
             'font-size:0.85rem;font-family:inherit;background:var(--card);min-width:160px">' +
@@ -171,7 +155,7 @@
       // 追加ボタンの表示制御
       state.serverSheets.forEach(function(s) {
         var addBtn = $sec_(s.id, 'btn-add');
-        if (addBtn) addBtn.style.display = (s.exists && s.canAdd && !isReadOnly_(s.id)) ? '' : 'none';
+        if (addBtn) addBtn.style.display = (s.exists && s.canAdd) ? '' : 'none';
       });
       loadGroup_(state.activeGroup);
     }).catch(function() {});
@@ -287,7 +271,7 @@
     for (var i = 0; i < state.serverSheets.length; i++) {
       if (state.serverSheets[i].id === sheetId) { serverSheet = state.serverSheets[i]; break; }
     }
-    var addOnly = (serverSheet && serverSheet.addOnly) || isReadOnly_(sheetId);
+    var addOnly = serverSheet && serverSheet.addOnly;
 
     var theadEl = $sec_(sheetId, 'thead');
     var tbodyEl = $sec_(sheetId, 'tbody');
@@ -337,7 +321,6 @@
   // ── 編集モーダル ───────────────────────────────────────────────────────────
 
   function editRow_(sheetId, rowNumber) {
-    if (isReadOnly_(sheetId)) return;   // 案件 段階2：ここは閲覧のみ
     var sec = state.sections[sheetId] || {};
     var row = null;
     var rows = sec.rows || [];
@@ -417,7 +400,6 @@
   // ── 追加モーダル ───────────────────────────────────────────────────────────
 
   function addRow_(sheetId) {
-    if (isReadOnly_(sheetId)) return;   // 案件 段階2：ここは閲覧のみ
     var serverSheet = null;
     for (var i = 0; i < state.serverSheets.length; i++) {
       if (state.serverSheets[i].id === sheetId) { serverSheet = state.serverSheets[i]; break; }

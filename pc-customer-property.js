@@ -519,9 +519,11 @@
 
   /**
    * masterUpdateProperty（ICalLinks）のリクエスト本文。変更が無ければ null。
-   * iCalURL を変えるときは confirmUrlChange を付ける（GAS 側が確認を要求するため）。
+   * iCalURL を変えるときは GAS 側が確認を要求するので、confirmUrlChange を呼び出し側で
+   * 明示的に true にしたときだけ付ける（＝画面で変更前後を見せて「はい」のときだけ）。
+   * 自動では付けない（間違って URL を書き換えたまま保存するのを防ぐ）。
    */
-  function buildIcalUpdateRequest_(property, ical, changes) {
+  function buildIcalUpdateRequest_(property, ical, changes, confirmUrlChange) {
     if (!property || !ical || !ical.rowNumber || !ical.rowToken) return null;
     if (!changes || !Object.keys(changes).length) return null;
     var body = {
@@ -531,8 +533,18 @@
       rowToken:             ical.rowToken,
       changes:              changes
     };
-    if (Object.prototype.hasOwnProperty.call(changes, 'iCalURL')) body.confirmUrlChange = true;
+    if (confirmUrlChange === true && Object.prototype.hasOwnProperty.call(changes, 'iCalURL')) {
+      body.confirmUrlChange = true;
+    }
     return body;
+  }
+
+  /** iCal URL を変えるかどうかの確認文（変更前・変更後を見せる）。 */
+  function icalUrlConfirmMessage_(oldUrl, newUrl) {
+    return '予約カレンダー（iCal）URL を変更します。間違えると予約の取り込み先が変わります。\n\n' +
+      '変更前：' + (oldUrl == null || oldUrl === '' ? '（空欄）' : oldUrl) + '\n' +
+      '変更後：' + (newUrl == null || newUrl === '' ? '（空欄）' : newUrl) + '\n\n' +
+      'このURLに変更してよろしいですか？';
   }
 
   // 案件の物件編集フォーム「請求」ブロックで直す物件請求マスタの列（単価＋請求先・グループ）。
@@ -569,11 +581,11 @@
    * 既存の検証済み経路（masterUpdateProperty／masterSheetUpdate／savePropertyAddress）を順に呼ぶための計画。
    * @returns {{property, icalBody, billingBody, addressBody, bodies:Array, hasChanges:boolean}}
    */
-  function planPropertySave_(d, icalForm, billingForm, addressVal) {
+  function planPropertySave_(d, icalForm, billingForm, addressVal, confirmUrlChange) {
     var property = d && d.propertyName;
     var ical = (d && d.ical) || {};
     var icalChanges = icalDiffChanges_(ical, icalForm || {});
-    var icalBody = buildIcalUpdateRequest_(property, ical, icalChanges);
+    var icalBody = buildIcalUpdateRequest_(property, ical, icalChanges, confirmUrlChange === true);
 
     var billing = (d && d.billing) || { found: false, fields: {} };
     var billingChanges = billing.found ? caseBillingDiffChanges_(billing.fields, billingForm || {}) : {};
@@ -638,6 +650,7 @@
       icalFormFromDetail_:         icalFormFromDetail_,
       icalDiffChanges_:            icalDiffChanges_,
       buildIcalUpdateRequest_:     buildIcalUpdateRequest_,
+      icalUrlConfirmMessage_:      icalUrlConfirmMessage_,
       buildAddressSaveRequest_:    buildAddressSaveRequest_,
       CASE_BILLING_SPECS_:         CASE_BILLING_SPECS_,
       caseBillingDiffChanges_:     caseBillingDiffChanges_,
@@ -1580,7 +1593,17 @@
     }
     var addr = (document.getElementById('cp-pe-address') || {}).value || '';
 
-    var plan = planPropertySave_(d, icalForm, billingForm, addr);
+    // iCal URL を変えるなら、変更前後を見せて確認する。「はい」のときだけ confirmUrlChange を付ける。
+    // キャンセルのときは保存せず、編集フォームはそのまま（入力は失わない）。
+    var icalChanges = icalDiffChanges_(d.ical || {}, icalForm);
+    var confirmUrl = false;
+    if (Object.prototype.hasOwnProperty.call(icalChanges, 'iCalURL')) {
+      var oldUrl = (d.ical && d.ical.iCalURL) || '';
+      if (!window.confirm(icalUrlConfirmMessage_(oldUrl, icalChanges.iCalURL))) return;
+      confirmUrl = true;
+    }
+
+    var plan = planPropertySave_(d, icalForm, billingForm, addr, confirmUrl);
     if (!plan.hasChanges) { closeModal_(); toast_('変更はありません'); return; }
 
     if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '保存中…'; }
