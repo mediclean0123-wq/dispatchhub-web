@@ -643,6 +643,13 @@
       // pc-admin.html の table{min-width:580px; overflow:hidden; …} が .bil-table に効かないよう打ち消す
       // （class 祖先セレクタで詳細度を上げる）。これがないと右のプレビューの表が切れる。
       '.bil-root table{min-width:0;overflow:visible;box-shadow:none;border-radius:0;background:transparent;}',
+      // 紙の中の表（fv-table）にも pc-admin の table 指定が効かないよう、詳細度を上げて明示。
+      '.bil-page .fv-table{min-width:0;overflow:visible;box-shadow:none;border-radius:0;}',
+      // pc-admin の th/td{height:36px; position:sticky}・tr:last-child td{border-bottom:none} を打ち消す。
+      // これがないと行が高くなり A4 からはみ出し、明細表の一番下の罫線が消える。
+      '.bil-root .bil-table th,.bil-root .bil-table td{height:auto;}',
+      '.bil-page .fv-table th,.bil-page .fv-table td{height:auto;position:static;}',
+      '.bil-page .fv-table tr:last-child td{border-bottom:1px solid #9aa7b4;}',
       '.bil-layout{display:flex;gap:0.8rem;align-items:flex-start;flex-wrap:wrap;}',
       '.bil-list{flex:1 1 18rem;min-width:0;overflow-x:auto;}',
       '.bil-stop{margin-bottom:0.9rem;border:2px solid var(--s-prob-fg);border-radius:8px;overflow:hidden;}',
@@ -658,29 +665,31 @@
       '.bil-toolbar{flex:0 0 auto;margin-bottom:0.4rem;}',
       '.bil-paper-tools{margin-top:0.3rem;display:flex;gap:0.5rem;align-items:center;}',
       // 紙を並べる領域：画面の高さに収め、はみ出す分はこの中だけ縦スクロール（横は出さない）。
-      '.bil-paper-area{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 11rem);background:#e9edf1;border-radius:6px;padding:0.5rem;}',
+      // 列を画面に固定し、高さを使う（definite height）。1ページは縮小してこの中に収め、複数ページは縦スクロール。
+      '.bil-paper-area{flex:1 1 auto;min-height:18rem;height:calc(100vh - 11rem);overflow-y:auto;overflow-x:hidden;background:#e9edf1;border-radius:6px;padding:0.5rem;}',
       '.bil-paper-fit{position:relative;width:100%;overflow:hidden;}',
       '.bil-pages{width:794px;transform-origin:top left;}',  // JS が transform:scale で列幅に合わせる
       // A4 ページ（固定 794×1123px）。中の文字サイズは px で固定（紙に対して一定）。
-      '.bil-page{width:794px;min-height:1123px;background:#fff;box-shadow:0 1px 6px rgba(30,60,100,0.25);border:1px solid #c9d2db;margin:0 auto 18px;box-sizing:border-box;}',
-      '.bil-page .fv-doc{padding:48px 48px 40px;font-size:13px;color:#1a1a1a;line-height:1.55;}',
-      '.fv-title{text-align:center;font-size:26px;font-weight:bold;letter-spacing:0.4em;margin-bottom:22px;}',
-      '.fv-row1{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;gap:16px;}',
+      // 固定 A4（794×1123px）。overflow:hidden で常に A4 の縦横比（はみ出す明細は複数ページに分ける）。
+      '.bil-page{width:794px;height:1123px;overflow:hidden;background:#fff;box-shadow:0 1px 6px rgba(30,60,100,0.25);border:1px solid #c9d2db;margin:0 auto 18px;box-sizing:border-box;}',
+      '.bil-page .fv-doc{padding:34px 40px 28px;font-size:13px;color:#1a1a1a;line-height:1.5;}',
+      '.fv-title{text-align:center;font-size:24px;font-weight:bold;letter-spacing:0.4em;margin-bottom:12px;}',
+      '.fv-row1{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;gap:16px;}',
       '.fv-to{max-width:55%;}',
       '.fv-to-name{font-size:17px;font-weight:bold;border-bottom:2px solid #333;padding-bottom:3px;display:inline-block;overflow-wrap:anywhere;}',
       '.fv-to-hon{font-size:15px;margin-top:2px;}',
       '.fv-issue{font-size:12px;text-align:right;color:#333;line-height:1.7;white-space:nowrap;}',
-      '.fv-row2{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px;}',
+      '.fv-row2{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:8px;}',
       '.fv-lead{font-size:13px;}',
       '.fv-subject{margin-top:6px;font-weight:bold;overflow-wrap:anywhere;}',
       '.fv-from{width:40%;min-height:72px;border:1px solid #bbb;border-radius:4px;padding:8px;font-size:11px;color:#777;background:#fafafa;}',
-      '.fv-sum{border:2px solid #333;border-radius:4px;margin:0 0 14px;max-width:340px;}',
-      '.fv-sum-r{display:flex;justify-content:space-between;gap:12px;padding:6px 12px;border-bottom:1px solid #ccc;font-size:13px;}',
+      '.fv-sum{border:2px solid #333;border-radius:4px;margin:0 0 8px;max-width:340px;}',
+      '.fv-sum-r{display:flex;justify-content:space-between;gap:12px;padding:4px 12px;border-bottom:1px solid #ccc;font-size:13px;}',
       '.fv-sum-r:last-child{border-bottom:none;}',
       '.fv-sum-grand{background:#eef3f8;font-size:16px;font-weight:bold;}',
-      '.fv-pay{font-size:12px;border:1px solid #bbb;border-radius:4px;padding:6px 10px;margin-bottom:16px;background:#fafafa;}',
+      '.fv-pay{font-size:12px;border:1px solid #bbb;border-radius:4px;padding:5px 10px;margin-bottom:10px;background:#fafafa;}',
       '.fv-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;}',
-      '.fv-table th,.fv-table td{border:1px solid #9aa7b4;padding:5px 7px;overflow-wrap:anywhere;}',
+      '.fv-table th,.fv-table td{border:1px solid #9aa7b4;padding:3px 7px;overflow-wrap:anywhere;}',
       '.fv-table th{background:#dfe7ef;text-align:center;font-weight:bold;}',
       '.fv-c-name{width:52%;}', '.fv-c-qty{width:12%;}', '.fv-c-unit{width:18%;}', '.fv-c-amt{width:18%;}',
       '.fv-table td.num{text-align:right;white-space:normal;}',
@@ -688,10 +697,10 @@
       '.fv-editable{cursor:pointer;}',
       '.fv-editable:hover td{background:#eef7ff;}',
       '.bil-edit-mark{color:var(--accent);font-size:11px;opacity:0.7;}',
-      '.fv-breakdown{margin-top:14px;margin-left:auto;max-width:300px;border:1px solid #9aa7b4;border-radius:4px;}',
+      '.fv-breakdown{margin-top:10px;margin-left:auto;max-width:300px;border:1px solid #9aa7b4;border-radius:4px;}',
       '.fv-breakdown-h{background:#dfe7ef;padding:4px 10px;font-weight:bold;font-size:12px;}',
-      '.fv-note{margin-top:14px;padding:8px 10px;border:1px dashed #bbb;border-radius:4px;font-size:12px;white-space:pre-wrap;}',
-      '.fv-pageno{text-align:center;font-size:11px;color:#666;margin-top:16px;}',
+      '.fv-note{margin-top:10px;padding:6px 10px;border:1px dashed #bbb;border-radius:4px;font-size:12px;white-space:pre-wrap;}',
+      '.fv-pageno{text-align:center;font-size:11px;color:#666;margin-top:10px;}',
       // 拡大（原寸の紙を画面中央に重ねる）
       '.bil-zoom-bg{position:fixed;inset:0;background:rgba(20,30,45,0.55);z-index:1000;}',
       '.bil-zoom{position:fixed;inset:3vh 2vw;z-index:1001;background:#e9edf1;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,0.4);}',
@@ -821,9 +830,15 @@
     if (!fit) return;
     var pages = fit.querySelector('.bil-pages');
     if (!pages) return;
+    var area = fit.parentNode;   // .bil-paper-area（高さを使う）
     var w = fit.clientWidth;
     if (!w) return;
-    var s = w / 794;
+    // 列幅と画面の高さの両方から縮小率を決める（拡大前に A4 1ページ全体がスクロールなしで見える）。
+    var availH = (area && area.clientHeight ? area.clientHeight : 0) - 18;
+    var sW = w / 794;
+    var sH = availH > 0 ? availH / 1123 : sW;
+    var s = Math.min(sW, sH);
+    if (!(s > 0)) s = sW;
     pages.style.transform = 'scale(' + s + ')';
     fit.style.height = (pages.offsetHeight * s) + 'px';
   }
@@ -1229,7 +1244,8 @@
       items.push({ kind: 'heading', heading: sec.heading });
       (sec.lines || []).forEach(function(ln) { items.push({ kind: 'line', ln: ln, heading: sec.heading }); });
     });
-    var pages = paginateItems_(items, 16, 26);
+    var ROWS_PER_PAGE = 16;   // freee の PDF のように1ページ16行（少なければ空行で埋める）
+    var pages = paginateItems_(items, ROWS_PER_PAGE, ROWS_PER_PAGE);
     var n = pages.length;
     var out = '';
     pages.forEach(function(pageItems, pi) {
@@ -1240,12 +1256,19 @@
       out += '<table class="fv-table"><thead><tr>' +
         '<th class="fv-c-name">摘要</th><th class="fv-c-qty">数量</th><th class="fv-c-unit">単価</th><th class="fv-c-amt">明細金額</th>' +
         '</tr></thead><tbody>';
+      var rowsUsed = 0;
       if (!isFirst && pageItems.length && pageItems[0].kind === 'line') {
         out += fvHeadingRow_(pageItems[0].heading, true);   // ページをまたいだ区分の続き
+        rowsUsed++;
       }
       pageItems.forEach(function(it) {
         out += (it.kind === 'heading') ? fvHeadingRow_(it.heading, false) : fvLineRow_(it.ln, editable);
+        rowsUsed++;
       });
+      // 空行で 16 行まで埋める（freee の PDF の見た目）
+      for (var e = rowsUsed; e < ROWS_PER_PAGE; e++) {
+        out += '<tr class="fv-empty"><td>&nbsp;</td><td></td><td></td><td></td></tr>';
+      }
       out += '</tbody></table>';
       if (isLast) out += renderInvoiceFoot_(g, t);
       out += '<div class="fv-pageno">' + (invCount > 1 ? (invIdx + '通目　') : '') + (pi + 1) + ' / ' + n + ' ページ</div>';
