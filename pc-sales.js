@@ -614,7 +614,10 @@
       '.bil-banner.info{background:var(--s-todo-bg);color:var(--s-todo-fg);border:1px solid var(--border);}',
       // 請求タブ全体を一段小さく。flex 項目は min-width:0 で縮められるようにし、表は幅を枠内に固定して
       // ページ・各表が横スクロールしないようにする（プレビューの税率・直す列が切れないように）。
-      '.bil-root{font-size:0.9rem;}',
+      '.bil-root{font-size:0.88rem;}',
+      // pc-admin.html の table{min-width:580px; overflow:hidden; …} が .bil-table に効かないよう打ち消す
+      // （class 祖先セレクタで詳細度を上げる）。これがないと右のプレビューの表が切れる。
+      '.bil-root table{min-width:0;overflow:visible;box-shadow:none;border-radius:0;background:transparent;}',
       '.bil-layout{display:flex;gap:0.8rem;align-items:flex-start;flex-wrap:wrap;}',
       '.bil-list{flex:1.3 1 20rem;min-width:0;overflow-x:auto;}',
       '.bil-stop{margin-bottom:0.9rem;border:2px solid var(--s-prob-fg);border-radius:8px;overflow:hidden;}',
@@ -623,19 +626,40 @@
       '.bil-stop th,.bil-stop td{border:1px solid #f3c0c0;padding:0.35rem 0.5rem;text-align:left;vertical-align:top;}',
       '.bil-stop th{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-stop td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
-      '.bil-preview{flex:1 1 18rem;min-width:0;font-size:0.82rem;overflow-x:hidden;}',
-      '.bil-preview .bil-invoice{padding:0.65rem 0.75rem;overflow:hidden;}',
-      // プレビューの表も幅を枠内に固定（税率・直す列が切れない）。品目は折り返す。
-      '.bil-preview .bil-table{font-size:0.72rem;table-layout:fixed;}',
-      '.bil-preview .bil-table th,.bil-preview .bil-table td{padding:0.2rem 0.3rem;overflow-wrap:anywhere;}',
-      '.bil-preview .bil-table th:nth-child(1),.bil-preview .bil-table td:nth-child(1){width:34%;}',
-      '.bil-preview .bil-table th:nth-child(2),.bil-preview .bil-table td:nth-child(2){width:11%;}',
-      '.bil-preview .bil-table th:nth-child(3),.bil-preview .bil-table td:nth-child(3){width:16%;}',
-      '.bil-preview .bil-table th:nth-child(4),.bil-preview .bil-table td:nth-child(4){width:16%;}',
-      '.bil-preview .bil-table th:nth-child(5),.bil-preview .bil-table td:nth-child(5){width:10%;}',
-      '.bil-preview .bil-table th:nth-child(6),.bil-preview .bil-table td:nth-child(6){width:13%;}',
-      '.bil-preview .bil-table td.num{white-space:normal;}',
-      '.bil-preview .bil-inv-subject{font-size:0.95rem;}',
+      // 右：プレビュー。紙（請求書）を縦に並べる領域だけが縦スクロールする。
+      '.bil-preview{flex:1 1 18rem;min-width:0;font-size:0.82rem;overflow:hidden;display:flex;flex-direction:column;}',
+      '.bil-prevwrap{display:flex;flex-direction:column;min-height:0;}',
+      '.bil-toolbar{flex:0 0 auto;margin-bottom:0.5rem;}',
+      // 紙を並べる領域：画面の高さに収め、はみ出す分はこの中だけを縦スクロール。
+      '.bil-paper-area{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 12rem);padding:0.25rem 0.1rem;background:#eceff3;border-radius:6px;}',
+      // 紙（A4 縦の比率）。高さは画面に収め（固定）、幅は高さ÷1.414（A4）と枠幅の小さい方。
+      // 長い請求書は紙の中だけを縦スクロール。幅が枠を超えないので横スクロールは出ない。
+      '.bil-paper{height:min(640px, calc(100vh - 13rem));width:min(100%, calc((100vh - 13rem) / 1.414), 452px);' +
+        'margin:0 auto 0.9rem;background:#fff;box-shadow:0 2px 10px rgba(30,60,100,0.22);border:1px solid #d7dde3;overflow-y:auto;overflow-x:hidden;}',
+      '.bil-paper-doc{padding:1.1rem 1.1rem 1.4rem;}',
+      '.bil-paper-title{text-align:center;font-size:1.1rem;font-weight:bold;letter-spacing:0.3em;border-bottom:2px solid #333;padding-bottom:0.3rem;margin-bottom:0.8rem;}',
+      '.bil-paper-to{font-size:0.95rem;font-weight:bold;border-bottom:1px solid #666;display:inline-block;padding:0 0.5rem 0.1rem 0;margin-bottom:0.7rem;}',
+      '.bil-paper-meta{font-size:0.75rem;color:#333;margin-bottom:0.6rem;line-height:1.5;}',
+      '.bil-paper-amount{display:flex;justify-content:space-between;align-items:baseline;background:#f1f5f9;border:1px solid #cfd8e3;border-radius:4px;padding:0.4rem 0.6rem;font-weight:bold;margin-bottom:0.8rem;}',
+      '.bil-paper-amount-v{font-size:1.15rem;}',
+      '.bil-paper-sec-h{font-weight:bold;font-size:0.76rem;color:#334;margin:0.5rem 0 0.2rem;}',
+      '.bil-paper-sec-h .mini{font-weight:normal;font-size:0.7rem;color:var(--muted);margin-left:0.3rem;}',
+      // 紙の明細表：5列（品目・数量・単価・金額・税率）。幅を枠内に固定して切れないようにする。
+      '.bil-paper-table{font-size:0.72rem;table-layout:fixed;}',
+      '.bil-paper-table th,.bil-paper-table td{padding:0.2rem 0.3rem;overflow-wrap:anywhere;border:1px solid #cfd8e3;}',
+      '.bil-paper-table th{background:#eef2f6;}',
+      '.bil-paper-table th:nth-child(1),.bil-paper-table td:nth-child(1){width:40%;}',
+      '.bil-paper-table th:nth-child(2),.bil-paper-table td:nth-child(2){width:13%;}',
+      '.bil-paper-table th:nth-child(3),.bil-paper-table td:nth-child(3){width:17%;}',
+      '.bil-paper-table th:nth-child(4),.bil-paper-table td:nth-child(4){width:18%;}',
+      '.bil-paper-table th:nth-child(5),.bil-paper-table td:nth-child(5){width:12%;}',
+      '.bil-paper-table td.num{white-space:normal;}',
+      '.bil-paper-table tr.sub td{background:#f3f6f9;font-weight:bold;}',
+      '.bil-paper-row{cursor:pointer;}',
+      '.bil-paper-row:hover td{background:#eef7ff;}',
+      '.bil-edit-mark{color:var(--accent);font-size:0.72rem;opacity:0.7;}',
+      '.bil-paper-total{display:flex;justify-content:space-between;font-weight:bold;border-top:2px solid #333;margin-top:0.6rem;padding-top:0.4rem;}',
+      '.bil-paper-note{margin-top:0.6rem;padding:0.4rem 0.5rem;background:#f7fafd;border:1px dashed #cfd8e3;border-radius:4px;font-size:0.72rem;color:#445;white-space:pre-wrap;}',
       '.bil-sec-title{font-size:0.9rem;font-weight:bold;margin:0.25rem 0 0.4rem;}',
       '.bil-filter{padding:0.2rem 0.35rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--fg);font-size:0.8rem;}',
       '.bil-table{border-collapse:collapse;width:100%;font-size:0.8rem;table-layout:auto;}',
@@ -643,12 +667,14 @@
       '.bil-table th{background:var(--th-bg);white-space:nowrap;}',
       '.bil-table td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
       // 一覧（左）：表の幅を枠内に固定（横スクロールを出さない）。列幅を決め、請求先・件名は折り返す。
+      // 明細・状態の列を狭く、その分を請求先・件名へ。行は低く（詰める）。
       '.bil-list .bil-table{table-layout:fixed;}',
-      '.bil-list .bil-table th:nth-child(1),.bil-list .bil-table td:nth-child(1){width:26%;}',
-      '.bil-list .bil-table th:nth-child(2),.bil-list .bil-table td:nth-child(2){width:30%;}',
-      '.bil-list .bil-table th:nth-child(3),.bil-list .bil-table td:nth-child(3){width:12%;}',
-      '.bil-list .bil-table th:nth-child(4),.bil-list .bil-table td:nth-child(4){width:18%;}',
-      '.bil-list .bil-table th:nth-child(5),.bil-list .bil-table td:nth-child(5){width:14%;}',
+      '.bil-list .bil-table th,.bil-list .bil-table td{padding:0.14rem 0.35rem;}',
+      '.bil-list .bil-table th:nth-child(1),.bil-list .bil-table td:nth-child(1){width:32%;}',
+      '.bil-list .bil-table th:nth-child(2),.bil-list .bil-table td:nth-child(2){width:36%;}',
+      '.bil-list .bil-table th:nth-child(3),.bil-list .bil-table td:nth-child(3){width:9%;}',
+      '.bil-list .bil-table th:nth-child(4),.bil-list .bil-table td:nth-child(4){width:14%;}',
+      '.bil-list .bil-table th:nth-child(5),.bil-list .bil-table td:nth-child(5){width:9%;}',
       '.bil-list .bil-table td:nth-child(3),.bil-list .bil-table td:nth-child(4){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
       '.bil-list .bil-table td:nth-child(5){text-align:center;overflow:hidden;}',
       '.bil-list .bil-table td,.bil-list .bil-table th{overflow-wrap:anywhere;}',
@@ -1070,17 +1096,10 @@
     // 確定／対象外は固定した内容。未確定（最終形ビュー）だけ明細を直せる。
     var editable = (S.view === 'invoice' && p.state !== '確定' && p.state !== '対象外');
 
-    var h = '<div class="bil-invoice">';
-    h += '<div class="bil-inv-subject">' + esc(p.subject || p.billingName);
-    if (p.group) h += '<span class="bil-inv-group">' + esc(p.group) + '</span>';
-    h += '</div>';
-    var meta = [];
-    meta.push('請求先：' + esc(p.billingName));
-    var due = formatDueDate_(p.dueDate);
-    if (due) meta.push('支払期日：' + esc(due));
-    h += '<div class="bil-inv-meta">' + meta.join('　/　') + '</div>';
+    var h = '<div class="bil-prevwrap">';
 
-    // 状態のバナー
+    // ── 紙の外（固定の位置）：状態のバナー＋操作ボタン＋行追加フォーム ──
+    h += '<div class="bil-toolbar">';
     if (p.state === '確定') {
       h += '<div class="bil-banner info">✓ 確定済' +
         (p.confirmedBy ? '（' + esc(p.confirmedBy) + (p.confirmedAt ? ' ' + esc(p.confirmedAt) : '') + '）' : '') +
@@ -1091,26 +1110,8 @@
     } else if (p.hasUnmatched) {
       h += renderUnmatched_(p);
     }
-
-    // 請求書が複数通ある請求先は、件名ごとに縦に並べ、通ごとの小計を出す。
-    if (p.invoiceGroups && p.invoiceGroups.length > 1) {
-      p.invoiceGroups.forEach(function(g, gi) {
-        h += '<div class="bil-inv-grp">';
-        h += '<div class="bil-inv-grp-h">請求書' + (gi + 1) + '：' + esc(g.subject || '') + '</div>';
-        (g.sections || []).forEach(function(sec) { h += renderSection_(sec, editable, p); });
-        h += '<div class="bil-grp-total">この請求書の小計：' + yen_(g.total) + '</div>';
-        h += '</div>';
-      });
-      h += '<div class="bil-total">合計（全' + p.invoiceGroups.length + '通・内税）：' + yen_(p.total) + '</div>';
-    } else {
-      (p.sections || []).forEach(function(sec) { h += renderSection_(sec, editable, p); });
-      h += '<div class="bil-total">合計（内税）：' + yen_(p.total) + '</div>';
-    }
-
-    if (p.note) h += '<div class="bil-note">備考：' + esc(p.note) + '</div>';
     if (p.over500) h += '<div class="bil-warns">⚠ 明細が freee の上限（500行）に近づいています。請求書を分けることを検討してください。</div>';
 
-    // 操作ボタン（確定モデル）
     h += '<div class="bil-actions">';
     if (p.state === '確定') {
       h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>確定を解除</button>';
@@ -1126,11 +1127,39 @@
       h += '<button class="bil-btn ghost" data-act="toggle-add-line"' + (S.busy ? ' disabled' : '') + '>' +
         (S.showAddLine ? '行の追加を閉じる' : '＋ 行を追加') + '</button>';
     }
+    if (editable) h += '<span class="bil-hint">明細の行をクリックすると直せます。</span>';
     h += '</div>';
-
     if (editable && S.showAddLine) h += renderAddLineForm_(p);
+    h += '</div>'; // toolbar
 
-    h += '</div>';
+    // ── 紙（PDF の請求書に見える）。複数通は1通1枚で縦に並べる ──
+    h += '<div class="bil-paper-area">';
+    var groups = (p.invoiceGroups && p.invoiceGroups.length) ? p.invoiceGroups
+      : [{ subject: p.subject, dueDate: p.dueDate, note: p.note, sections: p.sections || [], total: p.total }];
+    groups.forEach(function(g, gi) {
+      h += renderPaper_(p, g, editable, gi + 1, groups.length);
+    });
+    h += '</div>'; // paper-area
+
+    h += '</div>'; // prevwrap
+    return h;
+  }
+
+  /** 1通＝1枚の紙（請求書に見える）。見出し→御中→件名・期日→ご請求金額→明細表→合計→備考。 */
+  function renderPaper_(p, g, editable, idx, count) {
+    var h = '<div class="bil-paper"><div class="bil-paper-doc">';
+    h += '<div class="bil-paper-title">請求書' + (count > 1 ? '（' + idx + ' / ' + count + '）' : '') + '</div>';
+    h += '<div class="bil-paper-to">' + esc(p.billingName) + '　御中</div>';
+    var meta = '';
+    if (g.subject) meta += '<div>件名：' + esc(g.subject) + '</div>';
+    var due = formatDueDate_(g.dueDate);
+    if (due) meta += '<div>支払期日：' + esc(due) + '</div>';
+    if (meta) h += '<div class="bil-paper-meta">' + meta + '</div>';
+    h += '<div class="bil-paper-amount"><span>ご請求金額</span><span class="bil-paper-amount-v">' + yen_(g.total) + '</span></div>';
+    (g.sections || []).forEach(function(sec) { h += renderPaperSection_(sec, editable); });
+    h += '<div class="bil-paper-total"><span>合計（内税）</span><span>' + yen_(g.total) + '</span></div>';
+    if (g.note) h += '<div class="bil-paper-note">備考：' + esc(g.note) + '</div>';
+    h += '</div></div>';
     return h;
   }
 
@@ -1207,7 +1236,7 @@
   /** 明細行の編集フォーム（清掃形は 名前・日付・単価・税率／それ以外は 摘要・数量・単価・税率）。 */
   function renderLineEditForm_(ln) {
     var f = lineFormModel_(ln);
-    var h = '<tr class="bil-lineedit" id="bil-lineedit-form"><td colspan="6">';
+    var h = '<tr class="bil-lineedit" id="bil-lineedit-form"><td colspan="5">';
     h += '<div class="bil-form">';
     if (f.mode === 'cleaning') {
       var hint = f.suffix
@@ -1309,52 +1338,43 @@
     return h;
   }
 
-  function renderSection_(sec, editable, p) {
+  /** 紙の中の明細表（品目・数量・単価・金額・税率）。直せるときは行クリックで編集（直す列は無し）。 */
+  function renderPaperSection_(sec, editable) {
     var billable = !!sec.billable;
-    var h = '<div class="bil-heading">' + esc(sec.heading || '');
+    var h = '<div class="bil-paper-sec-h">' + esc(sec.heading || '（明細）');
     if (!billable) h += '<span class="mini">（表示のみ・合計に含めない）</span>';
     if (sec.note)  h += '<span class="mini">' + esc(sec.note) + '</span>';
     h += '</div>';
 
     var lines = sec.lines || [];
-    if (!lines.length) {
-      h += '<div class="bil-empty">（明細なし）</div>';
-      return h;
-    }
+    if (!lines.length) { return h + '<div class="bil-empty">（明細なし）</div>'; }
 
-    h += '<table class="bil-table"><thead><tr>' +
-      '<th>品目</th><th>数量</th><th>単価</th><th>金額</th><th>税率</th><th>' + (editable ? '直す' : '摘要') + '</th>' +
+    h += '<table class="bil-table bil-paper-table"><thead><tr>' +
+      '<th>品目</th><th>数量</th><th>単価</th><th>金額</th><th>税率</th>' +
       '</tr></thead><tbody>';
-    lines.forEach(function(ln, idx) {
-      // 右側は請求書のプレビュー（最終形）なので、明細には編集の印（［直した］）・入力者/日時・
-      // 行の色付けを出さない。直した行を元に戻す操作は「直す」フォームの中に残す（renderLineEditForm_）。
+    lines.forEach(function(ln) {
       var name = esc(ln.name || '');
       var qty = (ln.qty == null) ? '—' : esc(ln.qty) + (ln.unit ? ' ' + esc(ln.unit) : '');
-      var rowCls = ' class="bil-line"';
-      var editAttr = '';
-      var lastCell;
+      var rowAttr = ' class="bil-line"';
       if (editable) {
-        // クリックで編集フォームを開く（ident か addId を持たせる）
+        // 行クリックで編集フォームを開く（直せる印＝ペン）。
         var ds = ln.addId != null ? ' data-line-add="' + esc(ln.addId) + '"'
           : ' data-line-ident="' + esc(JSON.stringify(ln.ident || {})) + '"';
-        editAttr = ' data-act="edit-line"' + ds;
-        lastCell = '<button class="bil-mini-btn"' + editAttr + '>直す</button>';
-      } else {
-        lastCell = esc(ln.note || '');
+        rowAttr = ' class="bil-line bil-paper-row" title="クリックで直す" data-act="edit-line"' + ds;
+        name += ' <span class="bil-edit-mark">✎</span>';
       }
-      h += '<tr' + rowCls + '>' +
+      h += '<tr' + rowAttr + '>' +
         '<td>' + name + '</td>' +
         '<td class="num">' + qty + '</td>' +
         '<td class="num">' + yen_(ln.unitPrice) + '</td>' +
         '<td class="num">' + yen_(ln.amount) + '</td>' +
         '<td>' + esc(formatTaxRate_(ln.taxRate)) + '</td>' +
-        '<td>' + lastCell + '</td>' +
         '</tr>';
       if (editable && isEditingLine_(ln)) h += renderLineEditForm_(ln);
     });
     var subLabel = billable ? '小計' : '小計（合計外）';
     h += '<tr class="sub"><td colspan="3">' + subLabel + '</td>' +
-      '<td class="num">' + yen_(sectionAmount_(sec)) + '</td><td colspan="2"></td></tr>';
+      '<td class="num">' + yen_(sectionAmount_(sec)) + '</td><td></td></tr>';
     h += '</tbody></table>';
     return h;
   }
