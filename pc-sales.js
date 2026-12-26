@@ -208,6 +208,18 @@
     });
   }
 
+  /** 出力済みだが要確認の請求先（確定後に変更あり・当たらない修正・要確認）を赤枠用にまとめる。 */
+  function partnersNeedingAttention_(partners) {
+    return (partners || []).filter(function(p) {
+      return p && (p.changedAfterFinalize || p.hasUnmatched || (p.warnings && p.warnings.length));
+    }).map(function(p) {
+      var reason = p.changedAfterFinalize ? '確定後に変更あり'
+        : p.hasUnmatched ? '当たらない修正あり'
+        : '要確認';
+      return { billingName: p.billingName, reason: reason };
+    });
+  }
+
   /** 請求先の状態バッジ（一覧用・短く1行。詳しい文言はプレビューのバナーで出す）。 */
   function partnerBadge_(p) {
     p = p || {};
@@ -429,18 +441,56 @@
     });
     if (!list.length) return '';
     var h = '<div class="bil-stop">';
-    h += '<div class="sh">⚠ 請求書が作られていません（会社の都合で止めた請求先）</div>';
-    h += '<table><thead><tr><th>請求先</th><th>理由</th><th>物件</th><th>件数</th></tr></thead><tbody>';
+    h += '<div class="sh">⚠ 未出力（請求書が作られていません）</div>';
+    h += '<table><thead><tr><th>請求先</th><th>理由</th><th>物件</th><th>件数</th><th></th></tr></thead><tbody>';
     list.forEach(function(s) {
+      // 登録・修正 → 物件があればその物件、無ければ請求先（顧客）を「顧客・物件」タブで開く。
+      var kind = s.property ? 'property' : 'customer';
+      var key  = s.property ? s.property : s.billingName;
       h += '<tr>' +
         '<td>' + esc(s.billingName) + '</td>' +
         '<td>' + esc(s.reason || '') + '</td>' +
         '<td>' + esc(s.property || '') + '</td>' +
         '<td class="num">' + esc(s.count != null && s.count !== '' ? s.count : '') + '</td>' +
+        '<td><button class="bil-mini-btn" data-act="goto-custprop" data-goto-kind="' + esc(kind) +
+          '" data-goto-key="' + esc(key) + '">登録・修正</button></td>' +
         '</tr>';
     });
     h += '</tbody></table></div>';
     return h;
+  }
+
+  /**
+   * 出力済み・要確認の請求先の赤枠（確定後に変更あり・当たらない修正・要確認）。
+   * 各行の「登録・修正」で「顧客・物件」タブのその請求先を開く。無ければ何も出さない。
+   */
+  function renderAttentionBox_(partners) {
+    var list = partnersNeedingAttention_(partners);
+    if (!list.length) return '';
+    var h = '<div class="bil-stop bil-attention">';
+    h += '<div class="sh">⚠ 出力済み・要確認</div>';
+    h += '<table><thead><tr><th>請求先</th><th>状態</th><th></th></tr></thead><tbody>';
+    list.forEach(function(a) {
+      h += '<tr>' +
+        '<td>' + esc(a.billingName) + '</td>' +
+        '<td>' + esc(a.reason) + '</td>' +
+        '<td><button class="bil-mini-btn" data-act="goto-custprop" data-goto-kind="customer" data-goto-key="' +
+          esc(a.billingName) + '">登録・修正</button></td>' +
+        '</tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
+  }
+
+  /** 「顧客・物件」タブへ移り、対象の物件／請求先を開く（pc-admin.html の switchTab と連携）。 */
+  function gotoCustProp_(kind, key) {
+    if (!key) return;
+    try {
+      if (typeof window !== 'undefined' && typeof window.switchTab === 'function') window.switchTab('custprop');
+    } catch (e) { /* タブ連携が無い環境では何もしない */ }
+    if (typeof window !== 'undefined' && window.PcCustomerProperty && typeof window.PcCustomerProperty.openTarget === 'function') {
+      window.PcCustomerProperty.openTarget(kind, key);
+    }
   }
 
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
@@ -457,6 +507,7 @@
       billingStats_:           billingStats_,
       confirmedCounts_:        confirmedCounts_,
       filterPartners_:         filterPartners_,
+      partnersNeedingAttention_: partnersNeedingAttention_,
       partnerBadge_:           partnerBadge_,
       parseCleaningName_:      parseCleaningName_,
       countDays_:              countDays_,
@@ -786,6 +837,7 @@
     // 止まった請求先（会社の都合で停止＝請求書が作られていない）を上のほうに赤枠で出す。
     // 止まっていなければ何も出さない。シートが空・未生成でも崩れない。
     html += renderStopBox_((S.stops && S.stops.stops) || [], resolveYearMonth_(data, S.status));
+    html += renderAttentionBox_(data.partners || []);
 
     // 一時メッセージ（保存の結果・エラー）
     if (S.msg) html += '<div class="bil-msg ' + (S.msg.kind === 'warn' ? 'warn' : 'ok') + '">' + esc(S.msg.text) + '</div>';
@@ -1410,6 +1462,12 @@
       return;
     }
     if (act === 'busy-save') { saveBusySeason_(); return; }
+
+    // 赤枠の「登録・修正」→「顧客・物件」タブで対象を開く
+    if (act === 'goto-custprop') {
+      gotoCustProp_(btnEl.getAttribute('data-goto-kind'), btnEl.getAttribute('data-goto-key'));
+      return;
+    }
 
     if (act === 'rebuild')      { requestRebuild_(ym); return; }
     if (act === 'download-csv') {

@@ -687,6 +687,8 @@
     if (editBtn) editBtn.addEventListener('click', openPartnerEdit_);
     var editPropBtn = host.querySelector('#cp-edit-propbilling');
     if (editPropBtn) editPropBtn.addEventListener('click', openPropBillingEdit_);
+    var createPropBtn = host.querySelector('#cp-create-propbilling');
+    if (createPropBtn) createPropBtn.addEventListener('click', function() { createMissingBilling_(S.detail); });
     var fixToMaster = host.querySelector('#cp-fix-to-master');
     if (fixToMaster) fixToMaster.addEventListener('click', function() { confirmMismatchFix_('toMaster'); });
     var fixToIcal = host.querySelector('#cp-fix-to-ical');
@@ -720,7 +722,10 @@
       '<span>単価・請求</span>' +
       (canEditBilling ? '<button class="cp-editbtn" id="cp-edit-propbilling">請求先・グループを編集</button>' : '') +
       '</div>';
-    if (!canEditBilling) html += '<div class="cp-note info">物件請求マスタに行がありません。</div>';
+    if (!canEditBilling) {
+      html += '<div class="cp-note info">物件請求マスタに行がありません。' +
+        '<button class="cp-editbtn" id="cp-create-propbilling">物件請求マスタに行を作る</button></div>';
+    }
     html += rowsTable_(propBillingRows_(d));
     // 食い違い（⚠）を直す導線（両側に行があるときだけ。正本＝物件請求マスタ.請求先）
     var fix = mismatchFixView_(d);
@@ -811,6 +816,12 @@
       S.detail = { ok: false, error: '' };
       renderDetail_();
     });
+  }
+
+  /** 他タブ（請求タブの「登録・修正」）から対象を開く入口。kind='property'|'customer'。 */
+  function openTarget_(kind, key) {
+    if (!key || !S.panelEl) return;
+    if (kind === 'customer') openCustomer_(key); else openProperty_(key);
   }
 
   function openCustomer_(partner) {
@@ -1036,30 +1047,61 @@
     openCustomer_(partner);   // getCustomer を取り直して表示を更新（新しい rowToken も入る）
   }
 
+  /** 物件請求マスタに行が無い物件に、その場で1行作る（既存の masterSheetAdd を使う）。 */
+  function createMissingBilling_(d) {
+    if (!d || !d.ok || S.detailKind !== 'property' || !d.propertyName) return;
+    var name = d.propertyName;
+    var billTo = (d.ical && d.ical.billingTo) ? String(d.ical.billingTo).trim() : '';
+    var changes = { '物件名': name };
+    if (billTo) changes['請求先'] = billTo;   // ICalLinks.BillingTo を正本（物件請求マスタ）にも入れる
+    S.callApi({ action: 'masterSheetAdd', sheetId: 'prop_billing_master', changes: changes }).then(function(r) {
+      if (r && r.ok) {
+        toast_('物件請求マスタに行を作りました。単価・請求先を設定してください。');
+        loadGaps_();
+        openProperty_(name);   // 作った行を含めて開き直す
+      } else {
+        if (r && r.error === 'unauthorized' && window.showReloginPrompt) { window.showReloginPrompt(); return; }
+        alert('行の作成に失敗しました（' + ((r && r.error) || '不明') + '）。');
+      }
+    }).catch(function() { alert('通信エラー。時間をおいてお試しください。'); });
+  }
+
   // ── 物件請求マスタの編集・食い違い直し（CP-4c。モーダル・DOM）──────────────
 
-  /** 物件画面の「請求先・グループを編集」。請求先の候補（請求先マスタ名）を取ってからモーダルを開く。 */
+  /** 物件画面の「請求先・グループを編集」。請求先の候補をオーナーで絞ってからモーダルを開く。 */
   function openPropBillingEdit_() {
     var d = S.detail;
     if (!d || !d.ok || S.detailKind !== 'property') return;
     var billing = d.billing;
     if (!billing || !billing.found) return;
+    var owner = (d.ical && d.ical.owner) ? String(d.ical.owner).trim() : '';
     // 候補が取れなくても自由入力でき、警告だけ出す（通信失敗で編集を止めない）。
     S.callApi({ action: 'listCustomers', q: '' }).then(function(res) {
-      var names = (res && res.ok && res.rows) ? res.rows.map(function(r) { return r.partner; }).filter(Boolean) : [];
-      showPropBillingModal_(d.propertyName, billing, names);
+      var rows = (res && res.ok && res.rows) ? res.rows : [];
+      var allNames = rows.map(function(r) { return r.partner; }).filter(Boolean);
+      var cand = partnerCandidatesForOwner_(rows, owner).map(function(r) { return r.partner; }).filter(Boolean);
+      if (!cand.length) cand = allNames;   // オーナーで絞って0件なら全件を候補にする
+      showPropBillingModal_(d.propertyName, billing, cand, allNames, owner);
     }).catch(function() {
-      showPropBillingModal_(d.propertyName, billing, []);
+      showPropBillingModal_(d.propertyName, billing, [], [], owner);
     });
   }
 
-  function showPropBillingModal_(property, billing, partnerNames) {
+  function showPropBillingModal_(property, billing, candidateNames, allNames, owner) {
+    candidateNames = candidateNames || [];
+    allNames = (allNames && allNames.length) ? allNames : candidateNames;
     var f = billing.fields || {};
     var group   = f['請求書グループ'] == null ? '' : f['請求書グループ'];
     var partner = f['請求先'] == null ? '' : f['請求先'];
+    // 請求先が空で、オーナーの候補がちょうど1つなら自動で入れる。
+    if (!String(partner).trim() && candidateNames.length === 1) partner = candidateNames[0];
+    var ownerHint = owner
+      ? '<div class="cp-note info">オーナー「' + esc(owner) + '」の請求先候補を出しています（他の請求先も入力できます）。</div>'
+      : '';
     openModal_(
       '<h3>請求先・請求書グループの編集</h3>' +
       '<div class="cp-modal-key">物件：' + esc(property) + '（変更不可）</div>' +
+      ownerHint +
       '<div class="cp-fld">' +
         '<label for="cp-pf-group">請求書グループ</label>' +
         '<input type="text" id="cp-pf-group" value="' + esc(group) + '">' +
@@ -1068,7 +1110,7 @@
         '<label for="cp-pf-partner">請求先</label>' +
         '<input type="text" id="cp-pf-partner" list="cp-pf-partner-dl" value="' + esc(partner) + '">' +
         '<datalist id="cp-pf-partner-dl">' +
-          partnerNames.map(function(n) { return '<option value="' + esc(n) + '"></option>'; }).join('') +
+          candidateNames.map(function(n) { return '<option value="' + esc(n) + '"></option>'; }).join('') +
         '</datalist>' +
         '<div class="cp-fld-warn" id="cp-pf-warn" style="display:none;"></div>' +
       '</div>' +
@@ -1080,7 +1122,8 @@
     var partnerInput = document.getElementById('cp-pf-partner');
     var warnEl = document.getElementById('cp-pf-warn');
     function refreshWarn() {
-      var w = partnerNameWarning_(partnerInput.value, partnerNames);
+      // 警告は全請求先（allNames）に対して出す（別オーナーの既存請求先を誤警告しない）。
+      var w = partnerNameWarning_(partnerInput.value, allNames);
       if (w) { warnEl.textContent = w; warnEl.style.display = 'block'; }
       else { warnEl.textContent = ''; warnEl.style.display = 'none'; }
     }
@@ -1192,6 +1235,7 @@
 
   global.PcCustomerProperty = {
     mount:               mount,
+    openTarget:          openTarget_,
     _formatYen:          formatYen_,
     _propEntryRows:      propEntryRows_,
     _propBillingRows:    propBillingRows_,
