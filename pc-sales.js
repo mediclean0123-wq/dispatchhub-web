@@ -660,14 +660,16 @@
       '.bil-stop td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
       // 右：プレビュー。紙（請求書）を縦に並べる領域だけが縦スクロールする。
       // 右の列（プレビュー）は画面の約半分。紙は固定 A4（794×1123px）で組み、列幅に合わせて縮小する。
-      '.bil-preview{flex:1.1 1 24rem;min-width:0;font-size:0.82rem;overflow:hidden;display:flex;flex-direction:column;}',
-      '.bil-prevwrap{display:flex;flex-direction:column;min-height:0;}',
+      // 右の列（ボタン＋プレビュー）は画面に貼りつける（sticky）。上の固定バー（前日の準備）の下で止め、
+      // 左の一覧だけが流れる。top と height は fitPages_ が実測して入れる（バーが無ければ top:0）。
+      '.bil-preview{flex:1.1 1 24rem;min-width:0;font-size:0.82rem;overflow:hidden;display:flex;flex-direction:column;position:sticky;top:0;align-self:flex-start;}',
+      '.bil-prevwrap{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;}',
       '.bil-toolbar{flex:0 0 auto;margin-bottom:0.4rem;}',
       '.bil-paper-tools{margin-top:0.3rem;display:flex;gap:0.5rem;align-items:center;}',
       // 紙を並べる領域：画面の高さに収め、はみ出す分はこの中だけ縦スクロール（横は出さない）。
       // 列を画面に固定し、高さを使う（definite height）。1ページは縮小してこの中に収め、複数ページは縦スクロール。
       '.bil-paper-area{flex:1 1 auto;min-height:18rem;height:calc(100vh - 11rem);overflow-y:auto;overflow-x:hidden;background:#e9edf1;border-radius:6px;padding:0.5rem;}',
-      '.bil-paper-fit{position:relative;width:100%;overflow:hidden;}',
+      '.bil-paper-fit{position:relative;width:100%;overflow:hidden;margin:0 auto;}',
       '.bil-pages{width:794px;transform-origin:top left;}',  // JS が transform:scale で列幅に合わせる
       // A4 ページ（固定 794×1123px）。中の文字サイズは px で固定（紙に対して一定）。
       // 固定 A4（794×1123px）。overflow:hidden で常に A4 の縦横比（はみ出す明細は複数ページに分ける）。
@@ -823,7 +825,29 @@
     load_();
   }
 
-  /** 紙（固定 794px）を右の列の幅に合わせて transform で縮小する。縦は紙の枠の中でスクロール。 */
+  /** 縦スクロールする祖先（= pc-admin の .main-content）を返す。無ければ .main-content を探す。 */
+  function scrollParent_(el) {
+    var n = el && el.parentNode;
+    while (n && n.nodeType === 1) {
+      var ov = (typeof getComputedStyle === 'function') ? getComputedStyle(n).overflowY : '';
+      if (ov === 'auto' || ov === 'scroll') return n;
+      n = n.parentNode;
+    }
+    return (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('.main-content') : null;
+  }
+
+  /** 上の固定バー（pc-admin の .step-nav＝前日の準備）の高さ。見つからなければ 0。 */
+  function stickyBarHeight_(scroller) {
+    if (!scroller || !scroller.querySelector) return 0;
+    var bar = scroller.querySelector('.step-nav');
+    return bar ? bar.offsetHeight : 0;
+  }
+
+  /**
+   * 紙（固定 794px）を右の列に合わせて transform で縮小し、領域の左右中央に置く。
+   * あわせて右の列（ボタン＋プレビュー）を画面に貼りつけ（sticky）、上の固定バーの下で止める。
+   * 縮小率は列幅と画面の高さの両方から決め、拡大前に A4 1ページ全体がスクロールなしで見える。
+   */
   function fitPages_() {
     if (!S.panelEl) return;
     var fit = S.panelEl.querySelector('.bil-paper-fit');
@@ -831,15 +855,27 @@
     var pages = fit.querySelector('.bil-pages');
     if (!pages) return;
     var area = fit.parentNode;   // .bil-paper-area（高さを使う）
-    var w = fit.clientWidth;
-    if (!w) return;
-    // 列幅と画面の高さの両方から縮小率を決める（拡大前に A4 1ページ全体がスクロールなしで見える）。
-    var availH = (area && area.clientHeight ? area.clientHeight : 0) - 18;
-    var sW = w / 794;
+
+    // 右の列を画面の高さに合わせて固定する（固定バーの下〜画面の下まで）。
+    var preview = S.panelEl.querySelector('.bil-preview');
+    var scroller = scrollParent_(preview);
+    if (preview && scroller) {
+      var navH = stickyBarHeight_(scroller);
+      preview.style.top = navH + 'px';
+      preview.style.height = Math.max(0, scroller.clientHeight - navH) + 'px';
+    }
+
+    // 領域の内のり（padding 0.5rem×2＝16px を引く）。fit 自身の幅には依存しない（JS が幅を上書きするため）。
+    var availW = (area && area.clientWidth ? area.clientWidth : 0) - 16;
+    if (!(availW > 0)) return;
+    var availH = (area && area.clientHeight ? area.clientHeight : 0) - 16;
+    var sW = availW / 794;
     var sH = availH > 0 ? availH / 1123 : sW;
     var s = Math.min(sW, sH);
     if (!(s > 0)) s = sW;
     pages.style.transform = 'scale(' + s + ')';
+    // 縮小後の実寸を fit に入れ、margin:0 auto で領域の左右中央に置く（高さで縮むとき左に寄らない）。
+    fit.style.width  = (794 * s) + 'px';
     fit.style.height = (pages.offsetHeight * s) + 'px';
   }
 
