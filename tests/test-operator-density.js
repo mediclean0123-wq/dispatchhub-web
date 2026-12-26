@@ -26,7 +26,7 @@ try {
   return;
 }
 
-const htmlPath = path.join(__dirname, '..', 'operator.html');
+const htmlPath = require('./_webroot').webPath('operator.html');
 const fileUrl = 'file://' + htmlPath;
 
 // 調整前（origin/main）の実測値。これより小さく・そろっていることを確かめる。
@@ -56,7 +56,7 @@ async function setupRoutes(page) {
 
   try {
     try {
-      browser = await chromium.launch({ headless: true });
+      browser = await require('./_webroot').launchChromium(chromium, { headless: true });
     } catch (e) {
       console.log('  ↷ skip（Chromium を起動できない）: ' + e.message);
       return;

@@ -12,7 +12,7 @@ const {
   statusRowClass_, sectionStats_, progressUpdatedAt_,
   buildVehicleByStaff_, groupRowsByVehicle_,
   buildTileMarks_, buildTaskCntHtml_
-} = require('../pc-admin-summary.js');
+} = require('./_webroot').webRequire('pc-admin-summary.js');
 
 let passed = 0;
 function test(name, fn) {

@@ -8,7 +8,7 @@
  */
 
 const assert = require('assert');
-const { linkifyUrls, escapeHtml } = require('../linkify.js');
+const { linkifyUrls, escapeHtml } = require('./_webroot').webRequire('linkify.js');
 
 let passed = 0;
 function test(name, fn) {

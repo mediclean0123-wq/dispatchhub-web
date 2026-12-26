@@ -12,7 +12,7 @@ const {
   buildSuggestionMap_,
   filterSuggestionsByAbsent_,
   defaultAttendance_
-} = require('../pc-assign.js');
+} = require('./_webroot').webRequire('pc-assign.js');
 
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('  ✓ ' + name); }

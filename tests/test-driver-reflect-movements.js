@@ -9,7 +9,7 @@
  */
 
 const assert = require('assert');
-const { normalizeBoard_ } = require('../driver-ops.js');
+const { normalizeBoard_ } = require('./_webroot').webRequire('driver-ops.js');
 
 let passed = 0;
 const pending = [];

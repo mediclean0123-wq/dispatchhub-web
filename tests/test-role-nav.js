@@ -20,7 +20,7 @@ const {
   buildRoleNavLinks_,
   shouldShowRoleNav_,
   canEnterPage_
-} = require('../role-nav.js');
+} = require('./_webroot').webRequire('role-nav.js');
 
 let passed = 0;
 function test(name, fn) {

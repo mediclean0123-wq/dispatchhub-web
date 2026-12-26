@@ -11,7 +11,7 @@
 const assert = require('assert');
 const {
   instructionCardLines_, mapTargetProperty_, mapUrl_, normalizeBoard_
-} = require('../driver-ops.js');
+} = require('./_webroot').webRequire('driver-ops.js');
 
 let passed = 0;
 function test(name, fn) {

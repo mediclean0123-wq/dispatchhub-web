@@ -17,9 +17,9 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const Linkify = require('../linkify.js');
-const OPS_SRC = fs.readFileSync(path.join(__dirname, '..', 'driver-ops.js'), 'utf8');
-const DRV_SRC = fs.readFileSync(path.join(__dirname, '..', 'driver.js'), 'utf8');
+const Linkify = require('./_webroot').webRequire('linkify.js');
+const OPS_SRC = fs.readFileSync(require('./_webroot').webPath('driver-ops.js'), 'utf8');
+const DRV_SRC = fs.readFileSync(require('./_webroot').webPath('driver.js'), 'utf8');
 
 let passed = 0;
 const pending = [];

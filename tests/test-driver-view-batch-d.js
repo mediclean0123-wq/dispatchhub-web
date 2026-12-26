@@ -12,8 +12,8 @@
 const assert = require('assert');
 const {
   slotLabelOf_, slotHeadText_, ROUTE_TITLE, ROUTE_EMPTY, isDiagDebug_, buildSlotView_
-} = require('../driver.js');
-const { buildTimeline_, normalizeBoard_ } = require('../driver-ops.js');
+} = require('./_webroot').webRequire('driver.js');
+const { buildTimeline_, normalizeBoard_ } = require('./_webroot').webRequire('driver-ops.js');
 
 let passed = 0;
 function test(name, fn) {

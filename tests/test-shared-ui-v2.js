@@ -26,7 +26,7 @@ function test(name, fn) {
   catch (e) { console.error('  ✗ ' + name); console.error('    ' + (e && e.stack ? e.stack : e.message)); process.exitCode = 1; }
 }
 
-const root = path.join(__dirname, '..');
+const root = require('./_webroot').webRoot();
 const css = fs.readFileSync(path.join(root, 'shared-ui.css'), 'utf8');
 
 // 「--name: value」が（空白ゆれを許して）存在するか

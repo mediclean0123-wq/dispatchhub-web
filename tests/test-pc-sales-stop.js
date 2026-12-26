@@ -7,7 +7,7 @@
 
 const assert = require('assert');
 const path   = require('path');
-const { renderStopBox_ } = require(path.join(__dirname, '../pc-sales.js'));
+const { renderStopBox_ } = require('./_webroot').webRequire('pc-sales.js');
 
 let passed = 0;
 function test(name, fn) {

@@ -17,7 +17,7 @@ const assert = require('assert');
 const {
   instructionLabel_, stateLabel_, stateKeyFromWire_, stateWireFromKey_,
   isLinenDelivery_, displayStateKey_, buttonStates_, buildTimeline_, mapUrl_
-} = require('../driver-ops.js');
+} = require('./_webroot').webRequire('driver-ops.js');
 
 let passed = 0;
 function test(name, fn) {

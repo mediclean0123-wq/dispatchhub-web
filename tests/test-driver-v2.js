@@ -21,7 +21,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const root = path.join(__dirname, '..');
+const root = require('./_webroot').webRoot();
 const html = fs.readFileSync(path.join(root, 'driver.html'), 'utf8');
 const js = fs.readFileSync(path.join(root, 'driver.js'), 'utf8');
 const ops = fs.readFileSync(path.join(root, 'driver-ops.js'), 'utf8');

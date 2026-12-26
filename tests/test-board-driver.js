@@ -60,7 +60,7 @@ function installDom() {
 }
 // 注意：global.document はテスト実行中だけ立てる。require 時には立てない
 // （立てっぱなしだと、後続の operator テストが operator.html を評価したとき boot() が走ってしまう）。
-const OB = require(path.join(__dirname, '..', 'operator-board.js'));
+const OB = require('./_webroot').webRequire('operator-board.js');
 const REAL_API = OB.__test.getApi();   // 本物の OperatorApi（idToken テスト用。setApi より前に控える）
 
 // document/window のみ後始末する。global.fetch は他ファイル（test-operator-adapter 等）が

@@ -18,11 +18,11 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const SU = require('../shared-utils.js');
-const { ROUTE_TITLE, ROUTE_EMPTY } = require('../driver.js');
+const SU = require('./_webroot').webRequire('shared-utils.js');
+const { ROUTE_TITLE, ROUTE_EMPTY } = require('./_webroot').webRequire('driver.js');
 
-const htmlPath = path.join(__dirname, '..', 'driver.html');
-const cssPath = path.join(__dirname, '..', 'shared-ui.css');
+const htmlPath = require('./_webroot').webPath('driver.html');
+const cssPath = require('./_webroot').webPath('shared-ui.css');
 const html = fs.readFileSync(htmlPath, 'utf8');
 const css = fs.readFileSync(cssPath, 'utf8');
 

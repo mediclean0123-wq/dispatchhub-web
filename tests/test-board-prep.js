@@ -7,7 +7,7 @@
  */
 
 const assert = require('assert');
-const BP = require('../board-prep.js');
+const BP = require('./_webroot').webRequire('board-prep.js');
 
 let passed = 0;
 function test(name, fn) {

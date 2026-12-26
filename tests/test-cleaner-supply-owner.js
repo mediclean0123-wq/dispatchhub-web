@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 
 // インライン <script>（src 無し）を取り出して module.exports を得る
-const html = fs.readFileSync(path.join(__dirname, '..', 'cleaner.html'), 'utf8');
+const html = fs.readFileSync(require('./_webroot').webPath('cleaner.html'), 'utf8');
 const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
 assert.ok(m, 'インライン script が見つからない');
 const mod = { exports: {} };

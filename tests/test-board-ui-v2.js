@@ -19,7 +19,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const BOARD = fs.readFileSync(path.join(__dirname, '..', 'board.html'), 'utf8');
+const BOARD = fs.readFileSync(require('./_webroot').webPath('board.html'), 'utf8');
 const styleOpen = BOARD.indexOf('<style>');
 const styleClose = BOARD.indexOf('</style>');
 assert.ok(styleOpen >= 0 && styleClose > styleOpen, '<style> ブロックがある');
@@ -115,7 +115,7 @@ test('②は初めて開いたときだけ読み込む／切り替えで下書�
 });
 
 test('運転者未定のときの反映ブロックは operator-board.js のまま（このタスクで触っていない）', function () {
-  const OB = fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
+  const OB = fs.readFileSync(require('./_webroot').webPath('operator-board.js'), 'utf8');
   assert.ok(/function vehiclesBlockingReflect_/.test(OB), '反映ブロック（vehiclesBlockingReflect_）が残る');
 });
 

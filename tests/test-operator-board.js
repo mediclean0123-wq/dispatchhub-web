@@ -9,7 +9,7 @@
 
 const assert = require('assert');
 const path = require('path');
-const OB = require(path.join(__dirname, '..', 'operator-board.js'));
+const OB = require('./_webroot').webRequire('operator-board.js');
 
 let passed = 0;
 function test(name, fn) {

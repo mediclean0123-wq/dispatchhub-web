@@ -20,7 +20,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const root = path.join(__dirname, '..');
+const root = require('./_webroot').webRoot();
 const html = fs.readFileSync(path.join(root, 'cleaner.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'shared-ui.css'), 'utf8');
 const style = (/<style>([\s\S]*?)<\/style>/.exec(html) || [, ''])[1];

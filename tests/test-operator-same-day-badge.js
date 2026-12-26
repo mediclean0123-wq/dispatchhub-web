@@ -18,7 +18,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const root = path.join(__dirname, '..');
+const root = require('./_webroot').webRoot();
 const OB = require(path.join(root, 'operator-board.js'));
 const html = fs.readFileSync(path.join(root, 'operator.html'), 'utf8');
 

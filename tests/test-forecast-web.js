@@ -12,7 +12,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const F = require('../forecast.js');
+const F = require('./_webroot').webRequire('forecast.js');
 
 let passed = 0;
 const asyncTests = [];
@@ -234,8 +234,8 @@ test('mount：unauthorized は権限メッセージ', function () {
 console.log('\nforecast — 公開リポジトリの安全確認');
 test('forecast.js / forecast.html がページ遷移の location 書き換えを使っていない', function () {
   var needle = 'location' + '.href';   // リテラルを置かない（diff 検査の誤検知を避ける）
-  var js = fs.readFileSync(path.join(__dirname, '..', 'forecast.js'), 'utf8');
-  var html = fs.readFileSync(path.join(__dirname, '..', 'forecast.html'), 'utf8');
+  var js = fs.readFileSync(require('./_webroot').webPath('forecast.js'), 'utf8');
+  var html = fs.readFileSync(require('./_webroot').webPath('forecast.html'), 'utf8');
   assert.ok(js.indexOf(needle) < 0, 'forecast.js に ' + needle);
   assert.ok(html.indexOf(needle) < 0, 'forecast.html に ' + needle);
 });

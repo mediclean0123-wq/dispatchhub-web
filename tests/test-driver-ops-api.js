@@ -13,7 +13,7 @@ const {
   makeApi_, makeMock_, buildGetMineRequest_, buildAdvanceRequest_,
   isConflict_, conflictMessage_, errorMessage_, normalizeBoard_, buildMockResponse_,
   ADVANCE_BUTTONS, advanceOptsFromButton_, stateKeyFromWire_, loadErrorMessage_
-} = require('../driver-ops.js');
+} = require('./_webroot').webRequire('driver-ops.js');
 
 let passed = 0;
 const pending = [];

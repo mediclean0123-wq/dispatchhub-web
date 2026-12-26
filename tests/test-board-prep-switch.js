@@ -21,7 +21,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const BOARD = fs.readFileSync(path.join(__dirname, '..', 'board.html'), 'utf8');
+const BOARD = fs.readFileSync(require('./_webroot').webPath('board.html'), 'utf8');
 
 let passed = 0;
 function test(name, fn) {
@@ -272,7 +272,7 @@ function realFixture() {
 }
 
 installDom();
-const OB = require(path.join(__dirname, '..', 'operator-board.js'));
+const OB = require('./_webroot').webRequire('operator-board.js');
 
 test('onDraftChange：下書きが無いときは false、運転者を変えると true（＝未反映の印）', function () {
   var seen = [];

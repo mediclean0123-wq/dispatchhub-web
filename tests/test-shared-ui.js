@@ -15,7 +15,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const SU = require('../shared-utils.js');
+const SU = require('./_webroot').webRequire('shared-utils.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -156,7 +156,7 @@ test('空・未指定でも落ちない', function () {
 
 // ── shared-ui.css：トークンと共通クラスが実在する ─────────────────
 console.log('\nshared-ui.css（トークン・共通クラス）');
-var css = fs.readFileSync(path.join(__dirname, '..', 'shared-ui.css'), 'utf8');
+var css = fs.readFileSync(require('./_webroot').webPath('shared-ui.css'), 'utf8');
 
 test(':root に3軸の色トークンがある（状態・種類・清掃員）', function () {
   ['--st-todo', '--st-assigned', '--st-moving', '--st-arrived', '--st-done', '--st-problem']
@@ -190,7 +190,7 @@ test('状態ごとのカード装飾クラスがある', function () {
 
 // ── 公開リポジトリの衛生：社内情報を入れない ─────────────────────
 console.log('\n社内情報を含めない（公開リポジトリ）');
-var utilsSrc = fs.readFileSync(path.join(__dirname, '..', 'shared-utils.js'), 'utf8');
+var utilsSrc = fs.readFileSync(require('./_webroot').webPath('shared-utils.js'), 'utf8');
 test('物件名・住所・個人名などを直接書かない（一般名のみ）', function () {
   // ガイド §0 の約束：例は「物件A」「清掃員1」など一般名で書く。
   // 実在しそうな社内固有名（番地・電話番号・特定の氏名）を素朴に検出する。

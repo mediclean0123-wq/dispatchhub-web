@@ -22,7 +22,7 @@ try {
   return;
 }
 
-const fileUrl = 'file://' + path.join(__dirname, '..', 'operator.html');
+const fileUrl = 'file://' + require('./_webroot').webPath('operator.html');
 const MOCK_CONFIG_JS =
   'window.DISPATCH_CONFIG = { LIFF_ID: "dummy", GAS_API_URL: "https://dummy.example.com/exec" };';
 
@@ -43,7 +43,7 @@ async function openStep2(page) {
 
   try {
     try {
-      browser = await chromium.launch({ headless: true });
+      browser = await require('./_webroot').launchChromium(chromium, { headless: true });
     } catch (e) {
       console.log('  ↷ skip（Chromium を起動できない）: ' + e.message);
       return;

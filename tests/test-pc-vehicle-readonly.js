@@ -9,7 +9,7 @@
  */
 
 const assert = require('assert');
-const { summarizeVehicle_, slotsOf_, slotLabel_ } = require('../pc-vehicle.js');
+const { summarizeVehicle_, slotsOf_, slotLabel_ } = require('./_webroot').webRequire('pc-vehicle.js');
 
 let passed = 0;
 function test(name, fn) {
