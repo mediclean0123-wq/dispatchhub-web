@@ -178,20 +178,114 @@
    * @returns {{partnerCount:number, checkableCount:number, hasUnassigned:boolean, totalAmount:number}}
    */
   function billingStats_(data) {
-    var partners = (data && data.partners) || [];
-    var checkable = 0;
-    var total = 0;
+    return confirmedCounts_((data && data.partners) || []);
+  }
+
+  /** 確定モデルの集計：確定/対象外の数、要確認（確定後の変更・当たらない修正）の数、合計金額。 */
+  function confirmedCounts_(partners) {
+    partners = partners || [];
+    var confirmed = 0, attention = 0, total = 0;
     partners.forEach(function(p) {
-      if (p && p.checkable) checkable++;
+      if (p && (p.state === '確定' || p.state === '対象外')) confirmed++;
+      if (p && (p.changedAfterFinalize || p.hasUnmatched)) attention++;
       total += toNum_(p && p.total);
     });
-    var un = (data && data.unassigned) || null;
-    var hasUn = !!(un && un.lines && un.lines.length);
     return {
       partnerCount:   partners.length,
-      checkableCount: checkable,
-      hasUnassigned:  hasUn,
+      confirmedCount: confirmed,
+      attentionCount: attention,
+      hasUnassigned:  false,
       totalAmount:    total
+    };
+  }
+
+  /** 請求先の一覧／絞り込み（''＝全て、'unconfirmed'＝未確定だけ、'attention'＝要確認だけ）。 */
+  function filterPartners_(partners, mode) {
+    return (partners || []).filter(function(p) {
+      if (mode === 'unconfirmed') return !(p.state === '確定' || p.state === '対象外');
+      if (mode === 'attention')   return !!(p.changedAfterFinalize || p.hasUnmatched);
+      return true;
+    });
+  }
+
+  /** 請求先の状態バッジ（一覧・プレビュー用）。 */
+  function partnerBadge_(p) {
+    p = p || {};
+    if (p.state === '対象外') return { label: '対象外', cls: 'warn' };
+    if (p.state === '確定')   return p.changedAfterFinalize
+      ? { label: '要確認（確定後に変更）', cls: 'warn' }
+      : { label: '確定', cls: 'ok' };
+    if (p.hasUnmatched)       return { label: '要確認（当たらない修正）', cls: 'warn' };
+    return { label: '未確定', cls: 'todo' };
+  }
+
+  // ── 行編集（摘要の形を見分けて編集フォームを作る）─────────────────────────────
+
+  /**
+   * 摘要が「名前 M/d,d,…」の形か見分ける。清掃の行はこの形（例「物件P 12/5,8」）。
+   * @returns {{ok:true, base, datePart}|{ok:false}}
+   */
+  function parseCleaningName_(name) {
+    var s = String(name == null ? '' : name);
+    var m = s.match(/^(.*\S)\s+(\d{1,2}\/\d{1,2}(?:\s*,\s*\d{1,2})*)\s*$/);
+    if (!m) return { ok: false };
+    return { ok: true, base: m[1], datePart: m[2].replace(/\s+/g, '') };
+  }
+
+  /** 日付の数（＝回数）。"12/5,8,10" → 3。 */
+  function countDays_(datePart) {
+    return String(datePart || '').split(',').map(function(x) { return x.trim(); })
+      .filter(function(x) { return x !== ''; }).length;
+  }
+
+  /** 名前＋日付 → 摘要文字列（例「物件P 12/5,8」）。 */
+  function buildCleaningName_(base, datePart) {
+    return String(base || '').trim() + ' ' + String(datePart || '').replace(/\s+/g, '');
+  }
+
+  /** プレビューの1行 → 編集フォームの初期値（清掃形か、それ以外か）。 */
+  function lineFormModel_(line) {
+    line = line || {};
+    var c = parseCleaningName_(line.name);
+    if (c.ok) {
+      return { mode: 'cleaning', base: c.base, datePart: c.datePart,
+        unitPrice: line.unitPrice != null ? line.unitPrice : '', taxRate: line.taxRate || '' };
+    }
+    return { mode: 'plain', name: line.name || '', qty: line.qty != null ? line.qty : '',
+      unitPrice: line.unitPrice != null ? line.unitPrice : '', taxRate: line.taxRate || '' };
+  }
+
+  /** 編集フォーム → 調整後の値 JSON（行修正）。回数は日付の数から入れる。 */
+  function buildLineEditNewValue_(form) {
+    if (form && form.mode === 'cleaning') {
+      return { name: buildCleaningName_(form.base, form.datePart), qty: countDays_(form.datePart),
+        unitPrice: toNum_(form.unitPrice), taxRate: form.taxRate || '' };
+    }
+    return { name: String((form && form.name) || '').trim(), qty: toNum_(form && form.qty),
+      unitPrice: toNum_(form && form.unitPrice), taxRate: (form && form.taxRate) || '' };
+  }
+
+  /** 行編集 API の body を作る（画面・テスト共用）。 */
+  function lineAdjustRequest_(opts) {
+    return {
+      action: 'addBillingAdjustment', kind: opts.kind,
+      yearMonth: opts.yearMonth, partner: opts.partner,
+      origValue: JSON.stringify(opts.ident || {}),
+      newValue: JSON.stringify(opts.newValue || {})
+    };
+  }
+
+  /** 確定後の変更の中身（changeDetail）を人の読める文にする。 */
+  function lineBrief_(l) {
+    l = l || {};
+    return (l.n || '') + '（数量' + (l.q == null ? '—' : l.q) + '・単価' + formatYen_(l.u) + '・税率' + formatTaxRate_(l.t) + '）';
+  }
+  function changeDetailText_(cd) {
+    cd = cd || {};
+    return {
+      added:   (cd.added || []).map(function(l) { return '＋ ' + lineBrief_(l); }),
+      removed: (cd.removed || []).map(function(l) { return '− ' + lineBrief_(l); }),
+      changed: (cd.changed || []).map(function(c) { return (c.name || '') + '：' + lineBrief_(c.from) + ' → ' + lineBrief_(c.to); })
     };
   }
 
@@ -238,11 +332,19 @@
     // B-5d（プレビュー・CSV・作り直し）
     no_freee_csv:               '請求書（最終形）はまだ作成されていません。「請求書を作り直す」を押してください。',
     freee_csv_header_error:     'FreeeInvoiceCsv シートのヘッダーが不正です。本体の生成を確認してください。',
-    not_all_checked:            '全オーナーがチェック済みではありません。',
-    has_unchecked:              '未チェックの請求先があります。先に全てチェックしてください。',
+    not_all_checked:            '未確定の請求先があります。先に全て確定（または対象外に）してください。',
+    has_unchecked:              '未確定の請求先があります。先に全て確定してください。',
     has_unassigned:             '請求先不明（要確認）が残っています。先に直してください。',
     has_warning:                '要確認の請求先があります。先に直してください。',
-    no_partners:                '請求先がありません。'
+    no_partners:                '請求先がありません。',
+    // 確定モデル（2026-12-26）
+    has_unfinalized:            '未確定の請求先があります。先に全て確定（または対象外に）してください。',
+    locked_finalized:           '確定中は直せません。先に「確定を解除」してください。',
+    has_unmatched:              '当たらない修正があります。取り消すか直し直してから確定してください。',
+    confirm_too_large:          '確定内容が大きすぎて固定できません（明細を分けてください）。',
+    not_finalized:              'この請求先はまだ確定していません。',
+    invalid_target:             '対象の行が指定されていません。再読み込みしてください。',
+    invalid_new_value:          '入力した値が不正です。'
   };
 
   /**
@@ -262,9 +364,10 @@
    * @returns {string}
    */
   function csvDownloadReason_(status) {
-    if (!status || !status.ok) return '請求状態を確認できませんでした。再読み込みしてください。';
-    if (status.allChecked) return '';
-    return ERR_JA[status.reason] || '全オーナーがチェック済みではありません。';
+    if (!status || !status.ok) return '請求の状態を確認できませんでした。再読み込みしてください。';
+    if (status.allConfirmed) return '';
+    if (status.reason === 'no_partners') return '請求先がありません。';
+    return ERR_JA[status.reason] || '未確定の請求先があります。先に全て確定（または対象外に）してください。';
   }
 
   /**
@@ -343,6 +446,16 @@
       resolveYearMonth_:       resolveYearMonth_,
       sectionAmount_:          sectionAmount_,
       billingStats_:           billingStats_,
+      confirmedCounts_:        confirmedCounts_,
+      filterPartners_:         filterPartners_,
+      partnerBadge_:           partnerBadge_,
+      parseCleaningName_:      parseCleaningName_,
+      countDays_:              countDays_,
+      buildCleaningName_:      buildCleaningName_,
+      lineFormModel_:          lineFormModel_,
+      buildLineEditNewValue_:  buildLineEditNewValue_,
+      lineAdjustRequest_:      lineAdjustRequest_,
+      changeDetailText_:       changeDetailText_,
       csvGateReason_:          csvGateReason_,
       errJa_:                  errJa_,
       buildMasters_:           buildMasters_,
@@ -367,9 +480,12 @@
     stops:    null,     // getBillingStopList の返事（会社の都合で止めた請求先）
     selected: null,     // 選択中の請求先（billingName）
     filter:   '',       // 請求先フィルタ（'' = 全て）
+    listFilter: '',     // 一覧の絞り込み（'' = 全て / 'unconfirmed' / 'attention'）
     msg:      null,     // 画面上部の一時メッセージ {kind:'ok'|'warn', text}
-    showAdjust: false,  // 請求調整フォームの開閉
-    showAdd:    false,  // 明細を追加フォームの開閉
+    editLine: null,     // 編集中の明細 {ident|addId, form} （行をクリックで開く）
+    showAddLine: false, // 行を追加フォームの開閉（確定前の明細行追加）
+    addLineDraft: {},   // 行を追加フォームの下書き
+    showAdd:    false,  // 明細を追加（追加対応）フォームの開閉
     busy:     false,    // 書き込み中（二重送信防止）
     masters:  null,     // {items,props,partners}（明細追加フォーム用・遅延読込）
     mastersLoading: false,
@@ -450,6 +566,18 @@
       '.bil-btn:disabled{opacity:0.5;cursor:default;}',
       '.bil-btn.ghost{background:var(--card);color:var(--accent);}',
       '.bil-hint{font-size:0.78rem;color:var(--muted);}',
+      '.bil-listfilter{display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.6rem;}',
+      '.bil-badge.todo{background:var(--s-todo-bg);color:var(--s-todo-fg);}',
+      '.bil-line.edited td{background:#fff6e5;}',
+      '.bil-line.added td{background:#eaf6ec;}',
+      '.bil-flag{font-size:0.72rem;font-weight:bold;}',
+      '.bil-flag.edited{color:#b26a00;}',
+      '.bil-flag.added{color:var(--s-done-fg);}',
+      '.bil-by{display:block;font-size:0.68rem;color:var(--muted);}',
+      '.bil-mini-btn{padding:0.15rem 0.5rem;border:1px solid var(--accent);border-radius:5px;background:var(--card);color:var(--accent);cursor:pointer;font-size:0.72rem;}',
+      '.bil-chg{margin-top:0.3rem;}',
+      '.bil-chg ul{margin:0.15rem 0 0;padding-left:1.2rem;}',
+      '.bil-lineedit td{background:#f9fcfe;}',
       '.bil-csvbar{margin-top:1rem;padding:0.75rem;border:1px dashed var(--border);border-radius:8px;display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;}',
       '.bil-empty{color:var(--muted);padding:0.5rem 0;}',
       '.bil-msg{padding:0.5rem 0.75rem;border-radius:6px;margin-bottom:0.75rem;font-size:0.9rem;}',
@@ -488,11 +616,13 @@
     S.callApi    = callApi;
     S.selected   = null;
     S.filter     = '';
+    S.listFilter = '';
     S.msg        = null;
-    S.showAdjust = false;
+    S.editLine   = null;
+    S.showAddLine = false;
+    S.addLineDraft = {};
     S.showAdd    = false;
     S.busy       = false;
-    S.adjustDraft = {};
     S.addDraft    = {};
     S.masters       = null;
     S.mastersLoading = false;
@@ -547,19 +677,21 @@
     });
   }
 
-  /** getBillingCheckStatus の返事から partner→{checked,checkedBy,at} を引く map を作る */
+  /** 確定状態の map（partner→{state,confirmedBy,at,changedAfterFinalize,hasUnmatched}） */
   function checkMap_() {
     var map = {};
     var ps = (S.status && S.status.partners) || [];
     ps.forEach(function(p) {
-      map[p.partner] = { checked: !!p.checked, checkedBy: p.checkedBy || '', at: p.at || '' };
+      map[p.partner] = { state: p.state || '未', checked: !!p.checked,
+        confirmedBy: p.confirmedBy || '', at: p.at || '',
+        changedAfterFinalize: !!p.changedAfterFinalize, hasUnmatched: !!p.hasUnmatched };
     });
     return map;
   }
 
   /**
    * 書き込み API を呼び、結果メッセージを出して再読み込みする（二重送信防止つき）。
-   * opts.dirty=true の操作（調整・追加・メモ）が成功したら、最終形は作り直しが要る印を立てる。
+   * opts.dirty=true の操作（行編集・追加）が成功したら、最終形は作り直しが要る印を立てる。
    */
   function doWrite_(body, okText, opts) {
     if (S.busy) return;
@@ -569,9 +701,10 @@
     S.callApi(body).then(function(res) {
       if (res && res.ok) {
         S.msg = { kind: 'ok', text: okText };
-        S.showAdjust = false;
+        S.editLine = null;
+        S.showAddLine = false;
+        S.addLineDraft = {};
         S.showAdd = false;
-        S.adjustDraft = {};
         S.addDraft = {};
         if (opts && opts.dirty) S.dirty = true;
       } else {
@@ -590,20 +723,27 @@
     var yearMonth = resolveYearMonth_(data, S.status) || '—';
     var html = '';
 
-    // ヘッダー
-    var stats = billingStats_(data);
-    var cmap = checkMap_();
-    var checkedCount = 0;
-    (data.partners || []).forEach(function(p) { if (cmap[p.billingName] && cmap[p.billingName].checked) checkedCount++; });
+    // ヘッダー（確定 n / 全体・要確認の数・絞り込み）
+    var stats = confirmedCounts_(data.partners || []);
     html += '<div class="bil-head">';
     html += '<span class="bil-month">対象月：' + esc(yearMonth) + '</span>';
     if (data.ok) {
-      html += '<span class="bil-prog">チェック済 ' + checkedCount + ' / ' + stats.partnerCount + ' 件（チェック可 ' + stats.checkableCount + '）</span>';
-      if (S.status && S.status.allChecked) html += '<span class="bil-badge ok">全チェック済</span>';
-      if (stats.hasUnassigned) html += '<span class="bil-badge warn">請求先不明あり</span>';
+      html += '<span class="bil-prog">確定 ' + stats.confirmedCount + ' / ' + stats.partnerCount + ' 件</span>';
+      if (S.status && S.status.allConfirmed) html += '<span class="bil-badge ok">全て確定</span>';
+      if (stats.attentionCount) html += '<span class="bil-badge warn">要確認 ' + stats.attentionCount + ' 件</span>';
     }
     html += '<button class="bil-reload" id="bil-reload-btn"' + (S.busy ? ' disabled' : '') + '>再読み込み</button>';
     html += '</div>';
+
+    // 一覧の絞り込み（全て／未確定だけ／要確認だけ）
+    if (data.ok && S.view === 'invoice' && (data.partners || []).length) {
+      html += '<div class="bil-listfilter">';
+      [['', '全て'], ['unconfirmed', '未確定だけ'], ['attention', '要確認だけ']].forEach(function(f) {
+        var active = (S.listFilter === f[0]) ? ' active' : '';
+        html += '<button class="bil-vbtn' + active + '" data-act="lf-' + (f[0] || 'all') + '"' + (S.busy ? ' disabled' : '') + '>' + f[1] + '</button>';
+      });
+      html += '</div>';
+    }
 
     // プレビューの見方の切り替え（最終形／元データ）
     html += renderViewSwitch_();
@@ -675,15 +815,16 @@
     if (S.rebuilding) {
       h += '<span class="bil-hint">作成待ち…（本体が最終形を作成しています。しばらくお待ちください）</span>';
     } else if (S.dirty) {
-      h += '<span class="bil-hint" style="color:var(--s-prob-fg)">調整・追加・メモの変更は「請求書を作り直す」と最終形に反映されます。</span>';
+      h += '<span class="bil-hint" style="color:var(--s-prob-fg)">明細の修正・追加はすぐ画面に反映されます。「請求書を作り直す」は元データ（追加対応など）を本体で取り込み直すときに使います。</span>';
     } else {
-      h += '<span class="bil-hint">元データ（調整・追加）を変えたら、作り直すと最終形に反映されます。</span>';
+      h += '<span class="bil-hint">追加対応など元データを変えたら、作り直すと最終形に取り込めます。</span>';
     }
     h += '</div>';
     return h;
   }
 
   function renderInvoiceList_(partners) {
+    var shown = filterPartners_(partners, S.listFilter);
     var h = '<div class="bil-sec-title">請求書の一覧（請求先ごと）';
     h += ' <select class="bil-filter" id="bil-filter">';
     h += '<option value="">全ての請求先</option>';
@@ -696,12 +837,12 @@
     h += '<table class="bil-table"><thead><tr>' +
       '<th>請求先</th><th>件名</th><th>明細</th><th>合計(税込)</th><th>状態</th>' +
       '</tr></thead><tbody>';
-    partners.forEach(function(p) {
+    if (!shown.length) h += '<tr><td colspan="5" class="bil-empty">（絞り込みに合う請求先がありません）</td></tr>';
+    shown.forEach(function(p) {
       if (S.filter && p.billingName !== S.filter) return;
       var sel = (p.billingName === S.selected) ? ' sel' : '';
-      var status = p.checkable
-        ? '<span class="bil-badge ok">チェック可</span>'
-        : '<span class="bil-badge warn">要確認</span>';
+      var b = partnerBadge_(p);
+      var status = '<span class="bil-badge ' + b.cls + '">' + esc(b.label) + '</span>';
       if (p.over500) status += ' <span class="bil-badge warn">500行注意</span>';
       h += '<tr class="bil-row' + sel + '" data-partner="' + esc(p.billingName) + '">' +
         '<td>' + esc(p.billingName) + '</td>' +
@@ -722,6 +863,9 @@
     }
     if (!p) return '<div class="bil-empty">左の一覧から請求先を選ぶと、請求書のプレビューを表示します。</div>';
 
+    // 確定／対象外は固定した内容。未確定（最終形ビュー）だけ明細を直せる。
+    var editable = (S.view === 'invoice' && p.state !== '確定' && p.state !== '対象外');
+
     var h = '<div class="bil-invoice">';
     h += '<div class="bil-inv-subject">' + esc(p.subject || p.billingName);
     if (p.group) h += '<span class="bil-inv-group">' + esc(p.group) + '</span>';
@@ -732,8 +876,20 @@
     if (due) meta.push('支払期日：' + esc(due));
     h += '<div class="bil-inv-meta">' + meta.join('　/　') + '</div>';
 
+    // 状態のバナー
+    if (p.state === '確定') {
+      h += '<div class="bil-banner info">✓ 確定済' +
+        (p.confirmedBy ? '（' + esc(p.confirmedBy) + (p.confirmedAt ? ' ' + esc(p.confirmedAt) : '') + '）' : '') +
+        '。内容は固定されています。' + (p.fromFrozen ? '（今の請求書からは消えています）' : '') + '</div>';
+      if (p.changedAfterFinalize) h += renderChangeBox_(p);
+    } else if (p.state === '対象外') {
+      h += '<div class="bil-banner warn">今回は出さない（対象外）。CSV には含めません。</div>';
+    } else if (p.hasUnmatched) {
+      h += renderUnmatched_(p);
+    }
+
     (p.sections || []).forEach(function(sec) {
-      h += renderSection_(sec);
+      h += renderSection_(sec, editable, p);
     });
 
     h += '<div class="bil-total">合計（内税）：' + yen_(p.total) + '</div>';
@@ -741,26 +897,25 @@
     if (p.note) h += '<div class="bil-note">備考：' + esc(p.note) + '</div>';
     if (p.over500) h += '<div class="bil-warns">⚠ 明細が freee の上限（500行）に近づいています。請求書を分けることを検討してください。</div>';
 
-    var warns = (p.warnings || []);
-    if (warns.length) h += renderWarnings_(warns);
-
-    // 操作ボタン（チェック／調整）
-    var cst = checkMap_()[p.billingName] || { checked: false };
+    // 操作ボタン（確定モデル）
     h += '<div class="bil-actions">';
-    if (cst.checked) {
-      h += '<span class="bil-checked">✓ チェック済' + (cst.checkedBy ? '（' + esc(cst.checkedBy) + '）' : '') + '</span>';
-      h += '<button class="bil-btn ghost" data-act="uncheck"' + (S.busy ? ' disabled' : '') + '>チェックを取消</button>';
-    } else if (p.checkable) {
-      h += '<button class="bil-btn" data-act="check"' + (S.busy ? ' disabled' : '') + '>このオーナーをチェック済みにする</button>';
+    if (p.state === '確定') {
+      h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>確定を解除</button>';
+    } else if (p.state === '対象外') {
+      h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>対象外を解除</button>';
     } else {
-      h += '<button class="bil-btn" disabled>要確認を直すとチェックできます</button>';
+      if (p.hasUnmatched) {
+        h += '<button class="bil-btn" disabled>当たらない修正を直すと確定できます</button>';
+      } else {
+        h += '<button class="bil-btn" data-act="finalize"' + (S.busy ? ' disabled' : '') + '>この請求書を確定する</button>';
+      }
+      h += '<button class="bil-btn ghost" data-act="exclude"' + (S.busy ? ' disabled' : '') + '>今回は出さない</button>';
+      h += '<button class="bil-btn ghost" data-act="toggle-add-line"' + (S.busy ? ' disabled' : '') + '>' +
+        (S.showAddLine ? '行の追加を閉じる' : '＋ 行を追加') + '</button>';
     }
-    h += '<button class="bil-btn ghost" data-act="toggle-adjust"' + (S.busy ? ' disabled' : '') + '>' +
-      (S.showAdjust ? '請求調整を閉じる' : '請求調整を追加（除外／追加）') + '</button>';
-    h += '<button class="bil-btn ghost" data-act="add-for-partner"' + (S.busy ? ' disabled' : '') + '>この請求先に明細を追加</button>';
     h += '</div>';
 
-    if (S.showAdjust) h += renderAdjustForm_(p);
+    if (editable && S.showAddLine) h += renderAddLineForm_(p);
 
     h += '</div>';
     return h;
@@ -770,31 +925,102 @@
     return esc((obj && obj[key] != null) ? obj[key] : '');
   }
 
-  /** 請求調整フォーム（除外／追加・理由必須）。請求先・対象月はプレビューから固定。 */
-  function renderAdjustForm_(p) {
-    var ym = (S.data && S.data.yearMonth) || '';
-    var d = S.adjustDraft || {};
-    var kindAdd = (d.kind === '追加');
-    var h = '<div class="bil-form" id="bil-adjust-form">';
-    h += '<h4>請求調整を追加（' + esc(p.billingName) + ' / ' + esc(ym) + '）</h4>';
-    h += '<div class="bil-hint">元データは書き換えません。ここで積んだ「除外／追加」を、一括 CSV のときに重ねます（上書きは後段）。</div>';
-    h += '<div class="bil-form-row">';
-    h += '<div><label>種別 <span class="req">*</span></label><select id="adj-kind">' +
-      '<option value="除外"' + (kindAdd ? '' : ' selected') + '>除外（この明細を落とす）</option>' +
-      '<option value="追加"' + (kindAdd ? ' selected' : '') + '>追加（1行足す）</option></select></div>';
-    h += '<div><label>物件（PropertyName）</label><input id="adj-property" value="' + dval_(d, 'property') + '" placeholder="除外は物件か項目が必要"></div>';
-    h += '<div><label>項目（摘要／清掃・ItemCode 等）</label><input id="adj-item" value="' + dval_(d, 'item') + '" placeholder="追加は摘要として使う"></div>';
-    h += '</div>';
-    h += '<div class="bil-form-row">';
-    h += '<div><label>元の値（監査用・任意）</label><input id="adj-orig" value="' + dval_(d, 'orig') + '"></div>';
-    h += '<div><label>調整後の値（追加は金額・必須）</label><input id="adj-new" value="' + dval_(d, 'new') + '" placeholder="例 5000"></div>';
-    h += '</div>';
-    h += '<label>理由 <span class="req">*</span></label><input id="adj-reason" value="' + dval_(d, 'reason') + '" placeholder="なぜ直すか（必須）">';
+  /** 「確定後に変更あり」の中身（増えた／減った／変わった行）＋［このままでよい］［解除して直す］。 */
+  function renderChangeBox_(p) {
+    var t = changeDetailText_(p.changeDetail);
+    var h = '<div class="bil-warns"><b>要確認：確定後に変更あり</b>';
+    h += '<div class="bil-hint">固定した内容と、今の請求書が違います。固定した内容で出すか、確定を解除して直してください。</div>';
+    if (t.added.length)   { h += '<div class="bil-chg">増えた行：<ul>';   t.added.forEach(function(s) { h += '<li>' + esc(s) + '</li>'; });   h += '</ul></div>'; }
+    if (t.removed.length) { h += '<div class="bil-chg">減った行：<ul>';   t.removed.forEach(function(s) { h += '<li>' + esc(s) + '</li>'; }); h += '</ul></div>'; }
+    if (t.changed.length) { h += '<div class="bil-chg">変わった行：<ul>'; t.changed.forEach(function(s) { h += '<li>' + esc(s) + '</li>'; }); h += '</ul></div>'; }
     h += '<div class="bil-form-actions">';
-    h += '<button class="bil-btn" data-act="submit-adjust"' + (S.busy ? ' disabled' : '') + '>保存する</button>';
-    h += '<button class="bil-btn ghost" data-act="toggle-adjust">閉じる</button>';
+    h += '<button class="bil-btn" data-act="acknowledge"' + (S.busy ? ' disabled' : '') + '>このままでよい</button>';
+    h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>確定を解除して直す</button>';
     h += '</div></div>';
     return h;
+  }
+
+  /** 当たらなかった修正（元の行が変わった）の赤枠。取り消すと確定できるようになる。 */
+  function renderUnmatched_(p) {
+    var list = p.unmatched || [];
+    var h = '<div class="bil-warns"><b>当たらなかった修正（確定できません）</b>';
+    h += '<div class="bil-hint">元の行が変わったため当てられませんでした。取り消すか、直し直してください。</div><ul>';
+    list.forEach(function(u, i) {
+      h += '<li>' + esc(u.kind || '') + '：' + esc(u.name || '') +
+        '（単価' + yen_(u.unitPrice) + '・数量' + (u.qty == null ? '—' : esc(u.qty)) + '）' +
+        ' <button class="bil-btn ghost" data-act="undo-unmatched" data-um="' + i + '"' + (S.busy ? ' disabled' : '') + '>取り消す</button></li>';
+    });
+    h += '</ul></div>';
+    return h;
+  }
+
+  /** 行を追加フォーム（確定前）。どの見出しの下に足すかを選べる。 */
+  function renderAddLineForm_(p) {
+    var d = S.addLineDraft || {};
+    var headings = {};
+    (p.sections || []).forEach(function(s) { if (s.heading) headings[s.heading] = true; });
+    var hlist = Object.keys(headings);
+    var h = '<div class="bil-form" id="bil-addline-form">';
+    h += '<h4>行を追加</h4>';
+    h += '<div class="bil-hint">この請求書に明細を1行足します（元データは書き換えません）。</div>';
+    h += '<div class="bil-form-row">';
+    h += '<div><label>見出し</label><select id="al-heading"><option value="">（見出しなし）</option>';
+    hlist.forEach(function(hd) { h += '<option value="' + esc(hd) + '"' + (hd === d.heading ? ' selected' : '') + '>' + esc(hd) + '</option>'; });
+    h += '</select></div>';
+    h += '<div><label>摘要 <span class="req">*</span></label><input id="al-name" value="' + dval_(d, 'name') + '"></div>';
+    h += '</div>';
+    h += '<div class="bil-form-row">';
+    h += '<div><label>数量</label><input id="al-qty" value="' + dval_(d, 'qty') + '" placeholder="既定 1"></div>';
+    h += '<div><label>単位</label><input id="al-unit" value="' + dval_(d, 'unit') + '" placeholder="式"></div>';
+    h += '<div><label>単価</label><input id="al-unit-price" value="' + dval_(d, 'unitPrice') + '" placeholder="数字"></div>';
+    h += '<div><label>税率</label><input id="al-tax" value="' + dval_(d, 'taxRate') + '" placeholder="例 10%"></div>';
+    h += '</div>';
+    h += '<div class="bil-form-actions">';
+    h += '<button class="bil-btn" data-act="submit-add-line"' + (S.busy ? ' disabled' : '') + '>追加する</button>';
+    h += '<button class="bil-btn ghost" data-act="toggle-add-line">閉じる</button>';
+    h += '</div></div>';
+    return h;
+  }
+
+  /** 明細行の編集フォーム（清掃形は 名前・日付・単価・税率／それ以外は 摘要・数量・単価・税率）。 */
+  function renderLineEditForm_(ln) {
+    var f = lineFormModel_(ln);
+    var h = '<tr class="bil-lineedit" id="bil-lineedit-form"><td colspan="6">';
+    h += '<div class="bil-form">';
+    if (f.mode === 'cleaning') {
+      h += '<div class="bil-hint">清掃の行です。日付を直すと回数（数量）は日付の数から入ります。</div>';
+      h += '<div class="bil-form-row">';
+      h += '<div><label>名前</label><input id="le-base" value="' + esc(f.base) + '"></div>';
+      h += '<div><label>日付（例 12/5,8）</label><input id="le-date" value="' + esc(f.datePart) + '"></div>';
+      h += '<div><label>単価</label><input id="le-unit-price" value="' + esc(f.unitPrice) + '"></div>';
+      h += '<div><label>税率</label><input id="le-tax" value="' + esc(f.taxRate) + '"></div>';
+      h += '</div>';
+    } else {
+      h += '<div class="bil-form-row">';
+      h += '<div><label>摘要</label><input id="le-name" value="' + esc(f.name) + '"></div>';
+      h += '<div><label>数量</label><input id="le-qty" value="' + esc(f.qty) + '"></div>';
+      h += '<div><label>単価</label><input id="le-unit-price" value="' + esc(f.unitPrice) + '"></div>';
+      h += '<div><label>税率</label><input id="le-tax" value="' + esc(f.taxRate) + '"></div>';
+      h += '</div>';
+    }
+    h += '<input type="hidden" id="le-mode" value="' + esc(f.mode) + '">';
+    h += '<div class="bil-form-actions">';
+    h += '<button class="bil-btn" data-act="submit-line-edit"' + (S.busy ? ' disabled' : '') + '>直す</button>';
+    h += '<button class="bil-btn ghost" data-act="submit-line-delete"' + (S.busy ? ' disabled' : '') + '>行を削除</button>';
+    if (ln.flag === 'edited' || ln.flag === 'added') {
+      h += '<button class="bil-btn ghost" data-act="submit-line-undo"' + (S.busy ? ' disabled' : '') + '>元に戻す</button>';
+    }
+    h += '<button class="bil-btn ghost" data-act="close-edit">閉じる</button>';
+    h += '</div></td></tr>';
+    return h;
+  }
+
+  /** 編集中の行か判定（ident か addId で照合）。 */
+  function isEditingLine_(ln) {
+    if (!S.editLine) return false;
+    if (S.editLine.addId != null && ln.addId != null) return String(S.editLine.addId) === String(ln.addId);
+    if (S.editLine.ident && ln.ident) return JSON.stringify(S.editLine.ident) === JSON.stringify(ln.ident);
+    return false;
   }
 
   /**
@@ -857,7 +1083,14 @@
     return h;
   }
 
-  function renderSection_(sec) {
+  function flagLabel_(flag) {
+    if (flag === 'edited') return '<span class="bil-flag edited">［直した］</span>';
+    if (flag === 'added')  return '<span class="bil-flag added">［足した］</span>';
+    if (flag)              return '<span class="bil-flag">［' + esc(flag) + '］</span>';
+    return '';
+  }
+
+  function renderSection_(sec, editable, p) {
     var billable = !!sec.billable;
     var h = '<div class="bil-heading">' + esc(sec.heading || '');
     if (!billable) h += '<span class="mini">（表示のみ・合計に含めない）</span>';
@@ -871,20 +1104,32 @@
     }
 
     h += '<table class="bil-table"><thead><tr>' +
-      '<th>品目</th><th>数量</th><th>単価</th><th>金額</th><th>税率</th><th>摘要</th>' +
+      '<th>品目</th><th>数量</th><th>単価</th><th>金額</th><th>税率</th><th>' + (editable ? '直す' : '摘要') + '</th>' +
       '</tr></thead><tbody>';
-    lines.forEach(function(ln) {
-      var name = esc(ln.name || '');
-      if (ln.flag) name += ' <span class="bil-flag">［' + esc(ln.flag) + '］</span>';
+    lines.forEach(function(ln, idx) {
+      var name = esc(ln.name || '') + ' ' + flagLabel_(ln.flag);
       var qty = (ln.qty == null) ? '—' : esc(ln.qty) + (ln.unit ? ' ' + esc(ln.unit) : '');
-      h += '<tr>' +
-        '<td>' + name + '</td>' +
+      var rowCls = ln.flag ? ' class="bil-line ' + esc(ln.flag) + '"' : ' class="bil-line"';
+      var editAttr = '';
+      var lastCell;
+      if (editable) {
+        // クリックで編集フォームを開く（ident か addId を持たせる）
+        var ds = ln.addId != null ? ' data-line-add="' + esc(ln.addId) + '"'
+          : ' data-line-ident="' + esc(JSON.stringify(ln.ident || {})) + '"';
+        editAttr = ' data-act="edit-line"' + ds;
+        lastCell = '<button class="bil-mini-btn"' + editAttr + '>直す</button>';
+      } else {
+        lastCell = esc(ln.note || '');
+      }
+      h += '<tr' + rowCls + '>' +
+        '<td>' + name + (ln.editor ? '<span class="bil-by">' + esc(ln.editor) + (ln.at ? ' ' + esc(ln.at) : '') + '</span>' : '') + '</td>' +
         '<td class="num">' + qty + '</td>' +
         '<td class="num">' + yen_(ln.unitPrice) + '</td>' +
         '<td class="num">' + yen_(ln.amount) + '</td>' +
         '<td>' + esc(formatTaxRate_(ln.taxRate)) + '</td>' +
-        '<td>' + esc(ln.note || '') + '</td>' +
+        '<td>' + lastCell + '</td>' +
         '</tr>';
+      if (editable && isEditingLine_(ln)) h += renderLineEditForm_(ln);
     });
     var subLabel = billable ? '小計' : '小計（合計外）';
     h += '<tr class="sub"><td colspan="3">' + subLabel + '</td>' +
@@ -934,9 +1179,14 @@
   function renderCsvBar_(data) {
     var reason = csvDownloadReason_(S.status);
     var canDownload = (reason === '');
+    var changed = !!(S.status && S.status.hasChangedAfterFinalize);
     var h = '<div class="bil-csvbar">';
     h += '<button class="bil-btn" data-act="download-csv"' + ((canDownload && !S.busy) ? '' : ' disabled') + '>CSV をダウンロード</button>';
-    h += '<span class="bil-hint">' + esc(canDownload ? '全オーナーがチェック済みです。freee にインポートできます。' : reason) + '</span>';
+    var hint = canDownload
+      ? '全ての請求先が確定（または対象外）です。確定した内容で freee にインポートできます。'
+      : reason;
+    if (canDownload && changed) hint += '（確定後に変更ありの請求先があります。固定した内容で出します）';
+    h += '<span class="bil-hint">' + esc(hint) + '</span>';
     h += '</div>';
     return h;
   }
@@ -970,10 +1220,11 @@
     Array.prototype.forEach.call(rows, function(tr) {
       tr.addEventListener('click', function() {
         if (S.busy) return;
-        S.selected    = tr.getAttribute('data-partner');
-        S.showAdjust  = false;      // 調整フォームは請求先ごと
-        S.adjustDraft = {};
-        S.msg         = null;
+        S.selected     = tr.getAttribute('data-partner');
+        S.editLine     = null;      // 請求先ごとに閉じる
+        S.showAddLine  = false;
+        S.addLineDraft = {};
+        S.msg          = null;
         renderData_();
       });
     });
@@ -988,71 +1239,134 @@
 
     var btns = S.panelEl.querySelectorAll('[data-act]');
     Array.prototype.forEach.call(btns, function(b) {
-      b.addEventListener('click', function() { handleAct_(b.getAttribute('data-act')); });
+      b.addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        handleAct_(b.getAttribute('data-act'), b);
+      });
     });
   }
 
-  function handleAct_(act) {
-    if (S.busy && act.indexOf('toggle') !== 0 && act.indexOf('view-') !== 0) return;
+  /** 今選ばれている請求先オブジェクトを返す。 */
+  function selectedPartner_() {
+    var ps = (S.data && S.data.partners) || [];
+    for (var i = 0; i < ps.length; i++) if (ps[i].billingName === S.selected) return ps[i];
+    return null;
+  }
+
+  /** ブラウザの確認ダイアログ（テストでは window.confirm をモックできる）。 */
+  function confirm_(msg) {
+    return (typeof window !== 'undefined' && window.confirm) ? window.confirm(msg) : true;
+  }
+
+  function handleAct_(act, btnEl) {
+    if (S.busy && act.indexOf('toggle') !== 0 && act.indexOf('view-') !== 0 && act.indexOf('lf-') !== 0) return;
     // 最終形が空（no_freee_csv）のときは S.data.yearMonth が無いので、チェック状態の月で補う
-    var ym = (S.data && S.data.yearMonth) || (S.status && S.status.yearMonth) || '';
+    var ym = resolveYearMonth_(S.data, S.status) || '';
 
     if (act === 'view-invoice' || act === 'view-source') {
       var v = (act === 'view-source') ? 'source' : 'invoice';
       if (v === S.view) return;
       S.view = v;
-      S.msg = null;
+      S.msg = null; S.editLine = null; S.showAddLine = false;
       render_('<div class="bil-empty">読み込み中…</div>');
       load_();
       return;
     }
 
-    if (act === 'rebuild')      { requestRebuild_(ym); return; }
-    if (act === 'download-csv') { downloadCsv_(ym); return; }
+    if (act === 'lf-all')          { S.listFilter = '';            renderData_(); return; }
+    if (act === 'lf-unconfirmed')  { S.listFilter = 'unconfirmed'; renderData_(); return; }
+    if (act === 'lf-attention')    { S.listFilter = 'attention';   renderData_(); return; }
 
-    if (act === 'toggle-adjust') { S.showAdjust = !S.showAdjust; S.adjustDraft = {}; S.msg = null; renderData_(); return; }
-    if (act === 'toggle-add')    { S.showAdd    = !S.showAdd;    S.addDraft    = {}; S.msg = null; if (S.showAdd) loadMasters_(); renderData_(); return; }
-    if (act === 'add-for-partner') {   // プレビューの「この請求先に明細を追加」
-      S.showAdd   = true;
-      S.addDraft  = { partner: S.selected || '' };
-      S.msg       = null;
-      loadMasters_();
+    if (act === 'rebuild')      { requestRebuild_(ym); return; }
+    if (act === 'download-csv') {
+      // 確定後に変更ありが残るなら、固定した内容で出すことを確認する
+      if (S.status && S.status.hasChangedAfterFinalize) {
+        var n = (S.status.partners || []).filter(function(p) { return p.changedAfterFinalize; }).length;
+        if (!confirm_(n + ' 社に確定後の変更があります。確定した内容で出しますか？')) return;
+      }
+      downloadCsv_(ym);
+      return;
+    }
+
+    // 明細を追加（追加対応・元データ側）
+    if (act === 'toggle-add') { S.showAdd = !S.showAdd; S.addDraft = {}; S.msg = null; if (S.showAdd) loadMasters_(); renderData_(); return; }
+
+    // 行を追加（確定前の明細行追加・最終形の重ね合わせ）
+    if (act === 'toggle-add-line') { S.showAddLine = !S.showAddLine; S.addLineDraft = {}; S.editLine = null; S.msg = null; renderData_(); return; }
+    if (act === 'close-edit')      { S.editLine = null; S.msg = null; renderData_(); return; }
+
+    // 確定・対象外・解除・このままでよい
+    if (act === 'finalize') {
+      if (!confirm_('請求書を確定しますか？（確定すると内容が固定されます）')) return;
+      doWrite_({ action: 'finalizeBillingInvoice', yearMonth: ym, partner: S.selected }, '請求書を確定しました。');
+      return;
+    }
+    if (act === 'exclude') {
+      if (!confirm_('この請求先を「今回は出さない（対象外）」にしますか？')) return;
+      doWrite_({ action: 'excludeBillingInvoice', yearMonth: ym, partner: S.selected }, '対象外にしました。');
+      return;
+    }
+    if (act === 'unlock') {
+      if (!confirm_('確定（または対象外）を解除しますか？')) return;
+      doWrite_({ action: 'unlockBillingInvoice', yearMonth: ym, partner: S.selected }, '解除しました。直せます。');
+      return;
+    }
+    if (act === 'acknowledge') {
+      doWrite_({ action: 'acknowledgeBillingChange', yearMonth: ym, partner: S.selected }, '確定後の変更を確認済みにしました。');
+      return;
+    }
+
+    // 行をクリック → 編集フォームを開く
+    if (act === 'edit-line') {
+      var idAttr = btnEl && btnEl.getAttribute('data-line-ident');
+      var addAttr = btnEl && btnEl.getAttribute('data-line-add');
+      S.editLine = addAttr != null ? { addId: addAttr }
+        : { ident: idAttr ? JSON.parse(idAttr) : null };
+      S.msg = null;
       renderData_();
       return;
     }
 
-    if (act === 'check') {
-      doWrite_({ action: 'saveBillingCheck', yearMonth: ym, partner: S.selected }, 'チェック済みにしました。');
-      return;
-    }
-    if (act === 'uncheck') {
-      doWrite_({ action: 'clearBillingCheck', yearMonth: ym, partner: S.selected }, 'チェックを取り消しました。');
+    // 行の編集の送信（直す・削除・元に戻す）
+    if (act === 'submit-line-edit' || act === 'submit-line-delete' || act === 'submit-line-undo') {
+      submitLineEdit_(act, ym);
       return;
     }
 
-    if (act === 'submit-adjust') {
+    // 当たらない修正を取り消す
+    if (act === 'undo-unmatched') {
+      var p = selectedPartner_();
+      var ui = btnEl ? Number(btnEl.getAttribute('data-um')) : -1;
+      var u = p && p.unmatched && p.unmatched[ui];
+      if (!u) return;
+      var ident = { subject: p.subject, name: u.name, unitPrice: u.unitPrice, qty: u.qty, occ: u.occ };
+      doWrite_(lineAdjustRequest_({ kind: '行取消', yearMonth: ym, partner: S.selected, ident: ident }),
+        '修正を取り消しました。', { dirty: true });
+      return;
+    }
+
+    // 行を追加の送信
+    if (act === 'submit-add-line') {
       var d = {
-        kind:     val_('adj-kind') || '除外',
-        property: val_('adj-property'),
-        item:     val_('adj-item'),
-        orig:     val_('adj-orig'),
-        'new':    val_('adj-new'),
-        reason:   val_('adj-reason')
+        heading:   val_('al-heading'),
+        name:      val_('al-name'),
+        qty:       val_('al-qty'),
+        unit:      val_('al-unit'),
+        unitPrice: val_('al-unit-price'),
+        taxRate:   val_('al-tax')
       };
-      S.adjustDraft = d;
-      // 画面側の軽い確認（詳しい検証は GAS 側でも行い、日本語で返す）
-      if (!d.reason) { S.msg = { kind: 'warn', text: ERR_JA.reason_required }; renderData_(); return; }
-      if (d.kind === '除外' && !d.property && !d.item) { S.msg = { kind: 'warn', text: ERR_JA.target_required }; renderData_(); return; }
-      if (d.kind === '追加' && (!d.item || d['new'] === '')) { S.msg = { kind: 'warn', text: ERR_JA.add_fields_required }; renderData_(); return; }
-      doWrite_({
-        action: 'addBillingAdjustment', yearMonth: ym, partner: S.selected,
-        kind: d.kind, property: d.property, item: d.item,
-        origValue: d.orig, newValue: d['new'], reason: d.reason
-      }, '請求調整を保存しました（' + d.kind + '）。', { dirty: true });
-      // 下書きは doWrite_ の成功時にクリアする（サーバーエラー時は残して再入力を省く）
+      S.addLineDraft = d;
+      if (!d.name) { S.msg = { kind: 'warn', text: '摘要を入力してください。' }; renderData_(); return; }
+      var addId = 'add' + (new Date().getTime());
+      var newValue = { heading: d.heading, name: d.name,
+        qty: d.qty === '' ? 1 : toNum_(d.qty), unit: d.unit,
+        unitPrice: d.unitPrice === '' ? null : toNum_(d.unitPrice), taxRate: d.taxRate };
+      doWrite_(lineAdjustRequest_({ kind: '行追加', yearMonth: ym, partner: S.selected,
+        ident: { addId: addId }, newValue: newValue }), '行を追加しました。', { dirty: true });
       return;
     }
 
+    // 明細を追加（追加対応）の送信
     if (act === 'submit-add') {
       var a = captureAddDraft_();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date)) { S.msg = { kind: 'warn', text: ERR_JA.invalid_date }; renderData_(); return; }
@@ -1064,6 +1378,53 @@
       }, '明細（追加対応）を保存しました。', { dirty: true });
       return;
     }
+  }
+
+  /** 編集フォームの送信（行修正／行削除／行取消）。対象の ident・addId は S.editLine から。 */
+  function submitLineEdit_(act, ym) {
+    var p = selectedPartner_();
+    if (!p || !S.editLine) return;
+    // 対象の行（ident / addId）を特定
+    var target = null;
+    (p.sections || []).forEach(function(sec) {
+      (sec.lines || []).forEach(function(ln) {
+        if (S.editLine.addId != null && ln.addId != null && String(ln.addId) === String(S.editLine.addId)) target = ln;
+        else if (S.editLine.ident && ln.ident && JSON.stringify(ln.ident) === JSON.stringify(S.editLine.ident)) target = ln;
+      });
+    });
+    if (!target) { S.msg = { kind: 'warn', text: ERR_JA.invalid_target }; S.editLine = null; renderData_(); return; }
+
+    var identForReq = target.addId != null ? { addId: target.addId } : (target.ident || {});
+
+    if (act === 'submit-line-delete') {
+      // 追加した行の削除は「行取消」（追加を取り消す）、元の行は「行削除」
+      var delKind = (target.addId != null) ? '行取消' : '行削除';
+      doWrite_(lineAdjustRequest_({ kind: delKind, yearMonth: ym, partner: S.selected, ident: identForReq }),
+        '行を削除しました。', { dirty: true });
+      return;
+    }
+    if (act === 'submit-line-undo') {
+      doWrite_(lineAdjustRequest_({ kind: '行取消', yearMonth: ym, partner: S.selected, ident: identForReq }),
+        '元に戻しました。', { dirty: true });
+      return;
+    }
+    // submit-line-edit
+    var mode = val_('le-mode');
+    var form = (mode === 'cleaning')
+      ? { mode: 'cleaning', base: val_('le-base'), datePart: val_('le-date'), unitPrice: val_('le-unit-price'), taxRate: val_('le-tax') }
+      : { mode: 'plain', name: val_('le-name'), qty: val_('le-qty'), unitPrice: val_('le-unit-price'), taxRate: val_('le-tax') };
+    var newValue = buildLineEditNewValue_(form);
+    if (!newValue.name) { S.msg = { kind: 'warn', text: '摘要（名前）を入力してください。' }; renderData_(); return; }
+    // 追加した行を直す場合は、行追加として内容を更新（同じ addId・新しいものが勝つ）
+    if (target.addId != null) {
+      var nv = { heading: target.heading || '', name: newValue.name, qty: newValue.qty,
+        unit: target.unit || '', unitPrice: newValue.unitPrice, taxRate: newValue.taxRate };
+      doWrite_(lineAdjustRequest_({ kind: '行追加', yearMonth: ym, partner: S.selected,
+        ident: { addId: target.addId }, newValue: nv }), '行を直しました。', { dirty: true });
+      return;
+    }
+    doWrite_(lineAdjustRequest_({ kind: '行修正', yearMonth: ym, partner: S.selected,
+      ident: identForReq, newValue: newValue }), '行を直しました。', { dirty: true });
   }
 
   // ── 作り直し（requestBillingRebuild → getBillingRebuildStatus ポーリング）──────
@@ -1192,6 +1553,16 @@
     _resolveYearMonth:       resolveYearMonth_,
     _sectionAmount:          sectionAmount_,
     _billingStats:           billingStats_,
+    _confirmedCounts:        confirmedCounts_,
+    _filterPartners:         filterPartners_,
+    _partnerBadge:           partnerBadge_,
+    _parseCleaningName:      parseCleaningName_,
+    _countDays:              countDays_,
+    _buildCleaningName:      buildCleaningName_,
+    _lineFormModel:          lineFormModel_,
+    _buildLineEditNewValue:  buildLineEditNewValue_,
+    _lineAdjustRequest:      lineAdjustRequest_,
+    _changeDetailText:       changeDetailText_,
     _csvGateReason:          csvGateReason_,
     _errJa:                  errJa_,
     _buildMasters:           buildMasters_,
