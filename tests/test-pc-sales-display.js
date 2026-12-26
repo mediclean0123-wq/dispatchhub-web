@@ -3,7 +3,7 @@
 // 値はすべてダミー。実在の請求先名・物件名・金額・メールアドレスは使わない。
 
 const assert = require('assert');
-const m = require('../pc-sales.js');
+const m = require('./_webroot').webRequire('pc-sales.js');
 
 let passed = 0;
 function check(name, fn) {

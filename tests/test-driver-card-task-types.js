@@ -10,7 +10,7 @@
  */
 
 const assert = require('assert');
-const { cardTextView_, normalizeBoard_, buildMockResponse_ } = require('../driver-ops.js');
+const { cardTextView_, normalizeBoard_, buildMockResponse_ } = require('./_webroot').webRequire('driver-ops.js');
 
 let passed = 0;
 function test(name, fn) {

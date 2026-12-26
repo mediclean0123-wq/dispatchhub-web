@@ -11,7 +11,7 @@
 const assert = require('assert');
 const {
   slotLabelOf_, firstLinenCutoffCount_, buildSlotView_, buildDayView_, ymd_, addDays_, cleanLiffUrl_
-} = require('../driver.js');
+} = require('./_webroot').webRequire('driver.js');
 
 let passed = 0;
 function test(name, fn) {

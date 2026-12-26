@@ -12,7 +12,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const C = require('../capacity.js');
+const C = require('./_webroot').webRequire('capacity.js');
 
 let passed = 0;
 const asyncTests = [];
@@ -160,8 +160,8 @@ test('renderDetail_：赤の日は管理者で埋める案内を出す', functio
 console.log('\ncapacity — 公開リポジトリの安全確認');
 test('capacity.js / capacity.html がページ遷移の location 書き換えを使っていない', function () {
   var needle = 'location' + '.href';
-  var js = fs.readFileSync(path.join(__dirname, '..', 'capacity.js'), 'utf8');
-  var html = fs.readFileSync(path.join(__dirname, '..', 'capacity.html'), 'utf8');
+  var js = fs.readFileSync(require('./_webroot').webPath('capacity.js'), 'utf8');
+  var html = fs.readFileSync(require('./_webroot').webPath('capacity.html'), 'utf8');
   assert.ok(js.indexOf(needle) < 0, 'capacity.js に ' + needle);
   assert.ok(html.indexOf(needle) < 0, 'capacity.html に ' + needle);
 });

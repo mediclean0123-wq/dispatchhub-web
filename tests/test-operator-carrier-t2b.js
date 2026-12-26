@@ -15,12 +15,12 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
-const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
+const html = fs.readFileSync(require('./_webroot').webPath('operator.html'), 'utf8');
+const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(require('./_webroot').webPath('operator-board.js'), 'utf8');
 const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
 assert.ok(m, 'インライン script が見つからない');
 const mod = { exports: {} };
-new Function('module', 'OperatorBoard', m[1])(mod, require(path.join(__dirname, '..', 'operator-board.js')));
+new Function('module', 'OperatorBoard', m[1])(mod, require('./_webroot').webRequire('operator-board.js'));
 const A = mod.exports;
 
 let passed = 0;

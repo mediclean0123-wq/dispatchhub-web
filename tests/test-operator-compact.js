@@ -10,8 +10,8 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'operator.html'), 'utf8');
-const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(path.join(__dirname, '..', 'operator-board.js'), 'utf8');
+const html = fs.readFileSync(require('./_webroot').webPath('operator.html'), 'utf8');
+const htmlBoard = html + '\n/*--- operator-board.js（②は共通モジュールへ移設・段階3）---*/\n' + fs.readFileSync(require('./_webroot').webPath('operator-board.js'), 'utf8');
 
 let passed = 0;
 function test(name, fn) {
@@ -96,7 +96,7 @@ console.log('\nインライン script が今も読み込める（ロジック不
 test('純関数モジュールがそのまま export される', function () {
   var m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);
   var mod = { exports: {} };
-  new Function('module', 'OperatorBoard', m[1])(mod, require(path.join(__dirname, '..', 'operator-board.js')));
+  new Function('module', 'OperatorBoard', m[1])(mod, require('./_webroot').webRequire('operator-board.js'));
   ['buildVehicleTimeline_', 'buildBatchPayload_', 'buildMovePool_'].forEach(function (fn) {
     assert.strictEqual(typeof mod.exports[fn], 'function', fn);
   });

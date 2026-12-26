@@ -12,7 +12,7 @@ const {
   formatYen_, fmtVal_,
   propEntryRows_, propBillingRows_, mismatchNote_,
   custContactRows_, billingStatusView_
-} = require('../pc-customer-property.js');
+} = require('./_webroot').webRequire('pc-customer-property.js');
 
 let passed = 0;
 function test(name, fn) {

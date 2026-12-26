@@ -15,7 +15,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-function read(f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); }
+function read(f) { return fs.readFileSync(require('./_webroot').webPath(f), 'utf8'); }
 
 let passed = 0;
 function test(name, fn) {

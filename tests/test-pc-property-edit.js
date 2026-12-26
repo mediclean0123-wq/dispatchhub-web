@@ -19,7 +19,7 @@ const {
   mismatchFixView_,
   buildAlignIcalToMaster_,
   buildAlignMasterToIcal_
-} = require('../pc-customer-property.js');
+} = require('./_webroot').webRequire('pc-customer-property.js');
 
 let passed = 0;
 function test(name, fn) {

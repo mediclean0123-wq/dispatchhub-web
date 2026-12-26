@@ -12,7 +12,7 @@
  */
 
 const assert = require('assert');
-const M = require('../map.js');
+const M = require('./_webroot').webRequire('map.js');
 
 let passed = 0;
 function test(name, fn) {

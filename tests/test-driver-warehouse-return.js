@@ -18,7 +18,7 @@ const {
   returnSuccessMessage_, returnErrorMessage_,
   returnVehiclesOf_, mergeReturnVehicles_,
   normalizeBoard_, buildMockResponse_, makeMock_, makeApi_
-} = require('../driver-ops.js');
+} = require('./_webroot').webRequire('driver-ops.js');
 
 let passed = 0;
 const pending = [];

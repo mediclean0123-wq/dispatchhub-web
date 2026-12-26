@@ -8,7 +8,7 @@
  */
 
 const assert = require('assert');
-const { detectCurrentPage_, buildRoleNavLinks_ } = require('../role-nav.js');
+const { detectCurrentPage_, buildRoleNavLinks_ } = require('./_webroot').webRequire('role-nav.js');
 
 let passed = 0;
 function test(name, fn) {

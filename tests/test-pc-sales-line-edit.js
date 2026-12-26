@@ -7,7 +7,7 @@
 
 const assert = require('assert');
 const path   = require('path');
-const S = require(path.join(__dirname, '../pc-sales.js'));
+const S = require('./_webroot').webRequire('pc-sales.js');
 
 let passed = 0;
 function test(name, fn) {

@@ -15,7 +15,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const C = require('../pc-calendar.js');
+const C = require('./_webroot').webRequire('pc-calendar.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -164,7 +164,7 @@ test('addMonth_ / monthGridDays_：従来どおり', function () {
 console.log('\nschedule-week — 公開リポジトリの安全確認');
 test('pc-calendar.js がページ遷移の location 書き換えを使っていない', function () {
   var needle = 'location' + '.href';   // リテラルを置かない（diff 検査の誤検知を避ける）
-  var js = fs.readFileSync(path.join(__dirname, '..', 'pc-calendar.js'), 'utf8');
+  var js = fs.readFileSync(require('./_webroot').webPath('pc-calendar.js'), 'utf8');
   assert.ok(js.indexOf(needle) < 0, 'pc-calendar.js に ' + needle);
 });
 

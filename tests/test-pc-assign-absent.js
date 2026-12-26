@@ -17,7 +17,7 @@ const {
   readAbsentFromStorage_,
   writeAbsentToStorage_,
   attendBarFromSuggestion_
-} = require('../pc-assign.js');
+} = require('./_webroot').webRequire('pc-assign.js');
 
 let passed = 0;
 function test(name, fn) {

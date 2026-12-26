@@ -16,7 +16,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'pc-admin.html'), 'utf8');
+const html = fs.readFileSync(require('./_webroot').webPath('pc-admin.html'), 'utf8');
 const m = html.match(/pcadmin-stepper:start[^\n]*\*\/\s*([\s\S]*?)\/\*\s*pcadmin-stepper:end/);
 assert.ok(m, 'pcadmin-stepper ブロックが pc-admin.html に見つからない');
 const mod = { exports: {} };
