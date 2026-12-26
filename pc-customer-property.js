@@ -386,9 +386,53 @@
     };
   }
 
+  // ── 案件レジストリ 段階1（登録が足りない物件・請求先の新規登録）の純関数 ─────────
+
+  // getRegistryGaps の種類コード → 日本語ラベル。
+  var GAP_LABELS_ = {
+    no_billing_master:     '物件請求マスタに行が無い',
+    empty_price:           '単価が空',
+    empty_partner:         '請求先が空',
+    partner_not_in_master: '請求先が請求先マスタに無い',
+    partner_not_in_freee:  '請求先が FreeePartners に無い',
+    billing_mismatch:      'ICalLinks と物件請求マスタで請求先が違う'
+  };
+  function gapTypeLabel_(code) { return GAP_LABELS_[code] || code; }
+
+  /** getRegistryGaps の gaps 配列 → 件数と種類別の内訳。 */
+  function summarizeRegistryGaps_(gaps) {
+    gaps = gaps || [];
+    var byType = {};
+    gaps.forEach(function(g) { (g.types || []).forEach(function(t) { byType[t] = (byType[t] || 0) + 1; }); });
+    var typeList = Object.keys(GAP_LABELS_).filter(function(c) { return byType[c]; })
+      .map(function(c) { return { code: c, label: GAP_LABELS_[c], count: byType[c] }; });
+    return { total: gaps.length, byType: byType, typeList: typeList };
+  }
+
+  /** listCustomers の rows → オーナー名の一覧（重複なし・空は除く・ソート済み）。 */
+  function ownerOptionsFromCustomers_(customers) {
+    var seen = {}, out = [];
+    (customers || []).forEach(function(c) {
+      var o = String((c && c.owner) || '').trim();
+      if (o && !seen[o]) { seen[o] = true; out.push(o); }
+    });
+    out.sort();
+    return out;
+  }
+
+  /** 請求先の候補をオーナーで絞る（owner 空＝全件）。請求設定で請求先を選ぶときに使う。 */
+  function partnerCandidatesForOwner_(customers, owner) {
+    owner = String(owner || '').trim();
+    return (customers || []).filter(function(c) { return !owner || String((c && c.owner) || '').trim() === owner; });
+  }
+
   // ── Node.js テスト用エクスポート（DOM に触る前に return する）────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
+      gapTypeLabel_:             gapTypeLabel_,
+      summarizeRegistryGaps_:    summarizeRegistryGaps_,
+      ownerOptionsFromCustomers_: ownerOptionsFromCustomers_,
+      partnerCandidatesForOwner_: partnerCandidatesForOwner_,
       toNum_:            toNum_,
       formatYen_:        formatYen_,
       fmtVal_:           fmtVal_,
@@ -436,7 +480,9 @@
     detailKind: null,        // 'property' | 'customer'
     detailKey: null,         // 物件名 / 請求先名
     detail: null,
-    detailLoading: false
+    detailLoading: false,
+    gaps: null,              // getRegistryGaps の返事（登録が足りない物件）
+    gapsOpen: false          // 登録が足りない物件の一覧を開いているか
   };
 
   function injectCss_() {
@@ -508,15 +554,19 @@
         '</div>' +
         '<input class="cp-search" id="cp-search" type="search" placeholder="' +
           (S.mode === 'property' ? '物件名で検索' : '請求先・別名で検索') + '" value="' + esc(S.query) + '">' +
+        '<button class="cp-swbtn" id="cp-new-partner">＋ 請求先を新規登録</button>' +
       '</div>' +
+      '<div id="cp-gaps"></div>' +
       '<div class="cp-layout">' +
         '<div class="cp-list" id="cp-list"></div>' +
         '<div class="cp-detail" id="cp-detail"></div>' +
       '</div>';
 
-    p.querySelectorAll('.cp-swbtn').forEach(function(btn) {
+    p.querySelectorAll('.cp-swbtn[data-mode]').forEach(function(btn) {
       btn.addEventListener('click', function() { switchMode_(btn.getAttribute('data-mode')); });
     });
+    var newBtn = p.querySelector('#cp-new-partner');
+    if (newBtn) newBtn.addEventListener('click', openNewPartner_);
     var search = p.querySelector('#cp-search');
     var timer = null;
     search.addEventListener('input', function() {
@@ -525,8 +575,52 @@
       timer = setTimeout(function() { reloadList_(); }, 250);
     });
 
+    renderGapsBand_();
     renderList_();
     renderDetail_();
+  }
+
+  // ── 登録が足りない物件（getRegistryGaps）──────────────────────────────────────
+
+  function loadGaps_() {
+    S.callApi({ action: 'getRegistryGaps' }).then(function(res) {
+      S.gaps = (res && res.ok) ? res : { gaps: [] };
+      renderGapsBand_();
+    }).catch(function() {
+      S.gaps = { gaps: [] };
+      renderGapsBand_();
+    });
+  }
+
+  function renderGapsBand_() {
+    var host = S.panelEl && S.panelEl.querySelector('#cp-gaps');
+    if (!host) return;
+    if (S.gaps == null) { host.innerHTML = ''; return; }
+    var all = (S.gaps && S.gaps.gaps) || [];
+    var sum = summarizeRegistryGaps_(all);
+    if (!sum.total) {
+      host.innerHTML = '<div class="cp-note info">登録の抜けは見つかりませんでした（Active な物件）。</div>';
+      return;
+    }
+    var h = '<div class="cp-note warn"><b>登録が足りない物件：' + sum.total + ' 件</b>' +
+      ' <button class="cp-editbtn" id="cp-gaps-toggle">' + (S.gapsOpen ? '閉じる' : '一覧を見る') + '</button>' +
+      '<div style="margin-top:0.3rem;font-size:0.82rem;">' +
+      sum.typeList.map(function(t) { return esc(t.label) + ' ' + t.count; }).join(' ／ ') + '</div>';
+    if (S.gapsOpen) {
+      h += '<ul class="cp-proplist" style="margin-top:0.4rem;">';
+      all.forEach(function(g) {
+        h += '<li><span class="cp-link" data-gap-prop="' + esc(g.property) + '">' + esc(g.property) + '</span>' +
+          '<span class="cp-li-sub">' + (g.types || []).map(gapTypeLabel_).map(esc).join('・') + '</span></li>';
+      });
+      h += '</ul>';
+    }
+    h += '</div>';
+    host.innerHTML = h;
+    var tg = host.querySelector('#cp-gaps-toggle');
+    if (tg) tg.addEventListener('click', function() { S.gapsOpen = !S.gapsOpen; renderGapsBand_(); });
+    host.querySelectorAll('[data-gap-prop]').forEach(function(el) {
+      el.addEventListener('click', function() { openProperty_(el.getAttribute('data-gap-prop')); });
+    });
   }
 
   function switchMode_(mode) {
@@ -736,6 +830,86 @@
       S.detailLoading = false;
       S.detail = { ok: false, error: '' };
       renderDetail_();
+    });
+  }
+
+  // ── 請求先を新規登録（案件レジストリ 段階1。createBillingPartner）──────────────
+
+  var NEW_PARTNER_ERR_ = {
+    partner_required:        '請求先名を入力してください。',
+    partner_exists:          'その請求先は既に登録されています。',
+    owner_column_missing:    'オーナー列がありません。setupCaseRegistry を実行してください。',
+    freee_partners_not_found: 'FreeePartners シートがありません。本体の準備が必要です。',
+    master_owners_not_found: 'オーナーマスターがありません。本体の準備が必要です。',
+    partner_master_not_found: '請求先マスタがありません。本体の準備が必要です。',
+    sheet_config_error:      'シートのヘッダーが不正です。',
+    unauthorized:            '権限がありません（ADMIN のみ）。',
+    lock_timeout:            '他の保存と重なりました。少し待ってお試しください。'
+  };
+  function newPartnerErr_(r) {
+    r = r || {};
+    return NEW_PARTNER_ERR_[r.error] || ('登録に失敗しました（' + (r.error || '不明') + '）。');
+  }
+
+  /** 「請求先を新規登録」。既存オーナーの候補を取ってからモーダルを開く。 */
+  function openNewPartner_() {
+    var cached = S.lists.customer;
+    if (cached) { showNewPartnerModal_(ownerOptionsFromCustomers_(cached)); return; }
+    S.callApi({ action: 'listCustomers', q: '' }).then(function(res) {
+      var rows = (res && res.ok && res.rows) || [];
+      showNewPartnerModal_(ownerOptionsFromCustomers_(rows));
+    }).catch(function() { showNewPartnerModal_([]); });
+  }
+
+  function showNewPartnerModal_(owners) {
+    var opts = owners.map(function(o) { return '<option value="' + esc(o) + '">'; }).join('');
+    openModal_(
+      '<h3>請求先を新規登録</h3>' +
+      '<div class="cp-modal-key">請求先マスタ・FreeePartners・（新しいオーナーなら）オーナーマスターに登録します。freee 本体の取引先登録は手作業のままです。</div>' +
+      '<div class="cp-fld"><label for="cp-np-name">請求先名（必須）</label><input id="cp-np-name" type="text"></div>' +
+      '<div class="cp-fld"><label for="cp-np-owner">オーナー（運営会社）</label>' +
+        '<input id="cp-np-owner" type="text" list="cp-np-owners" placeholder="既存を選ぶか、新しく入力"><datalist id="cp-np-owners">' + opts + '</datalist></div>' +
+      '<div class="cp-fld"><label for="cp-np-group">請求書グループ（任意）</label><input id="cp-np-group" type="text"></div>' +
+      '<div class="cp-fld"><label><input id="cp-np-busy" type="checkbox" checked> 繁忙期料金を適用する</label></div>' +
+      '<div id="cp-np-msg" class="cp-fld-warn" style="display:none;"></div>' +
+      '<div class="cp-modal-foot">' +
+        '<button class="cp-btn" id="cp-np-save">登録</button>' +
+        '<button class="cp-btn ghost" id="cp-np-cancel">キャンセル</button>' +
+      '</div>'
+    );
+    document.getElementById('cp-np-cancel').addEventListener('click', closeModal_);
+    document.getElementById('cp-np-save').addEventListener('click', submitNewPartner_);
+  }
+
+  function submitNewPartner_() {
+    var name = String((document.getElementById('cp-np-name').value) || '').trim();
+    var msg = document.getElementById('cp-np-msg');
+    function showMsg(t) { msg.style.display = 'block'; msg.textContent = t; }
+    if (!name) { showMsg('請求先名を入力してください。'); return; }
+    var body = {
+      action: 'createBillingPartner',
+      partner: name,
+      owner: String((document.getElementById('cp-np-owner').value) || '').trim(),
+      group: String((document.getElementById('cp-np-group').value) || '').trim(),
+      busyApplies: !!document.getElementById('cp-np-busy').checked
+    };
+    var saveBtn = document.getElementById('cp-np-save');
+    saveBtn.disabled = true; saveBtn.textContent = '登録中…';
+    S.callApi(body).then(function(r) {
+      if (r && r.ok) {
+        closeModal_();
+        toast_('請求先を登録しました');
+        S.lists.customer = null;   // 一覧キャッシュを捨てて取り直す
+        loadGaps_();
+        openCustomer_(name);       // 顧客モードに切り替え、登録した請求先を開く
+      } else {
+        saveBtn.disabled = false; saveBtn.textContent = '登録';
+        if (r && r.error === 'unauthorized' && window.showReloginPrompt) { window.showReloginPrompt(); return; }
+        showMsg(newPartnerErr_(r));
+      }
+    }).catch(function() {
+      saveBtn.disabled = false; saveBtn.textContent = '登録';
+      showMsg('通信エラー。時間をおいてお試しください。');
     });
   }
 
@@ -1008,9 +1182,12 @@
     S.detailKey = null;
     S.detail = null;
     S.detailLoading = false;
+    S.gaps = null;
+    S.gapsOpen = false;
     injectCss_();
     render_();
     reloadList_();
+    loadGaps_();
   }
 
   global.PcCustomerProperty = {
@@ -1020,7 +1197,10 @@
     _propBillingRows:    propBillingRows_,
     _mismatchNote:       mismatchNote_,
     _custContactRows:    custContactRows_,
-    _billingStatusView:  billingStatusView_
+    _billingStatusView:  billingStatusView_,
+    _summarizeRegistryGaps:    summarizeRegistryGaps_,
+    _ownerOptionsFromCustomers: ownerOptionsFromCustomers_,
+    _partnerCandidatesForOwner: partnerCandidatesForOwner_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));

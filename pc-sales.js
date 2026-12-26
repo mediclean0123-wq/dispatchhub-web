@@ -222,14 +222,20 @@
   // ── 行編集（摘要の形を見分けて編集フォームを作る）─────────────────────────────
 
   /**
-   * 摘要が「名前 M/d,d,…」の形か見分ける。清掃の行はこの形（例「物件P 12/5,8」）。
-   * @returns {{ok:true, base, datePart}|{ok:false}}
+   * 摘要が清掃の行の形か見分ける。2つの形を受ける：
+   *  - 通常：「名前 M/d,d,…」（例「物件P 12/5,8」）
+   *  - 繁忙期料金：「名前 M/d（○○料金）」（例「物件P 12/28（年末年始料金）」。数量1・単価は割増後）
+   * 繁忙期料金の行も清掃の行として直せるよう、末尾の（…料金）は suffix に取り、日付だけ編集させる。
+   * @returns {{ok:true, base, datePart, suffix}|{ok:false}}
    */
   function parseCleaningName_(name) {
     var s = String(name == null ? '' : name);
+    // 繁忙期料金の形（末尾が全角カッコの「…料金」）を先に試す
+    var mb = s.match(/^(.*\S)\s+(\d{1,2}\/\d{1,2})\s*(（[^（）]*）)\s*$/);
+    if (mb) return { ok: true, base: mb[1], datePart: mb[2].replace(/\s+/g, ''), suffix: mb[3] };
     var m = s.match(/^(.*\S)\s+(\d{1,2}\/\d{1,2}(?:\s*,\s*\d{1,2})*)\s*$/);
     if (!m) return { ok: false };
-    return { ok: true, base: m[1], datePart: m[2].replace(/\s+/g, '') };
+    return { ok: true, base: m[1], datePart: m[2].replace(/\s+/g, ''), suffix: '' };
   }
 
   /** 日付の数（＝回数）。"12/5,8,10" → 3。 */
@@ -238,9 +244,9 @@
       .filter(function(x) { return x !== ''; }).length;
   }
 
-  /** 名前＋日付 → 摘要文字列（例「物件P 12/5,8」）。 */
-  function buildCleaningName_(base, datePart) {
-    return String(base || '').trim() + ' ' + String(datePart || '').replace(/\s+/g, '');
+  /** 名前＋日付（＋繁忙期料金の suffix）→ 摘要文字列（例「物件P 12/5,8」「物件P 12/28（年末年始料金）」）。 */
+  function buildCleaningName_(base, datePart, suffix) {
+    return String(base || '').trim() + ' ' + String(datePart || '').replace(/\s+/g, '') + (suffix ? String(suffix) : '');
   }
 
   /** プレビューの1行 → 編集フォームの初期値（清掃形か、それ以外か）。 */
@@ -248,7 +254,7 @@
     line = line || {};
     var c = parseCleaningName_(line.name);
     if (c.ok) {
-      return { mode: 'cleaning', base: c.base, datePart: c.datePart,
+      return { mode: 'cleaning', base: c.base, datePart: c.datePart, suffix: c.suffix || '',
         unitPrice: line.unitPrice != null ? line.unitPrice : '', taxRate: line.taxRate || '' };
     }
     return { mode: 'plain', name: line.name || '', qty: line.qty != null ? line.qty : '',
@@ -258,7 +264,7 @@
   /** 編集フォーム → 調整後の値 JSON（行修正）。回数は日付の数から入れる。 */
   function buildLineEditNewValue_(form) {
     if (form && form.mode === 'cleaning') {
-      return { name: buildCleaningName_(form.base, form.datePart), qty: countDays_(form.datePart),
+      return { name: buildCleaningName_(form.base, form.datePart, form.suffix), qty: countDays_(form.datePart),
         unitPrice: toNum_(form.unitPrice), taxRate: form.taxRate || '' };
     }
     return { name: String((form && form.name) || '').trim(), qty: toNum_(form && form.qty),
@@ -328,6 +334,9 @@
     item_code_required:         'ItemCode を入力してください。',
     invalid_qty:                '数量は数字で入力してください。',
     invalid_actual_cost:        '実費額は数字で入力してください。',
+    needs_setup:                '繁忙期設定がありません。setupBusySeason を実行してください。',
+    no_partners:                '請求先がありません。',
+    partner_master_not_found:   '請求先マスタがありません。本体の準備（シート作成）が必要です。',
     invalid_note:               '備考に改行は使えません。',
     // B-5d（プレビュー・CSV・作り直し）
     no_freee_csv:               '請求書（最終形）はまだ作成されていません。「請求書を作り直す」を押してください。',
@@ -493,7 +502,10 @@
     dirty:    false,    // 調整・追加のあと＝作り直すと反映される
     rebuilding: false,  // 作り直し待ち（ポーリング中）
     rebuildTimer: null, // ポーリングの setTimeout id
-    rebuildTries: 0     // ポーリング回数（上限ガード）
+    rebuildTries: 0,    // ポーリング回数（上限ガード）
+    busySeasonOpen: false,   // 繁忙期料金の設定パネルの開閉
+    busySeason: null,        // getBusySeasonSettings の返事
+    busySeasonLoading: false // 繁忙期料金の設定を読込中
   };
 
   function esc(s) {
@@ -531,24 +543,37 @@
       '.bil-banner{padding:0.5rem 0.75rem;border-radius:6px;margin-bottom:0.75rem;font-size:0.9rem;}',
       '.bil-banner.warn{background:var(--s-prob-bg);color:var(--s-prob-fg);border:1px solid #f3c0c0;}',
       '.bil-banner.info{background:var(--s-todo-bg);color:var(--s-todo-fg);border:1px solid var(--border);}',
-      '.bil-layout{display:flex;gap:0.9rem;align-items:flex-start;flex-wrap:wrap;}',
-      '.bil-list{flex:1 1 18rem;min-width:16rem;overflow-x:auto;}',
+      '.bil-layout{display:flex;gap:0.8rem;align-items:flex-start;flex-wrap:wrap;}',
+      // 左の一覧を広く、右のプレビューを小さく（文字・余白・幅）して、一覧の全列（請求先・件名・明細・
+      // 合計・状態）が横スクロールなしで見えるようにする。一覧の表は table-layout:fixed で幅を枠内に収める。
+      '.bil-list{flex:1.5 1 20rem;min-width:17rem;overflow-x:auto;}',
       '.bil-stop{margin-bottom:0.9rem;border:2px solid var(--s-prob-fg);border-radius:8px;overflow:hidden;}',
       '.bil-stop .sh{background:var(--s-prob-bg);color:var(--s-prob-fg);font-weight:bold;padding:0.5rem 0.75rem;}',
       '.bil-stop table{border-collapse:collapse;width:100%;font-size:0.85rem;}',
       '.bil-stop th,.bil-stop td{border:1px solid #f3c0c0;padding:0.35rem 0.5rem;text-align:left;vertical-align:top;}',
       '.bil-stop th{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-stop td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
-      '.bil-preview{flex:1.7 1 22rem;min-width:19rem;}',
+      '.bil-preview{flex:1 1 18rem;min-width:15rem;font-size:0.82rem;}',
+      '.bil-preview .bil-invoice{padding:0.65rem 0.75rem;}',
+      '.bil-preview .bil-table{font-size:0.72rem;}',
+      '.bil-preview .bil-table th,.bil-preview .bil-table td{padding:0.2rem 0.3rem;}',
+      '.bil-preview .bil-inv-subject{font-size:0.95rem;}',
       '.bil-sec-title{font-size:0.9rem;font-weight:bold;margin:0.25rem 0 0.4rem;}',
       '.bil-filter{padding:0.2rem 0.35rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--fg);font-size:0.8rem;}',
       '.bil-table{border-collapse:collapse;width:100%;font-size:0.8rem;table-layout:auto;}',
       '.bil-table th,.bil-table td{border:1px solid var(--border);padding:0.25rem 0.4rem;text-align:left;vertical-align:top;word-break:break-word;}',
       '.bil-table th{background:var(--th-bg);white-space:nowrap;}',
       '.bil-table td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
-      // 一覧（左）：明細・合計・状態は折り返さず、請求先・件名だけ詰める
-      '.bil-list .bil-table td:nth-child(3),.bil-list .bil-table td:nth-child(4),.bil-list .bil-table td:nth-child(5){white-space:nowrap;}',
-      '.bil-list .bil-table td:nth-child(5){text-align:center;}',
+      // 一覧（左）：表の幅を枠内に固定（横スクロールを出さない）。列幅を決め、請求先・件名は折り返す。
+      '.bil-list .bil-table{table-layout:fixed;}',
+      '.bil-list .bil-table th:nth-child(1),.bil-list .bil-table td:nth-child(1){width:26%;}',
+      '.bil-list .bil-table th:nth-child(2),.bil-list .bil-table td:nth-child(2){width:30%;}',
+      '.bil-list .bil-table th:nth-child(3),.bil-list .bil-table td:nth-child(3){width:12%;}',
+      '.bil-list .bil-table th:nth-child(4),.bil-list .bil-table td:nth-child(4){width:18%;}',
+      '.bil-list .bil-table th:nth-child(5),.bil-list .bil-table td:nth-child(5){width:14%;}',
+      '.bil-list .bil-table td:nth-child(3),.bil-list .bil-table td:nth-child(4){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.bil-list .bil-table td:nth-child(5){text-align:center;overflow:hidden;}',
+      '.bil-list .bil-table td,.bil-list .bil-table th{overflow-wrap:anywhere;}',
       '.bil-row{cursor:pointer;}',
       '.bil-row:hover td{background:#f3f8fc;}',
       '.bil-row.sel td{background:var(--band-bg);color:var(--band-fg);}',
@@ -571,17 +596,17 @@
       '.bil-hint{font-size:0.78rem;color:var(--muted);}',
       '.bil-listfilter{display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.6rem;}',
       '.bil-badge.todo{background:var(--s-todo-bg);color:var(--s-todo-fg);}',
-      '.bil-line.edited td{background:#fff6e5;}',
-      '.bil-line.added td{background:#eaf6ec;}',
       '.bil-flag{font-size:0.72rem;font-weight:bold;}',
-      '.bil-flag.edited{color:#b26a00;}',
-      '.bil-flag.added{color:var(--s-done-fg);}',
-      '.bil-by{display:block;font-size:0.68rem;color:var(--muted);}',
       '.bil-mini-btn{padding:0.15rem 0.5rem;border:1px solid var(--accent);border-radius:5px;background:var(--card);color:var(--accent);cursor:pointer;font-size:0.72rem;}',
       '.bil-chg{margin-top:0.3rem;}',
       '.bil-chg ul{margin:0.15rem 0 0;padding-left:1.2rem;}',
       '.bil-lineedit td{background:#f9fcfe;}',
       '.bil-csvbar{margin-top:1rem;padding:0.75rem;border:1px dashed var(--border);border-radius:8px;display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;}',
+      '.bil-busy{margin-bottom:0.9rem;padding:0.6rem 0.75rem;border:1px solid var(--accent);border-radius:8px;background:#f7fcf9;}',
+      '.bil-busy-head{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.4rem;}',
+      '.bil-busy-tools{display:flex;gap:0.4rem;margin:0.3rem 0;}',
+      '.bil-busy-list{display:flex;flex-wrap:wrap;gap:0.3rem 1rem;max-height:14rem;overflow:auto;padding:0.3rem 0;}',
+      '.bil-busy-item{display:flex;align-items:center;gap:0.3rem;font-size:0.85rem;min-width:14rem;}',
       '.bil-empty{color:var(--muted);padding:0.5rem 0;}',
       '.bil-msg{padding:0.5rem 0.75rem;border-radius:6px;margin-bottom:0.75rem;font-size:0.9rem;}',
       '.bil-msg.ok{background:var(--s-done-bg);color:var(--s-done-fg);border:1px solid #a9d9bd;}',
@@ -631,6 +656,9 @@
     S.mastersLoading = false;
     S.view        = 'invoice';
     S.dirty       = false;
+    S.busySeasonOpen = false;
+    S.busySeason     = null;
+    S.busySeasonLoading = false;
     stopRebuild_();
     injectCss_();
     render_('<div class="bil-empty">読み込み中…</div>');
@@ -736,6 +764,7 @@
       if (stats.attentionCount) html += '<span class="bil-badge warn">要確認 ' + stats.attentionCount + ' 件</span>';
     }
     html += '<button class="bil-reload" id="bil-reload-btn"' + (S.busy ? ' disabled' : '') + '>再読み込み</button>';
+    html += '<button class="bil-reload" data-act="busy-toggle"' + (S.busy ? ' disabled' : '') + '>繁忙期料金</button>';
     html += '</div>';
 
     // 一覧の絞り込み（全て／未確定だけ／要確認だけ）
@@ -750,6 +779,9 @@
 
     // プレビューの見方の切り替え（最終形／元データ）
     html += renderViewSwitch_();
+
+    // 繁忙期料金の設定パネル（開いているときだけ）
+    if (S.busySeasonOpen) html += renderBusySeasonPanel_();
 
     // 止まった請求先（会社の都合で停止＝請求書が作られていない）を上のほうに赤枠で出す。
     // 止まっていなければ何も出さない。シートが空・未生成でも崩れない。
@@ -809,6 +841,92 @@
     h += '<span class="bil-hint">' + (inv ? 'freee に出す最終形（FreeeInvoiceCsv）を表示しています。' : '清掃・備品・追加対応の元データ（つなぎ）を表示しています。') + '</span>';
     h += '</div>';
     return h;
+  }
+
+  // ── 繁忙期料金の設定（年末年始など）────────────────────────────────────────
+
+  function loadBusySeason_() {
+    S.busySeasonLoading = true;
+    renderData_();
+    S.callApi({ action: 'getBusySeasonSettings' }).then(function(res) {
+      S.busySeason = res || { ok: false, needsSetup: false, seasons: [], partners: [] };
+      S.busySeasonLoading = false;
+      renderData_();
+    }).catch(function() {
+      S.busySeason = { ok: false, needsSetup: false, seasons: [], partners: [] };
+      S.busySeasonLoading = false;
+      renderData_();
+    });
+  }
+
+  /** 繁忙期料金の設定パネル（上：期間と割増率、下：全請求先のチェック一覧＋全選択/全解除＋保存）。 */
+  function renderBusySeasonPanel_() {
+    var bs = S.busySeason;
+    var h = '<div class="bil-busy">';
+    h += '<div class="bil-busy-head"><b>繁忙期料金の設定</b>' +
+      '<button class="bil-vbtn" data-act="busy-close"' + (S.busy ? ' disabled' : '') + '>閉じる</button></div>';
+    if (S.busySeasonLoading || !bs) { return h + '<div class="bil-empty">読み込み中…</div></div>'; }
+    if (bs.needsSetup) {
+      return h + '<div class="bil-banner warn">繁忙期設定がありません。setupBusySeason を実行してください。</div></div>';
+    }
+
+    // 上：期間と割増率
+    h += '<div class="bil-sec-title">繁忙期（期間・割増率）</div>';
+    h += '<table class="bil-table"><thead><tr><th>名称</th><th>期間</th><th>割増率</th><th>有効</th></tr></thead><tbody>';
+    (bs.seasons || []).forEach(function(s) {
+      h += '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.startMd) + '〜' + esc(s.endMd) + '</td>' +
+        '<td class="num">' + esc(Math.round((Number(s.rate) || 0) * 100)) + '%</td>' +
+        '<td>' + (s.enabled ? '有効' : '無効') + '</td></tr>';
+    });
+    h += '</tbody></table>';
+
+    // 下：全請求先のチェック一覧（適用する＝チェック。空欄も適用する扱い）
+    h += '<div class="bil-sec-title">請求先ごとに適用する（チェック＝適用する）</div>';
+    h += '<div class="bil-busy-tools">' +
+      '<button class="bil-vbtn" data-act="busy-all"' + (S.busy ? ' disabled' : '') + '>全選択</button>' +
+      '<button class="bil-vbtn" data-act="busy-none"' + (S.busy ? ' disabled' : '') + '>全解除</button></div>';
+    var ps = bs.partners || [];
+    if (!ps.length) {
+      h += '<div class="bil-empty">請求先がありません（請求先マスタを確認してください）。</div>';
+    } else {
+      h += '<div class="bil-busy-list">';
+      ps.forEach(function(p) {
+        h += '<label class="bil-busy-item"><input type="checkbox" class="busy-chk" data-partner="' +
+          esc(p.partner) + '"' + (p.applies ? ' checked' : '') + '> ' + esc(p.partner) + '</label>';
+      });
+      h += '</div>';
+      h += '<div class="bil-actions"><button class="bil-btn" data-act="busy-save"' + (S.busy ? ' disabled' : '') + '>保存する</button>' +
+        '<span class="bil-hint">保存のあと「請求書を作り直す」と最終形に反映されます。</span></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function saveBusySeason_() {
+    if (S.busy) return;
+    var checks = S.panelEl.querySelectorAll('.busy-chk');
+    var partners = [];
+    Array.prototype.forEach.call(checks, function(c) {
+      partners.push({ partner: c.getAttribute('data-partner'), apply: !!c.checked });
+    });
+    if (!partners.length) { S.msg = { kind: 'warn', text: '請求先がありません。' }; renderData_(); return; }
+    S.busy = true;
+    S.msg = { kind: 'ok', text: '保存中…' };
+    renderData_();
+    S.callApi({ action: 'saveBusySeasonApplies', partners: partners }).then(function(res) {
+      if (res && res.ok) {
+        S.msg = { kind: 'ok', text: '繁忙期料金の設定を保存しました。「請求書を作り直す」と最終形に反映されます。' };
+        S.dirty = true;
+        S.busySeason = null;   // 次の表示で読み直す（追加された行を反映）
+      } else {
+        S.msg = { kind: 'warn', text: errJa_(res) };
+      }
+    }).catch(function() {
+      S.msg = { kind: 'warn', text: '通信に失敗しました。時間をおいて、もう一度お試しください。' };
+    }).then(function() {
+      S.busy = false;
+      loadBusySeason_();
+    });
   }
 
   /** 「請求書を作り直す」バー（最終形ビュー）。作成待ち・反映案内もここに出す。 */
@@ -991,13 +1109,17 @@
     var h = '<tr class="bil-lineedit" id="bil-lineedit-form"><td colspan="6">';
     h += '<div class="bil-form">';
     if (f.mode === 'cleaning') {
-      h += '<div class="bil-hint">清掃の行です。日付を直すと回数（数量）は日付の数から入ります。</div>';
+      var hint = f.suffix
+        ? '繁忙期料金の清掃の行です。日付を直すと回数（数量）は日付の数から入ります。' + esc(f.suffix) + ' は残ります。'
+        : '清掃の行です。日付を直すと回数（数量）は日付の数から入ります。';
+      h += '<div class="bil-hint">' + hint + '</div>';
       h += '<div class="bil-form-row">';
       h += '<div><label>名前</label><input id="le-base" value="' + esc(f.base) + '"></div>';
       h += '<div><label>日付（例 12/5,8）</label><input id="le-date" value="' + esc(f.datePart) + '"></div>';
       h += '<div><label>単価</label><input id="le-unit-price" value="' + esc(f.unitPrice) + '"></div>';
       h += '<div><label>税率</label><input id="le-tax" value="' + esc(f.taxRate) + '"></div>';
       h += '</div>';
+      h += '<input type="hidden" id="le-suffix" value="' + esc(f.suffix || '') + '">';
     } else {
       h += '<div class="bil-form-row">';
       h += '<div><label>摘要</label><input id="le-name" value="' + esc(f.name) + '"></div>';
@@ -1086,13 +1208,6 @@
     return h;
   }
 
-  function flagLabel_(flag) {
-    if (flag === 'edited') return '<span class="bil-flag edited">［直した］</span>';
-    if (flag === 'added')  return '<span class="bil-flag added">［足した］</span>';
-    if (flag)              return '<span class="bil-flag">［' + esc(flag) + '］</span>';
-    return '';
-  }
-
   function renderSection_(sec, editable, p) {
     var billable = !!sec.billable;
     var h = '<div class="bil-heading">' + esc(sec.heading || '');
@@ -1110,9 +1225,11 @@
       '<th>品目</th><th>数量</th><th>単価</th><th>金額</th><th>税率</th><th>' + (editable ? '直す' : '摘要') + '</th>' +
       '</tr></thead><tbody>';
     lines.forEach(function(ln, idx) {
-      var name = esc(ln.name || '') + ' ' + flagLabel_(ln.flag);
+      // 右側は請求書のプレビュー（最終形）なので、明細には編集の印（［直した］）・入力者/日時・
+      // 行の色付けを出さない。直した行を元に戻す操作は「直す」フォームの中に残す（renderLineEditForm_）。
+      var name = esc(ln.name || '');
       var qty = (ln.qty == null) ? '—' : esc(ln.qty) + (ln.unit ? ' ' + esc(ln.unit) : '');
-      var rowCls = ln.flag ? ' class="bil-line ' + esc(ln.flag) + '"' : ' class="bil-line"';
+      var rowCls = ' class="bil-line"';
       var editAttr = '';
       var lastCell;
       if (editable) {
@@ -1125,7 +1242,7 @@
         lastCell = esc(ln.note || '');
       }
       h += '<tr' + rowCls + '>' +
-        '<td>' + name + (ln.editor ? '<span class="bil-by">' + esc(ln.editor) + (ln.at ? ' ' + esc(ln.at) : '') + '</span>' : '') + '</td>' +
+        '<td>' + name + '</td>' +
         '<td class="num">' + qty + '</td>' +
         '<td class="num">' + yen_(ln.unitPrice) + '</td>' +
         '<td class="num">' + yen_(ln.amount) + '</td>' +
@@ -1280,6 +1397,20 @@
     if (act === 'lf-unconfirmed')  { S.listFilter = 'unconfirmed'; renderData_(); return; }
     if (act === 'lf-attention')    { S.listFilter = 'attention';   renderData_(); return; }
 
+    // 繁忙期料金の設定
+    if (act === 'busy-toggle') {
+      S.busySeasonOpen = !S.busySeasonOpen; S.msg = null;
+      if (S.busySeasonOpen && !S.busySeason) loadBusySeason_(); else renderData_();
+      return;
+    }
+    if (act === 'busy-close') { S.busySeasonOpen = false; renderData_(); return; }
+    if (act === 'busy-all' || act === 'busy-none') {
+      var on = (act === 'busy-all');
+      Array.prototype.forEach.call(S.panelEl.querySelectorAll('.busy-chk'), function(c) { c.checked = on; });
+      return;
+    }
+    if (act === 'busy-save') { saveBusySeason_(); return; }
+
     if (act === 'rebuild')      { requestRebuild_(ym); return; }
     if (act === 'download-csv') {
       // 確定後に変更ありが残るなら、固定した内容で出すことを確認する
@@ -1414,7 +1545,7 @@
     // submit-line-edit
     var mode = val_('le-mode');
     var form = (mode === 'cleaning')
-      ? { mode: 'cleaning', base: val_('le-base'), datePart: val_('le-date'), unitPrice: val_('le-unit-price'), taxRate: val_('le-tax') }
+      ? { mode: 'cleaning', base: val_('le-base'), datePart: val_('le-date'), suffix: val_('le-suffix'), unitPrice: val_('le-unit-price'), taxRate: val_('le-tax') }
       : { mode: 'plain', name: val_('le-name'), qty: val_('le-qty'), unitPrice: val_('le-unit-price'), taxRate: val_('le-tax') };
     var newValue = buildLineEditNewValue_(form);
     if (!newValue.name) { S.msg = { kind: 'warn', text: '摘要（名前）を入力してください。' }; renderData_(); return; }
