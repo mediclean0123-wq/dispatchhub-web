@@ -208,14 +208,14 @@
     });
   }
 
-  /** 請求先の状態バッジ（一覧・プレビュー用）。 */
+  /** 請求先の状態バッジ（一覧用・短く1行。詳しい文言はプレビューのバナーで出す）。 */
   function partnerBadge_(p) {
     p = p || {};
     if (p.state === '対象外') return { label: '対象外', cls: 'warn' };
     if (p.state === '確定')   return p.changedAfterFinalize
-      ? { label: '要確認（確定後に変更）', cls: 'warn' }
+      ? { label: '要確認', cls: 'warn' }
       : { label: '確定', cls: 'ok' };
-    if (p.hasUnmatched)       return { label: '要確認（当たらない修正）', cls: 'warn' };
+    if (p.hasUnmatched)       return { label: '要確認', cls: 'warn' };
     return { label: '未確定', cls: 'todo' };
   }
 
@@ -518,7 +518,7 @@
       '.bil-head{display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;}',
       '.bil-month{font-size:1.1rem;font-weight:bold;color:var(--accent-dark);}',
       '.bil-prog{font-size:0.9rem;color:var(--muted);}',
-      '.bil-badge{display:inline-block;padding:0.1rem 0.5rem;border-radius:10px;font-size:0.75rem;font-weight:bold;}',
+      '.bil-badge{display:inline-block;padding:0.1rem 0.5rem;border-radius:10px;font-size:0.72rem;font-weight:bold;white-space:nowrap;}',
       '.bil-badge.ok{background:var(--s-done-bg);color:var(--s-done-fg);}',
       '.bil-badge.warn{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-reload{padding:0.3rem 0.8rem;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--accent);cursor:pointer;}',
@@ -531,21 +531,24 @@
       '.bil-banner{padding:0.5rem 0.75rem;border-radius:6px;margin-bottom:0.75rem;font-size:0.9rem;}',
       '.bil-banner.warn{background:var(--s-prob-bg);color:var(--s-prob-fg);border:1px solid #f3c0c0;}',
       '.bil-banner.info{background:var(--s-todo-bg);color:var(--s-todo-fg);border:1px solid var(--border);}',
-      '.bil-layout{display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;}',
-      '.bil-list{flex:1 1 22rem;min-width:20rem;overflow-x:auto;}',
+      '.bil-layout{display:flex;gap:0.9rem;align-items:flex-start;flex-wrap:wrap;}',
+      '.bil-list{flex:1 1 18rem;min-width:16rem;overflow-x:auto;}',
       '.bil-stop{margin-bottom:0.9rem;border:2px solid var(--s-prob-fg);border-radius:8px;overflow:hidden;}',
       '.bil-stop .sh{background:var(--s-prob-bg);color:var(--s-prob-fg);font-weight:bold;padding:0.5rem 0.75rem;}',
       '.bil-stop table{border-collapse:collapse;width:100%;font-size:0.85rem;}',
       '.bil-stop th,.bil-stop td{border:1px solid #f3c0c0;padding:0.35rem 0.5rem;text-align:left;vertical-align:top;}',
       '.bil-stop th{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-stop td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
-      '.bil-preview{flex:2 1 30rem;min-width:24rem;}',
-      '.bil-sec-title{font-size:0.95rem;font-weight:bold;margin:0.25rem 0 0.4rem;}',
-      '.bil-filter{padding:0.25rem 0.4rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--fg);}',
-      '.bil-table{border-collapse:collapse;width:100%;font-size:0.85rem;}',
-      '.bil-table th,.bil-table td{border:1px solid var(--border);padding:0.35rem 0.5rem;text-align:left;vertical-align:top;}',
-      '.bil-table th{background:var(--th-bg);}',
+      '.bil-preview{flex:1.7 1 22rem;min-width:19rem;}',
+      '.bil-sec-title{font-size:0.9rem;font-weight:bold;margin:0.25rem 0 0.4rem;}',
+      '.bil-filter{padding:0.2rem 0.35rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--fg);font-size:0.8rem;}',
+      '.bil-table{border-collapse:collapse;width:100%;font-size:0.8rem;table-layout:auto;}',
+      '.bil-table th,.bil-table td{border:1px solid var(--border);padding:0.25rem 0.4rem;text-align:left;vertical-align:top;word-break:break-word;}',
+      '.bil-table th{background:var(--th-bg);white-space:nowrap;}',
       '.bil-table td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
+      // 一覧（左）：明細・合計・状態は折り返さず、請求先・件名だけ詰める
+      '.bil-list .bil-table td:nth-child(3),.bil-list .bil-table td:nth-child(4),.bil-list .bil-table td:nth-child(5){white-space:nowrap;}',
+      '.bil-list .bil-table td:nth-child(5){text-align:center;}',
       '.bil-row{cursor:pointer;}',
       '.bil-row:hover td{background:#f3f8fc;}',
       '.bil-row.sel td{background:var(--band-bg);color:var(--band-fg);}',

@@ -77,10 +77,11 @@ test('lineAdjustRequest_：origValue・newValue を JSON 文字列にする', ()
 // ── 状態バッジ・絞り込み・集計 ──────────────────────────────────────────────
 
 test('partnerBadge_：状態ごとのバッジ', () => {
+  // 一覧のバッジは短く1行（詳しい文言はプレビューのバナー）
   assert.deepStrictEqual(S.partnerBadge_({ state: '未' }), { label: '未確定', cls: 'todo' });
-  assert.deepStrictEqual(S.partnerBadge_({ state: '未', hasUnmatched: true }), { label: '要確認（当たらない修正）', cls: 'warn' });
+  assert.deepStrictEqual(S.partnerBadge_({ state: '未', hasUnmatched: true }), { label: '要確認', cls: 'warn' });
   assert.deepStrictEqual(S.partnerBadge_({ state: '確定' }), { label: '確定', cls: 'ok' });
-  assert.deepStrictEqual(S.partnerBadge_({ state: '確定', changedAfterFinalize: true }), { label: '要確認（確定後に変更）', cls: 'warn' });
+  assert.deepStrictEqual(S.partnerBadge_({ state: '確定', changedAfterFinalize: true }), { label: '要確認', cls: 'warn' });
   assert.deepStrictEqual(S.partnerBadge_({ state: '対象外' }), { label: '対象外', cls: 'warn' });
 });
 
