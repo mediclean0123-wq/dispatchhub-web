@@ -667,17 +667,16 @@
       '.bil-table th{background:var(--th-bg);white-space:nowrap;}',
       '.bil-table td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
       // 一覧（左）：表の幅を枠内に固定（横スクロールを出さない）。列幅を決め、請求先・件名は折り返す。
-      // 明細・状態の列を狭く、その分を請求先・件名へ。行は低く（詰める）。
+      // 明細・合計・状態は固定幅で、省略も折り返しもしない。その分の幅は件名（幅指定なし＝残りを受ける）
+      // から回す。合計は ¥12,345,678 が入る幅、状態はバッジが入る幅。行は低く（詰める）。
       '.bil-list .bil-table{table-layout:fixed;}',
       '.bil-list .bil-table th,.bil-list .bil-table td{padding:0.14rem 0.35rem;}',
-      '.bil-list .bil-table th:nth-child(1),.bil-list .bil-table td:nth-child(1){width:32%;}',
-      '.bil-list .bil-table th:nth-child(2),.bil-list .bil-table td:nth-child(2){width:36%;}',
-      '.bil-list .bil-table th:nth-child(3),.bil-list .bil-table td:nth-child(3){width:9%;}',
-      '.bil-list .bil-table th:nth-child(4),.bil-list .bil-table td:nth-child(4){width:14%;}',
-      '.bil-list .bil-table th:nth-child(5),.bil-list .bil-table td:nth-child(5){width:9%;}',
-      '.bil-list .bil-table td:nth-child(3),.bil-list .bil-table td:nth-child(4){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-      '.bil-list .bil-table td:nth-child(5){text-align:center;overflow:hidden;}',
-      '.bil-list .bil-table td,.bil-list .bil-table th{overflow-wrap:anywhere;}',
+      '.bil-list .bil-table th:nth-child(1),.bil-list .bil-table td:nth-child(1){width:30%;}',
+      '.bil-list .bil-table th:nth-child(3),.bil-list .bil-table td:nth-child(3){width:3rem;white-space:nowrap;text-align:right;}',
+      '.bil-list .bil-table th:nth-child(4),.bil-list .bil-table td:nth-child(4){width:6.2rem;white-space:nowrap;}',
+      '.bil-list .bil-table th:nth-child(5),.bil-list .bil-table td:nth-child(5){width:5rem;white-space:nowrap;text-align:center;}',
+      // 請求先・件名だけ折り返す（合計・状態は上で nowrap・省略なし）。
+      '.bil-list .bil-table td:nth-child(1),.bil-list .bil-table td:nth-child(2),.bil-list .bil-table th:nth-child(1),.bil-list .bil-table th:nth-child(2){overflow-wrap:anywhere;}',
       '.bil-row{cursor:pointer;}',
       '.bil-row:hover td{background:#f3f8fc;}',
       '.bil-row.sel td{background:var(--band-bg);color:var(--band-fg);}',
