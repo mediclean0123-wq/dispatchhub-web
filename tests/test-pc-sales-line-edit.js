@@ -20,9 +20,9 @@ console.log('pc-sales.js（行編集＋確定モデル）');
 // ── 摘要の形（名前 M/d,d）の見分け ──────────────────────────────────────────
 
 test('parseCleaningName_：清掃形は名前と日付に分ける', () => {
-  assert.deepStrictEqual(S.parseCleaningName_('物件P 12/5'),      { ok: true, base: '物件P', datePart: '12/5' });
-  assert.deepStrictEqual(S.parseCleaningName_('物件P 12/5,8,10'), { ok: true, base: '物件P', datePart: '12/5,8,10' });
-  assert.deepStrictEqual(S.parseCleaningName_('物件 名 1/1'),     { ok: true, base: '物件 名', datePart: '1/1' });
+  assert.deepStrictEqual(S.parseCleaningName_('物件P 12/5'),      { ok: true, base: '物件P', datePart: '12/5', suffix: '' });
+  assert.deepStrictEqual(S.parseCleaningName_('物件P 12/5,8,10'), { ok: true, base: '物件P', datePart: '12/5,8,10', suffix: '' });
+  assert.deepStrictEqual(S.parseCleaningName_('物件 名 1/1'),     { ok: true, base: '物件 名', datePart: '1/1', suffix: '' });
 });
 
 test('parseCleaningName_：清掃形でなければ ok:false', () => {
@@ -78,11 +78,11 @@ test('lineAdjustRequest_：origValue・newValue を JSON 文字列にする', ()
 
 test('partnerBadge_：状態ごとのバッジ', () => {
   // 一覧のバッジは短く1行（詳しい文言はプレビューのバナー）
-  assert.deepStrictEqual(S.partnerBadge_({ state: '未' }), { label: '未確定', cls: 'todo' });
+  assert.deepStrictEqual(S.partnerBadge_({ state: '未' }), { label: '未チェック', cls: 'todo' });
   assert.deepStrictEqual(S.partnerBadge_({ state: '未', hasUnmatched: true }), { label: '要確認', cls: 'warn' });
-  assert.deepStrictEqual(S.partnerBadge_({ state: '確定' }), { label: '確定', cls: 'ok' });
+  assert.deepStrictEqual(S.partnerBadge_({ state: '確定' }), { label: 'チェック済み', cls: 'ok' });
   assert.deepStrictEqual(S.partnerBadge_({ state: '確定', changedAfterFinalize: true }), { label: '要確認', cls: 'warn' });
-  assert.deepStrictEqual(S.partnerBadge_({ state: '対象外' }), { label: '対象外', cls: 'warn' });
+  assert.deepStrictEqual(S.partnerBadge_({ state: '対象外' }), { label: '送付なし', cls: 'warn' });
 });
 
 test('filterPartners_：未確定だけ／要確認だけ', () => {
@@ -128,7 +128,7 @@ test('changeDetailText_：増えた/減った/変わった行を文にする', (
 
 test('csvDownloadReason_：全て確定なら空・そうでなければ理由', () => {
   assert.strictEqual(S.csvDownloadReason_({ ok: true, allConfirmed: true }), '');
-  assert.ok(S.csvDownloadReason_({ ok: true, allConfirmed: false, reason: 'has_unfinalized' }).indexOf('未確定') >= 0);
+  assert.ok(S.csvDownloadReason_({ ok: true, allConfirmed: false, reason: 'has_unfinalized' }).indexOf('未チェック') >= 0);
   assert.ok(S.csvDownloadReason_({ ok: true, allConfirmed: false, reason: 'no_partners' }).indexOf('請求先') >= 0);
   assert.ok(S.csvDownloadReason_(null).length > 0);
 });
