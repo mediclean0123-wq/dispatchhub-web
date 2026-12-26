@@ -433,12 +433,22 @@
    * - yearMonth：表示中の月。渡されたら、その月（または月の無い行）だけに絞る。空なら全件。
    * - 1件も無ければ空文字（＝何も出さない）。
    */
-  function renderStopBox_(stops, yearMonth) {
-    var list = (stops || []).filter(function(s) {
+  /** 停止一覧の行が「出力済み・要確認」か（＝未出力ではなく要確認の枠に入れる）。 */
+  function billingStopIsBilled_(s) {
+    return /^出力済み/.test(String((s && s.reason) || ''));
+  }
+  /** 停止一覧をその月に絞る共通フィルタ。 */
+  function billingStopsForMonth_(stops, yearMonth) {
+    return (stops || []).filter(function(s) {
       if (!s || !s.billingName) return false;
       if (yearMonth && s.yearMonth && s.yearMonth !== yearMonth) return false;
       return true;
     });
+  }
+
+  function renderStopBox_(stops, yearMonth) {
+    // 未出力の枠には「出力済み・要確認」の行を入れない（そちらは要確認の枠へ）。
+    var list = billingStopsForMonth_(stops, yearMonth).filter(function(s) { return !billingStopIsBilled_(s); });
     if (!list.length) return '';
     var h = '<div class="bil-stop">';
     h += '<div class="sh">⚠ 未出力（請求書が作られていません）</div>';
@@ -464,8 +474,16 @@
    * 出力済み・要確認の請求先の赤枠（確定後に変更あり・当たらない修正・要確認）。
    * 各行の「登録・修正」で「顧客・物件」タブのその請求先を開く。無ければ何も出さない。
    */
-  function renderAttentionBox_(partners) {
-    var list = partnersNeedingAttention_(partners);
+  function renderAttentionBox_(partners, stops, yearMonth) {
+    // プレビューの要確認（確定後変更・当たらない修正・要確認）＋ 停止一覧の「出力済み・要確認」行。
+    var list = partnersNeedingAttention_(partners).map(function(a) {
+      return { billingName: a.billingName, reason: a.reason, kind: 'customer', key: a.billingName };
+    });
+    billingStopsForMonth_(stops, yearMonth).filter(billingStopIsBilled_).forEach(function(s) {
+      var kind = s.property ? 'property' : 'customer';
+      list.push({ billingName: s.billingName, reason: s.reason || '出力済み・要確認',
+        kind: kind, key: s.property ? s.property : s.billingName });
+    });
     if (!list.length) return '';
     var h = '<div class="bil-stop bil-attention">';
     h += '<div class="sh">⚠ 出力済み・要確認</div>';
@@ -474,8 +492,8 @@
       h += '<tr>' +
         '<td>' + esc(a.billingName) + '</td>' +
         '<td>' + esc(a.reason) + '</td>' +
-        '<td><button class="bil-mini-btn" data-act="goto-custprop" data-goto-kind="customer" data-goto-key="' +
-          esc(a.billingName) + '">登録・修正</button></td>' +
+        '<td><button class="bil-mini-btn" data-act="goto-custprop" data-goto-kind="' + esc(a.kind) + '" data-goto-key="' +
+          esc(a.key) + '">登録・修正</button></td>' +
         '</tr>';
     });
     h += '</tbody></table></div>';
@@ -594,20 +612,29 @@
       '.bil-banner{padding:0.5rem 0.75rem;border-radius:6px;margin-bottom:0.75rem;font-size:0.9rem;}',
       '.bil-banner.warn{background:var(--s-prob-bg);color:var(--s-prob-fg);border:1px solid #f3c0c0;}',
       '.bil-banner.info{background:var(--s-todo-bg);color:var(--s-todo-fg);border:1px solid var(--border);}',
+      // 請求タブ全体を一段小さく。flex 項目は min-width:0 で縮められるようにし、表は幅を枠内に固定して
+      // ページ・各表が横スクロールしないようにする（プレビューの税率・直す列が切れないように）。
+      '.bil-root{font-size:0.9rem;}',
       '.bil-layout{display:flex;gap:0.8rem;align-items:flex-start;flex-wrap:wrap;}',
-      // 左の一覧を広く、右のプレビューを小さく（文字・余白・幅）して、一覧の全列（請求先・件名・明細・
-      // 合計・状態）が横スクロールなしで見えるようにする。一覧の表は table-layout:fixed で幅を枠内に収める。
-      '.bil-list{flex:1.5 1 20rem;min-width:17rem;overflow-x:auto;}',
+      '.bil-list{flex:1.3 1 20rem;min-width:0;overflow-x:auto;}',
       '.bil-stop{margin-bottom:0.9rem;border:2px solid var(--s-prob-fg);border-radius:8px;overflow:hidden;}',
       '.bil-stop .sh{background:var(--s-prob-bg);color:var(--s-prob-fg);font-weight:bold;padding:0.5rem 0.75rem;}',
       '.bil-stop table{border-collapse:collapse;width:100%;font-size:0.85rem;}',
       '.bil-stop th,.bil-stop td{border:1px solid #f3c0c0;padding:0.35rem 0.5rem;text-align:left;vertical-align:top;}',
       '.bil-stop th{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-stop td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
-      '.bil-preview{flex:1 1 18rem;min-width:15rem;font-size:0.82rem;}',
-      '.bil-preview .bil-invoice{padding:0.65rem 0.75rem;}',
-      '.bil-preview .bil-table{font-size:0.72rem;}',
-      '.bil-preview .bil-table th,.bil-preview .bil-table td{padding:0.2rem 0.3rem;}',
+      '.bil-preview{flex:1 1 18rem;min-width:0;font-size:0.82rem;overflow-x:hidden;}',
+      '.bil-preview .bil-invoice{padding:0.65rem 0.75rem;overflow:hidden;}',
+      // プレビューの表も幅を枠内に固定（税率・直す列が切れない）。品目は折り返す。
+      '.bil-preview .bil-table{font-size:0.72rem;table-layout:fixed;}',
+      '.bil-preview .bil-table th,.bil-preview .bil-table td{padding:0.2rem 0.3rem;overflow-wrap:anywhere;}',
+      '.bil-preview .bil-table th:nth-child(1),.bil-preview .bil-table td:nth-child(1){width:34%;}',
+      '.bil-preview .bil-table th:nth-child(2),.bil-preview .bil-table td:nth-child(2){width:11%;}',
+      '.bil-preview .bil-table th:nth-child(3),.bil-preview .bil-table td:nth-child(3){width:16%;}',
+      '.bil-preview .bil-table th:nth-child(4),.bil-preview .bil-table td:nth-child(4){width:16%;}',
+      '.bil-preview .bil-table th:nth-child(5),.bil-preview .bil-table td:nth-child(5){width:10%;}',
+      '.bil-preview .bil-table th:nth-child(6),.bil-preview .bil-table td:nth-child(6){width:13%;}',
+      '.bil-preview .bil-table td.num{white-space:normal;}',
       '.bil-preview .bil-inv-subject{font-size:0.95rem;}',
       '.bil-sec-title{font-size:0.9rem;font-weight:bold;margin:0.25rem 0 0.4rem;}',
       '.bil-filter{padding:0.2rem 0.35rem;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--fg);font-size:0.8rem;}',
@@ -636,6 +663,9 @@
       '.bil-heading{font-weight:bold;margin:0.75rem 0 0.3rem;color:var(--accent-dark);}',
       '.bil-heading .mini{font-weight:normal;font-size:0.72rem;color:var(--muted);margin-left:0.4rem;}',
       '.bil-table tr.sub td{background:#f3f8fc;font-weight:bold;}',
+      '.bil-inv-grp{border:1px solid var(--border);border-radius:6px;padding:0.4rem 0.55rem;margin-bottom:0.6rem;}',
+      '.bil-inv-grp-h{font-weight:bold;color:var(--accent-dark);margin-bottom:0.3rem;font-size:0.85rem;}',
+      '.bil-grp-total{text-align:right;font-weight:bold;margin-top:0.3rem;border-top:1px solid var(--border);padding-top:0.3rem;}',
       '.bil-total{margin-top:0.75rem;padding-top:0.5rem;border-top:2px solid var(--border);text-align:right;font-size:1.05rem;font-weight:bold;}',
       '.bil-note{margin-top:0.6rem;padding:0.4rem 0.6rem;background:#f7fafd;border:1px dashed var(--border);border-radius:6px;font-size:0.82rem;color:var(--muted);white-space:pre-wrap;}',
       '.bil-warns{margin-top:0.6rem;padding:0.5rem 0.6rem;background:var(--s-prob-bg);color:var(--s-prob-fg);border:1px solid #f3c0c0;border-radius:6px;font-size:0.82rem;}',
@@ -836,8 +866,9 @@
 
     // 止まった請求先（会社の都合で停止＝請求書が作られていない）を上のほうに赤枠で出す。
     // 止まっていなければ何も出さない。シートが空・未生成でも崩れない。
-    html += renderStopBox_((S.stops && S.stops.stops) || [], resolveYearMonth_(data, S.status));
-    html += renderAttentionBox_(data.partners || []);
+    var stopYm = resolveYearMonth_(data, S.status);
+    html += renderStopBox_((S.stops && S.stops.stops) || [], stopYm);
+    html += renderAttentionBox_(data.partners || [], (S.stops && S.stops.stops) || [], stopYm);
 
     // 一時メッセージ（保存の結果・エラー）
     if (S.msg) html += '<div class="bil-msg ' + (S.msg.kind === 'warn' ? 'warn' : 'ok') + '">' + esc(S.msg.text) + '</div>';
@@ -1061,11 +1092,20 @@
       h += renderUnmatched_(p);
     }
 
-    (p.sections || []).forEach(function(sec) {
-      h += renderSection_(sec, editable, p);
-    });
-
-    h += '<div class="bil-total">合計（内税）：' + yen_(p.total) + '</div>';
+    // 請求書が複数通ある請求先は、件名ごとに縦に並べ、通ごとの小計を出す。
+    if (p.invoiceGroups && p.invoiceGroups.length > 1) {
+      p.invoiceGroups.forEach(function(g, gi) {
+        h += '<div class="bil-inv-grp">';
+        h += '<div class="bil-inv-grp-h">請求書' + (gi + 1) + '：' + esc(g.subject || '') + '</div>';
+        (g.sections || []).forEach(function(sec) { h += renderSection_(sec, editable, p); });
+        h += '<div class="bil-grp-total">この請求書の小計：' + yen_(g.total) + '</div>';
+        h += '</div>';
+      });
+      h += '<div class="bil-total">合計（全' + p.invoiceGroups.length + '通・内税）：' + yen_(p.total) + '</div>';
+    } else {
+      (p.sections || []).forEach(function(sec) { h += renderSection_(sec, editable, p); });
+      h += '<div class="bil-total">合計（内税）：' + yen_(p.total) + '</div>';
+    }
 
     if (p.note) h += '<div class="bil-note">備考：' + esc(p.note) + '</div>';
     if (p.over500) h += '<div class="bil-warns">⚠ 明細が freee の上限（500行）に近づいています。請求書を分けることを検討してください。</div>';
@@ -1133,10 +1173,19 @@
     var headings = {};
     (p.sections || []).forEach(function(s) { if (s.heading) headings[s.heading] = true; });
     var hlist = Object.keys(headings);
+    var groups = (p.invoiceGroups && p.invoiceGroups.length > 1) ? p.invoiceGroups : null;
     var h = '<div class="bil-form" id="bil-addline-form">';
     h += '<h4>行を追加</h4>';
     h += '<div class="bil-hint">この請求書に明細を1行足します（元データは書き換えません）。</div>';
     h += '<div class="bil-form-row">';
+    // 複数通あるときは、どの通（件名）に足すかを選ぶ
+    if (groups) {
+      h += '<div><label>どの請求書（件名）</label><select id="al-subject">';
+      groups.forEach(function(g, gi) {
+        h += '<option value="' + esc(g.subject || '') + '"' + ((g.subject === d.subject) || (gi === 0 && d.subject == null) ? ' selected' : '') + '>' + esc(g.subject || ('請求書' + (gi + 1))) + '</option>';
+      });
+      h += '</select></div>';
+    }
     h += '<div><label>見出し</label><select id="al-heading"><option value="">（見出しなし）</option>';
     hlist.forEach(function(hd) { h += '<option value="' + esc(hd) + '"' + (hd === d.heading ? ' selected' : '') + '>' + esc(hd) + '</option>'; });
     h += '</select></div>';
@@ -1364,7 +1413,8 @@
   }
 
   function render_(html) {
-    if (S.panelEl) S.panelEl.innerHTML = html;
+    // 全体を bil-root で包み、請求タブの文字を一段小さくする（横はみ出しを抑える）。
+    if (S.panelEl) S.panelEl.innerHTML = '<div class="bil-root">' + html + '</div>';
   }
 
   function val_(id) {
@@ -1539,7 +1589,9 @@
 
     // 行を追加の送信
     if (act === 'submit-add-line') {
+      var subjEl = document.getElementById('al-subject');
       var d = {
+        subject:   subjEl ? subjEl.value : null,
         heading:   val_('al-heading'),
         name:      val_('al-name'),
         qty:       val_('al-qty'),
@@ -1553,6 +1605,8 @@
       var newValue = { heading: d.heading, name: d.name,
         qty: d.qty === '' ? 1 : toNum_(d.qty), unit: d.unit,
         unitPrice: d.unitPrice === '' ? null : toNum_(d.unitPrice), taxRate: d.taxRate };
+      // 複数通あるときは、どの通（件名）に足すかを記録する（buildFreeeInvoices_ が subject で当てる）
+      if (d.subject != null && d.subject !== '') newValue.subject = d.subject;
       doWrite_(lineAdjustRequest_({ kind: '行追加', yearMonth: ym, partner: S.selected,
         ident: { addId: addId }, newValue: newValue }), '行を追加しました。', { dirty: true });
       return;
