@@ -73,5 +73,11 @@ test('その日が無い・空入力でも落ちない', function () {
   assert.strictEqual(n.unassigned, 0);
 });
 
+test('注記：表示専用。割り当て・確定は管理ボードで行う（アサインタブではない）', function () {
+  assert.strictEqual(C.DAY_VIEW_NOTE, '表示専用。担当の割り当て・確定は管理ボードで行います。');
+  assert.ok(/管理ボード/.test(C.DAY_VIEW_NOTE));
+  assert.ok(!/アサインタブ/.test(C.DAY_VIEW_NOTE));
+});
+
 console.log('\n' + passed + ' checks passed');
 console.log('OK: test-schedule-day すべてのチェックが通りました');

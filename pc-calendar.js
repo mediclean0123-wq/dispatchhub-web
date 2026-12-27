@@ -290,9 +290,13 @@
     return { rows: rows, total: total, assigned: assigned, unassigned: unassigned };
   }
 
+  // 日ビューの注記（表示専用。割り当て・確定は管理ボードで行う旨）。本体は管理ボードが正。
+  var DAY_VIEW_NOTE = '表示専用。担当の割り当て・確定は管理ボードで行います。';
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
+      DAY_VIEW_NOTE:      DAY_VIEW_NOTE,
       addMonth_:          addMonth_,
       monthGridDays_:     monthGridDays_,
       todayJstYm_:        todayJstYm_,
@@ -593,7 +597,7 @@
       '<span class="c cal-c-assigned"><span>担当あり</span><span>' + d.assigned + '</span></span>' +
       '<span class="c cal-c-unassigned"><span>担当なし</span><span>' + d.unassigned + '</span></span>' +
       '</div>';
-    h += '<div class="cal-wk-note">表示専用。担当の割り当て・確定はアサインタブで行います。</div>';
+    h += '<div class="cal-wk-note">' + esc(DAY_VIEW_NOTE) + '</div>';
     if (!d.rows.length) {
       h += '<div class="cal-updating">この日の清掃はありません。</div>';
       return h;
