@@ -653,11 +653,11 @@
       // 上（bil-top）・下（bil-bottom）は固定、中（bil-layout）が残りを受けて内側だけスクロール。
       '.bil-root.fit{display:flex;flex-direction:column;overflow:hidden;}',
       '.bil-top{flex:0 0 auto;}',
-      '.bil-bottom{flex:0 0 auto;margin-top:0.4rem;}',
-      '.bil-headrow{display:flex;align-items:center;gap:0.4rem 0.7rem;flex-wrap:wrap;margin-bottom:0.3rem;}',
-      '.bil-subrow{display:flex;align-items:center;gap:0.4rem 0.7rem;flex-wrap:wrap;margin-bottom:0.3rem;}',
+      '.bil-bottom{flex:0 0 auto;margin-top:0.2rem;}',
+      '.bil-headrow{display:flex;align-items:center;gap:0.3rem 0.6rem;flex-wrap:wrap;margin-bottom:0.25rem;}',
+      '.bil-head-sep{width:1px;align-self:stretch;min-height:1.1rem;background:var(--border);margin:0 0.1rem;}',
       '.bil-attn-sum{padding:0.25rem 0.7rem;border:1px solid var(--s-prob-fg);border-radius:6px;background:var(--s-prob-bg);color:var(--s-prob-fg);cursor:pointer;font-size:0.82rem;font-weight:bold;}',
-      '.bil-bottombar{display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;padding:0.4rem 0 0;border-top:1px solid var(--border);}',
+      '.bil-bottombar{display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;padding:0.25rem 0 0;border-top:1px solid var(--border);}',
       '.bil-layout{display:flex;gap:0.8rem;align-items:flex-start;flex-wrap:wrap;}',
       '.bil-root.fit .bil-layout{flex:1 1 auto;min-height:0;align-items:stretch;flex-wrap:nowrap;}',
       '.bil-list{flex:1 1 18rem;min-width:0;overflow-x:auto;}',
@@ -673,17 +673,17 @@
       '.bil-stop th,.bil-stop td{border:1px solid #f3c0c0;padding:0.35rem 0.5rem;text-align:left;vertical-align:top;}',
       '.bil-stop th{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-stop td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
-      // 右：プレビュー（固定）。紙（請求書）は A4（794×1123px）で組み、残りの高さに合わせて縮小する。
-      // ボタンは1段（説明文は title へ）。1画面モードでは中（mid）の高さいっぱいに広がる。
+      // 右：プレビュー（固定）。紙（A4 794×1123px）は残りの高さに合わせて縮小。ボタンは紙の右横に縦並び。
       '.bil-preview{flex:1.1 1 24rem;min-width:0;font-size:0.82rem;overflow:hidden;display:flex;flex-direction:column;}',
       '.bil-root.fit .bil-preview{min-height:0;}',
       '.bil-prevwrap{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;}',
-      '.bil-pv-top{flex:0 0 auto;margin-bottom:0.4rem;}',
-      // ボタン4つを横1列（少し小さめ・狭いときだけ折返し）。説明文は出さず title に入れる。
-      '.bil-actions.one-row{margin-top:0.3rem;gap:0.4rem;flex-wrap:wrap;}',
-      '.bil-actions.one-row .bil-btn{padding:0.3rem 0.7rem;font-size:0.8rem;}',
+      '.bil-pv-banner{flex:0 0 auto;margin-bottom:0.3rem;}',
+      // 紙（左）＋ ボタン縦並び（右）。中（mid）の高さいっぱいに広がる。
+      '.bil-pv-main{flex:1 1 auto;display:flex;min-height:0;gap:0.5rem;}',
+      '.bil-pv-side{flex:0 0 auto;margin-top:0;display:flex;flex-direction:column;gap:0.4rem;align-items:stretch;align-self:flex-start;}',
+      '.bil-pv-side .bil-btn{width:100%;padding:0.35rem 0.6rem;font-size:0.8rem;white-space:nowrap;text-align:center;}',
       // 紙を並べる領域：A4 を中央に置き、残りの高さに縮小。複数ページははみ出す分だけ縦スクロール。
-      '.bil-paper-area{flex:1 1 auto;min-height:12rem;overflow-y:auto;overflow-x:hidden;background:#e9edf1;border-radius:6px;padding:0.5rem;display:flex;flex-direction:column;}',
+      '.bil-paper-area{flex:1 1 auto;min-width:0;min-height:12rem;overflow-y:auto;overflow-x:hidden;background:#e9edf1;border-radius:6px;padding:0.5rem;display:flex;flex-direction:column;}',
       '.bil-root.fit .bil-paper-area{min-height:0;}',
       '.bil-paper-fit{position:relative;overflow:hidden;margin:auto;}',
       // 中央オーバーレイ（フォーム・注意の詳細をここに重ねる。1画面を崩さず全項目を操作できる）。
@@ -771,7 +771,7 @@
       '.bil-btn:disabled{opacity:0.5;cursor:default;}',
       '.bil-btn.ghost{background:var(--card);color:var(--accent);}',
       '.bil-hint{font-size:0.78rem;color:var(--muted);}',
-      '.bil-listfilter{display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.6rem;}',
+      '.bil-listfilter{display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.35rem;}',
       '.bil-badge.todo{background:var(--s-todo-bg);color:var(--s-todo-fg);}',
       '.bil-flag{font-size:0.72rem;font-weight:bold;}',
       '.bil-mini-btn{padding:0.15rem 0.5rem;border:1px solid var(--accent);border-radius:5px;background:var(--card);color:var(--accent);cursor:pointer;font-size:0.72rem;}',
@@ -904,7 +904,7 @@
    * 紙は A4 比のまま残りの高さに合わせ、下に 16px 以上の余白を残す。
    */
   var FALLBACK_MIN_LIST = 200;   // 一覧がこの高さ未満ならページ全体スクロールに戻す
-  var PAPER_BOTTOM_GAP  = 16;    // 紙の下に残す余白（px）
+  var PAPER_BOTTOM_GAP  = 8;     // 紙の下に残す余白（px）
   function layoutScreen_() {
     if (!S.panelEl) return;
     var root   = S.panelEl.querySelector('.bil-root');
@@ -1047,7 +1047,7 @@
     var unbilledN = stopsM.filter(function(s) { return !billingStopIsBilled_(s); }).length;
     var attnN     = partnersNeedingAttention_(partners).length + stopsM.filter(billingStopIsBilled_).length;
 
-    // ── 上（固定）：月・状態・表示切替・各ボタン ──
+    // ── 上（固定）：月・状態・表示切替・各ボタン・絞り込み・注意の1行要約を1行に（入らなければ折返し）──
     var html = '<div class="bil-top">';
     html += '<div class="bil-headrow">';
     html += '<span class="bil-month">対象月：' + esc(yearMonth) + '</span>';
@@ -1070,23 +1070,14 @@
     html += '<button class="bil-reload" data-act="busy-toggle"' + (S.busy ? ' disabled' : '') + '>繁忙期料金</button>';
     html += '<button class="bil-reload" id="bil-reload-btn"' + (S.busy ? ' disabled' : '') + '>再読み込み</button>';
     html += '</div>';
-
-    // 2行目：絞り込み＋注意の1行要約（押すと詳細をオーバーレイで開く）
-    if ((data.ok && S.view === 'invoice' && partners.length) || (unbilledN + attnN)) {
-      html += '<div class="bil-subrow">';
-      if (data.ok && S.view === 'invoice' && partners.length) {
-        [['', '全て'], ['unconfirmed', '未チェックだけ'], ['attention', '要確認だけ']].forEach(function(f) {
-          var active = (S.listFilter === f[0]) ? ' active' : '';
-          html += '<button class="bil-vbtn' + active + '" data-act="lf-' + (f[0] || 'all') + '"' + (S.busy ? ' disabled' : '') + '>' + f[1] + '</button>';
-        });
-      }
-      if (unbilledN + attnN) {
-        var sumParts = [];
-        if (unbilledN) sumParts.push('未出力 ' + unbilledN);
-        if (attnN)     sumParts.push('要確認 ' + attnN);
-        html += '<button class="bil-attn-sum" data-act="attn-toggle" title="押すと詳細（登録・修正）を開きます。">⚠ ' + sumParts.join('・') + ' ▸</button>';
-      }
-      html += '</div>';
+    // 注意の1行要約・絞り込みは、上の行ではなく左の一覧の上（絞り込みの行）に置く
+    // ＝上の行を1行に収め、右のプレビューが絞り込みの行と同じ高さから始まるようにする。
+    var attnSumHtml = '';
+    if (unbilledN + attnN) {
+      var sumParts = [];
+      if (unbilledN) sumParts.push('未出力 ' + unbilledN);
+      if (attnN)     sumParts.push('要確認 ' + attnN);
+      attnSumHtml = '<button class="bil-attn-sum" data-act="attn-toggle" title="押すと詳細（登録・修正）を開きます。">⚠ ' + sumParts.join('・') + ' ▸</button>';
     }
 
     // 一時メッセージ（保存の結果・エラー）
@@ -1116,10 +1107,18 @@
       return;
     }
 
-    // ── 中：左＝一覧（見出し固定・中身だけ縦スクロール＋末尾に未割り当て）／右＝プレビュー ──
+    // ── 中：左＝絞り込み＋一覧（見出し固定・中身だけ縦スクロール＋末尾に未割り当て）／右＝プレビュー ──
+    // 絞り込みの行を一覧の上に置くので、右のプレビューはこの行と同じ高さから始まる。
+    var filterRow = '<div class="bil-listfilter">';
+    [['', '全て'], ['unconfirmed', '未チェックだけ'], ['attention', '要確認だけ']].forEach(function(f) {
+      var active = (S.listFilter === f[0]) ? ' active' : '';
+      filterRow += '<button class="bil-vbtn' + active + '" data-act="lf-' + (f[0] || 'all') + '"' + (S.busy ? ' disabled' : '') + '>' + f[1] + '</button>';
+    });
+    filterRow += attnSumHtml;   // 注意の1行要約を絞り込みの行に並べる
+    filterRow += '</div>';
     html += '<div class="bil-layout">';
     html += '<div class="bil-list">' +
-      '<div class="bil-list-head">' + renderListHead_(partners) + '</div>' +
+      '<div class="bil-list-head">' + filterRow + renderListHead_(partners) + '</div>' +
       '<div class="bil-list-scroll">' + renderInvoiceList_(partners, attn) + renderUnassigned_(data.unassigned) + '</div>' +
       '</div>';
     html += '<div class="bil-preview">' + renderPreview_(partners) + '</div>';
@@ -1357,22 +1356,27 @@
 
     var h = '<div class="bil-prevwrap">';
 
-    // ── 紙の外（固定）：状態のバナー＋ボタン1段 ──
-    h += '<div class="bil-pv-top">';
+    // 状態のバナー（あるときだけ紙の上に薄く）
+    var banner = '';
     if (p.state === '確定') {
-      h += '<div class="bil-banner info">✓ チェック済み' +
+      banner += '<div class="bil-banner info">✓ チェック済み' +
         (p.confirmedBy ? '（' + esc(p.confirmedBy) + (p.confirmedAt ? ' ' + esc(p.confirmedAt) : '') + '）' : '') +
         '。内容は固定されています。' + (p.fromFrozen ? '（今の請求書からは消えています）' : '') + '</div>';
-      if (p.changedAfterFinalize) h += renderChangeBox_(p);
+      if (p.changedAfterFinalize) banner += renderChangeBox_(p);
     } else if (p.state === '対象外') {
-      h += '<div class="bil-banner warn">送付なし。CSV には含めません。</div>';
+      banner += '<div class="bil-banner warn">送付なし。CSV には含めません。</div>';
     } else if (p.hasUnmatched) {
-      h += renderUnmatched_(p);
+      banner += renderUnmatched_(p);
     }
-    if (p.over500) h += '<div class="bil-warns">⚠ 明細が freee の上限（500行）に近づいています。請求書を分けることを検討してください。</div>';
+    if (p.over500) banner += '<div class="bil-warns">⚠ 明細が freee の上限（500行）に近づいています。請求書を分けることを検討してください。</div>';
+    if (banner) h += '<div class="bil-pv-banner">' + banner + '</div>';
 
-    // ボタンは横1列（説明文は title へ）。拡大もこの列に入れる。
-    h += '<div class="bil-actions one-row">';
+    // ── 紙（A4 794×1123。残りの高さに合わせて縮小・中央）＋ 右横にボタンを縦並び（説明は title へ）──
+    h += '<div class="bil-pv-main">';
+    h += '<div class="bil-paper-area"><div class="bil-paper-fit"><div class="bil-pages">';
+    h += renderAllPages_(p, editable);
+    h += '</div></div></div>';
+    h += '<div class="bil-actions bil-pv-side">';
     if (p.state === '確定') {
       h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>チェックを外す</button>';
     } else if (p.state === '対象外') {
@@ -1389,13 +1393,8 @@
     }
     var zoomTitle = 'freee の請求書 PDF と同じ見た目のプレビューです。' + (editable ? '明細の行をクリックすると直せます。' : '');
     h += '<button class="bil-btn ghost" data-act="zoom" title="' + esc(zoomTitle) + '">拡大</button>';
-    h += '</div>';
-    h += '</div>'; // pv-top
-
-    // ── 紙（freee の請求書 PDF）。固定 A4（794×1123）で組み、残りの高さに合わせて縮小・中央 ──
-    h += '<div class="bil-paper-area"><div class="bil-paper-fit"><div class="bil-pages">';
-    h += renderAllPages_(p, editable);
-    h += '</div></div></div>';
+    h += '</div>'; // pv-side
+    h += '</div>'; // pv-main
 
     h += '</div>'; // prevwrap
     return h;
