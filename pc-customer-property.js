@@ -462,14 +462,18 @@
     { col: 'Active',              src: 'active',              label: '有効',               block: 'basic', type: 'bool' },
     { col: 'iCalURL',             src: 'iCalURL',             label: '予約カレンダー（iCal）URL', block: 'resv', type: 'text' },
     { col: 'ManualUrl',           src: 'manualUrl',           label: 'マニュアルURL',       block: 'resv', type: 'text' },
+    { col: 'ManualShortUrl',      src: 'manualShortUrl',      label: 'マニュアル短縮URL',   block: 'resv', type: 'text' },
     { col: 'CalendarId',          src: 'calendarId',          label: 'GoogleカレンダーID',  block: 'resv', type: 'text' },
     { col: 'CalendarSyncEnabled', src: 'calendarSyncEnabled', label: 'カレンダー同期',      block: 'resv', type: 'bool' },
     { col: 'NotifyEnabled',       src: 'notifyEnabled',       label: '通知',               block: 'resv', type: 'bool' },
+    { col: 'AirhostListingCore',  src: 'airhostListingCore',  label: 'Airhost 照合キー',    block: 'resv', type: 'text' },
     { col: 'CheckinTime',         src: 'checkinTime',         label: 'チェックイン時間',    block: 'site', type: 'text' },
     { col: 'LinenType',           src: 'linenType',           label: 'リネン種別',          block: 'site', type: 'combo', choice: 'linenTypes' },
     { col: 'DefaultCleaner',      src: 'defaultCleaner',      label: '既定の清掃員',        block: 'site', type: 'combo', choice: 'cleaners' },
     { col: 'CleanHours',          src: 'cleanHours',          label: '清掃時間(h)',         block: 'site', type: 'number' },
     { col: 'AlbumRequired',       src: 'albumRequired',       label: 'アルバム必須',        block: 'site', type: 'bool' },
+    { col: 'AnomalyMuted',        src: 'anomalyMuted',        label: '異常検知の対象外',    block: 'site', type: 'bool' },
+    { col: 'OtherTags',           src: 'otherTags',           label: 'その他タグ',          block: 'site', type: 'text' },
     { col: 'Password',            src: 'password',            label: '入室情報（暗証番号など）', block: 'site', type: 'text', sensitive: true }
   ];
 
@@ -577,37 +581,70 @@
   }
 
   /**
-   * 物件編集フォームの入力（ICalLinks・物件請求マスタ・住所）から、保存で呼ぶリクエスト列を作る。
-   * 既存の検証済み経路（masterUpdateProperty／masterSheetUpdate／savePropertyAddress）を順に呼ぶための計画。
-   * @returns {{property, icalBody, billingBody, addressBody, bodies:Array, hasChanges:boolean}}
+   * 物件編集フォームの入力から、saveCaseProperty（1回・全検証→1回書き）のリクエスト本文を作る。
+   * ICalLinks・物件請求マスタ・住所をまとめて1回で送る（GAS 側が全部検証してから書く）。
+   * 物件請求マスタ.請求先 を送ると GAS が ICalLinks.BillingTo も同じ値にそろえる（送り側では触らない）。
+   * @param {object} d           getProperty の返事（mode:'edit' のとき）。mode:'add' のときは {propertyName} だけでよい。
+   * @param {object} icalForm    { ICalLinks列名: 入力値 }
+   * @param {object} billingForm { 単価, 請求先, 請求書グループ }（請求ブロックを出しているとき）
+   * @param {string} addressVal  住所の入力値
+   * @param {boolean} confirmUrlChange  iCal URL 変更を確認済みなら true
+   * @param {string} mode        'edit' | 'add'
+   * @returns {{body:object|null, hasChanges:boolean, urlChanging:boolean}}
    */
-  function planPropertySave_(d, icalForm, billingForm, addressVal, confirmUrlChange) {
+  function planPropertySave_(d, icalForm, billingForm, addressVal, confirmUrlChange, mode) {
+    mode = mode === 'add' ? 'add' : 'edit';
     var property = d && d.propertyName;
     var ical = (d && d.ical) || {};
-    var icalChanges = icalDiffChanges_(ical, icalForm || {});
-    var icalBody = buildIcalUpdateRequest_(property, ical, icalChanges, confirmUrlChange === true);
-
     var billing = (d && d.billing) || { found: false, fields: {} };
-    var billingChanges = billing.found ? caseBillingDiffChanges_(billing.fields, billingForm || {}) : {};
-    var billingBody = (billing.found && Object.keys(billingChanges).length)
-      ? buildPropBillingUpdateRequest_(property, billing, billingChanges) : null;
+    var curAddr = (d && d.geo && d.geo.fields && d.geo.fields.address != null) ? String(d.geo.fields.address) : '';
 
-    var curAddr = (d && d.geo && d.geo.fields && d.geo.fields.address != null) ? d.geo.fields.address : '';
-    var addressBody = buildAddressSaveRequest_(property, curAddr, addressVal);
+    var icalChanges, urlChanging, billingPayload = null, billingHasChange = false;
 
-    var bodies = [];
-    if (icalBody)    bodies.push({ kind: 'ical',    body: icalBody });
-    if (billingBody) bodies.push({ kind: 'billing', body: billingBody });
-    if (addressBody) bodies.push({ kind: 'address', body: addressBody });
+    if (mode === 'add') {
+      // add は入力された非空の列をそのまま送る（PropertyName は GAS 側で property から入れる）。
+      icalChanges = {};
+      ICAL_EDIT_SPECS_.forEach(function(spec) {
+        var v = icalNormalize_(spec, (icalForm || {})[spec.col]);
+        if (v !== '') icalChanges[spec.col] = v;
+      });
+      urlChanging = Object.prototype.hasOwnProperty.call(icalChanges, 'iCalURL');
+      if (billingForm) {
+        var bAdd = {};
+        CASE_BILLING_SPECS_.forEach(function(spec) {
+          var v = partnerEditNormalize_(spec, billingForm[spec.col]);
+          if (v !== '') bAdd[spec.col] = v;
+        });
+        if (Object.keys(bAdd).length) { billingPayload = bAdd; billingHasChange = true; }
+      }
+    } else {
+      icalChanges = icalDiffChanges_(ical, icalForm || {});
+      urlChanging = Object.prototype.hasOwnProperty.call(icalChanges, 'iCalURL');
+      if (billing.found && billingForm) {
+        var bChanges = caseBillingDiffChanges_(billing.fields, billingForm);
+        // 既存行は「現在値＋変更」をまとめて送る（GAS 側で差分だけ書く）。
+        billingPayload = {};
+        CASE_BILLING_SPECS_.forEach(function(spec) { billingPayload[spec.col] = partnerEditNormalize_(spec, billingForm[spec.col]); });
+        billingHasChange = Object.keys(bChanges).length > 0;
+      }
+    }
 
-    return {
-      property:    property,
-      icalBody:    icalBody,
-      billingBody: billingBody,
-      addressBody: addressBody,
-      bodies:      bodies,
-      hasChanges:  bodies.length > 0
+    var addressChanged = String(addressVal == null ? '' : addressVal).trim() !== curAddr.trim();
+    var hasChanges = Object.keys(icalChanges).length > 0 || billingHasChange || addressChanged ||
+      (mode === 'add');
+
+    var body = {
+      action:   'saveCaseProperty',
+      mode:     mode,
+      property: property,
+      ical:     icalChanges,
+      address:  String(addressVal == null ? '' : addressVal)
     };
+    if (mode === 'edit') { body.icalRowToken = ical.rowToken; if (billing.found) body.billingRowToken = billing.rowToken; }
+    if (billingPayload) body.billing = billingPayload;
+    if (confirmUrlChange === true) body.confirmUrlChange = true;
+
+    return { body: hasChanges ? body : null, hasChanges: hasChanges, urlChanging: urlChanging };
   }
 
   // ── Node.js テスト用エクスポート（DOM に触る前に return する）────────────────
@@ -752,6 +789,7 @@
         '</div>' +
         '<input class="cp-search" id="cp-search" type="search" placeholder="' + esc(searchPlaceholder_()) + '" value="' + esc(S.query) + '">' +
         '<button class="cp-swbtn" id="cp-new-partner">＋ 請求先を新規登録</button>' +
+        (S.mode === 'property' ? '<button class="cp-swbtn" id="cp-new-property">＋ 物件を新規追加</button>' : '') +
       '</div>' +
       '<div id="cp-gaps"></div>' +
       '<div class="cp-layout">' +
@@ -764,6 +802,8 @@
     });
     var newBtn = p.querySelector('#cp-new-partner');
     if (newBtn) newBtn.addEventListener('click', openNewPartner_);
+    var newPropBtn = p.querySelector('#cp-new-property');
+    if (newPropBtn) newPropBtn.addEventListener('click', openPropertyAdd_);
     var search = p.querySelector('#cp-search');
     var timer = null;
     search.addEventListener('input', function() {
@@ -1500,8 +1540,15 @@
     if (!d || !d.ok || S.detailKind !== 'property') return;
     // 取れなくても自由入力（combo）で続行する。
     S.callApi({ action: 'masterGetProperties' }).then(function(res) {
-      showPropertyEditModal_(d, (res && res.ok && res.choices) ? res.choices : {});
-    }).catch(function() { showPropertyEditModal_(d, {}); });
+      showPropertyEditModal_('edit', d, (res && res.ok && res.choices) ? res.choices : {});
+    }).catch(function() { showPropertyEditModal_('edit', d, {}); });
+  }
+
+  /** 「物件を新規追加」。空フォームを開く（物件タブ撤去に伴い案件タブに集約）。 */
+  function openPropertyAdd_() {
+    S.callApi({ action: 'masterGetProperties' }).then(function(res) {
+      showPropertyEditModal_('add', null, (res && res.ok && res.choices) ? res.choices : {});
+    }).catch(function() { showPropertyEditModal_('add', null, {}); });
   }
 
   /** ICalLinks の1列ぶんの入力欄（bool は select・combo は datalist・number は数値）。id は列名を使う。 */
@@ -1530,18 +1577,24 @@
     return '<div class="cp-fld">' + label + inner + '</div>';
   }
 
-  function showPropertyEditModal_(d, choices) {
-    var ical = d.ical || {};
-    var billing = d.billing || { found: false, fields: {} };
-    var geoAddr = (d.geo && d.geo.fields && d.geo.fields.address != null) ? d.geo.fields.address : '';
+  function showPropertyEditModal_(mode, d, choices) {
+    var isAdd = mode === 'add';
+    var ical = (d && d.ical) || {};
+    var billing = (d && d.billing) || { found: false, fields: {} };
+    var geoAddr = (d && d.geo && d.geo.fields && d.geo.fields.address != null) ? d.geo.fields.address : '';
 
-    var html = '<h3>物件を編集</h3>' +
-      '<div class="cp-modal-key">物件：' + esc(d.propertyName) + '（物件名は変更不可）</div>';
+    var html = '<h3>' + (isAdd ? '物件を新規追加' : '物件を編集') + '</h3>';
+    if (isAdd) {
+      html += '<div class="cp-fld"><label for="cp-pe-newname">物件名（PropertyName・あとで変更不可）</label>' +
+        '<input type="text" id="cp-pe-newname" value=""></div>';
+    } else {
+      html += '<div class="cp-modal-key">物件：' + esc(d.propertyName) + '（物件名は変更不可）</div>';
+    }
 
     ICAL_BLOCKS_.forEach(function(blk) {
       html += '<div class="cp-sec">' + esc(blk.label) + '</div>';
       ICAL_EDIT_SPECS_.filter(function(s) { return s.block === blk.id; }).forEach(function(spec) {
-        html += icalEditFieldHtml_(spec, ical[spec.src], choices);
+        html += icalEditFieldHtml_(spec, isAdd ? '' : ical[spec.src], choices);
       });
       if (blk.id === 'site') {
         html += '<div class="cp-fld"><label for="cp-pe-address">住所（PropertyGeo）</label>' +
@@ -1551,13 +1604,14 @@
     });
 
     html += '<div class="cp-sec">請求（物件請求マスタ）</div>';
-    if (billing.found) {
+    var showBilling = isAdd || billing.found;   // add は常に請求欄（新規行を作れる）
+    if (showBilling) {
       var bf = billing.fields || {};
       var partnerNames = (S.lists.customer || []).map(function(c) { return c.partner; }).filter(Boolean);
-      html += '<div class="cp-fld"><label for="cp-pe-bill-0">単価</label><input type="number" id="cp-pe-bill-0" step="1" min="0" value="' + esc(bf['単価']) + '"></div>' +
-        '<div class="cp-fld"><label for="cp-pe-bill-1">請求書グループ</label><input type="text" id="cp-pe-bill-1" value="' + esc(bf['請求書グループ']) + '"></div>' +
+      html += '<div class="cp-fld"><label for="cp-pe-bill-0">単価</label><input type="number" id="cp-pe-bill-0" step="1" min="0" value="' + esc(isAdd ? '' : bf['単価']) + '"></div>' +
+        '<div class="cp-fld"><label for="cp-pe-bill-1">請求書グループ</label><input type="text" id="cp-pe-bill-1" value="' + esc(isAdd ? '' : bf['請求書グループ']) + '"></div>' +
         '<div class="cp-fld"><label for="cp-pe-bill-2">請求先</label>' +
-          '<input type="text" id="cp-pe-bill-2" list="cp-pe-bill-2-dl" value="' + esc(bf['請求先']) + '">' +
+          '<input type="text" id="cp-pe-bill-2" list="cp-pe-bill-2-dl" value="' + esc(isAdd ? '' : bf['請求先']) + '">' +
           '<datalist id="cp-pe-bill-2-dl">' + partnerNames.map(function(n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist>' +
         '</div>';
     } else {
@@ -1565,84 +1619,93 @@
     }
 
     html += '<div class="cp-modal-foot">' +
-      '<button class="cp-btn" id="cp-pe-save">保存</button>' +
+      '<button class="cp-btn" id="cp-pe-save">' + (isAdd ? '追加' : '保存') + '</button>' +
       '<button class="cp-btn ghost" id="cp-pe-cancel">キャンセル</button>' +
       '</div>';
     openModal_(html);
     var cancelBtn = document.getElementById('cp-pe-cancel');
     var saveBtn = document.getElementById('cp-pe-save');
     if (cancelBtn) cancelBtn.addEventListener('click', closeModal_);
-    if (saveBtn) saveBtn.addEventListener('click', function() { submitPropertyEdit_(saveBtn); });
+    if (saveBtn) saveBtn.addEventListener('click', function() { submitPropertyEdit_(mode, d, saveBtn); });
   }
 
-  var PROP_SAVE_KIND_LABEL_ = { ical: '物件の属性', billing: '請求（物件請求マスタ）', address: '住所' };
+  var CASE_SAVE_ERR_ = {
+    conflict: '他の人が先に更新しました。開き直して、もう一度お試しください。',
+    ical_url_change_requires_confirm: '予約カレンダーURLの変更が確認されていません。',
+    property_exists: 'その物件名は既にあります。',
+    property_not_found: '物件が見つかりません。開き直してお試しください。',
+    property_required: '物件名を入力してください。',
+    billing_sheet_not_found: '物件請求マスタのシートがありません。',
+    billing_sheet_config_error: '物件請求マスタのヘッダーが不正です。',
+    sheet_config_error: 'ICalLinks のヘッダーが不正です。',
+    unauthorized: '権限がありません（ADMIN のみ）。',
+    lock_timeout: '他の保存と重なりました。少し待ってお試しください。'
+  };
 
-  function submitPropertyEdit_(saveBtn) {
-    var d = S.detail;
-    if (!d || !d.ok || S.detailKind !== 'property') return;
+  /** 物件まるごと保存（edit/add 共通）。saveCaseProperty を1回だけ呼ぶ（全検証→1回書き）。 */
+  function submitPropertyEdit_(mode, d, saveBtn) {
+    var isAdd = mode === 'add';
+    if (!isAdd && (!d || !d.ok || S.detailKind !== 'property')) return;
+    var property = isAdd
+      ? String((document.getElementById('cp-pe-newname') || {}).value || '').trim()
+      : d.propertyName;
+    if (isAdd && !property) { alert('物件名を入力してください。'); return; }
+
     var icalForm = {};
     ICAL_EDIT_SPECS_.forEach(function(spec) {
       var inp = document.getElementById('cp-pe-' + spec.col);
       if (inp) icalForm[spec.col] = inp.value;
     });
-    var billingForm = {};
-    if (d.billing && d.billing.found) {
-      billingForm['単価']         = (document.getElementById('cp-pe-bill-0') || {}).value || '';
-      billingForm['請求書グループ'] = (document.getElementById('cp-pe-bill-1') || {}).value || '';
-      billingForm['請求先']        = (document.getElementById('cp-pe-bill-2') || {}).value || '';
+    var billingForm = null;
+    if (document.getElementById('cp-pe-bill-0')) {
+      billingForm = {
+        '単価':         (document.getElementById('cp-pe-bill-0') || {}).value || '',
+        '請求書グループ': (document.getElementById('cp-pe-bill-1') || {}).value || '',
+        '請求先':        (document.getElementById('cp-pe-bill-2') || {}).value || ''
+      };
     }
     var addr = (document.getElementById('cp-pe-address') || {}).value || '';
 
-    // iCal URL を変えるなら、変更前後を見せて確認する。「はい」のときだけ confirmUrlChange を付ける。
-    // キャンセルのときは保存せず、編集フォームはそのまま（入力は失わない）。
-    var icalChanges = icalDiffChanges_(d.ical || {}, icalForm);
+    // iCal URL を変えるなら確認（edit のみ。add は新規なので確認不要）。キャンセルは入力を残す。
     var confirmUrl = false;
-    if (Object.prototype.hasOwnProperty.call(icalChanges, 'iCalURL')) {
-      var oldUrl = (d.ical && d.ical.iCalURL) || '';
-      if (!window.confirm(icalUrlConfirmMessage_(oldUrl, icalChanges.iCalURL))) return;
-      confirmUrl = true;
+    if (!isAdd) {
+      var icalChanges = icalDiffChanges_(d.ical || {}, icalForm);
+      if (Object.prototype.hasOwnProperty.call(icalChanges, 'iCalURL')) {
+        var oldUrl = (d.ical && d.ical.iCalURL) || '';
+        if (!window.confirm(icalUrlConfirmMessage_(oldUrl, icalChanges.iCalURL))) return;
+        confirmUrl = true;
+      }
     }
 
-    var plan = planPropertySave_(d, icalForm, billingForm, addr, confirmUrl);
-    if (!plan.hasChanges) { closeModal_(); toast_('変更はありません'); return; }
+    var dForPlan = isAdd ? { propertyName: property, ical: {}, billing: { found: false, fields: {} }, geo: { fields: {} } } : d;
+    var plan = planPropertySave_(dForPlan, icalForm, billingForm, addr, confirmUrl, mode);
+    if (!plan.hasChanges || !plan.body) { closeModal_(); toast_('変更はありません'); return; }
 
-    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '保存中…'; }
-    // 既存の検証済み経路を順に呼ぶ（1シートずつ。全体を1トランザクションにはしない＝黒木さんの判断待ち）。
-    var results = [];
-    var chain = Promise.resolve();
-    plan.bodies.forEach(function(op) {
-      chain = chain.then(function() {
-        return S.callApi(op.body).then(function(r) { results.push({ kind: op.kind, r: r || {} }); });
-      });
-    });
-    chain.then(function() { finishPropertyEdit_(plan.property, results, saveBtn); })
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = isAdd ? '追加中…' : '保存中…'; }
+    S.callApi(plan.body).then(function(r) { finishPropertyEdit_(mode, property, r || {}, saveBtn); })
       .catch(function(e) {
-        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '保存'; }
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isAdd ? '追加' : '保存'; }
         alert('通信エラー: ' + ((e && e.message) || ''));
-        openProperty_(plan.property);
       });
   }
 
-  function finishPropertyEdit_(property, results, saveBtn) {
-    var failed = results.filter(function(x) { return !x.r.ok; });
-    if (!failed.length) {
-      closeModal_();
-      toast_('保存しました');
-      openProperty_(property);
-      return;
+  function finishPropertyEdit_(mode, property, r, saveBtn) {
+    if (!r.ok) {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = mode === 'add' ? '追加' : '保存'; }
+      if (r.error === 'unauthorized' && window.showReloginPrompt) { window.showReloginPrompt(); return; }
+      var msg = CASE_SAVE_ERR_[r.error] || ('保存に失敗しました（' + (r.error || '不明') + '）。');
+      if (r.details && r.details.length) {
+        msg += '\n' + r.details.map(function(dt) { return dt.column + '：' + dt.reason; }).join('\n');
+      }
+      alert(msg);
+      if (r.error === 'conflict') { closeModal_(); openProperty_(property); }
+      return;   // それ以外は編集フォームを残して直せるようにする（原子的保存なので半端な書き込みは無い）
     }
-    if (failed.some(function(x) { return x.r.error === 'unauthorized'; }) && window.showReloginPrompt) {
-      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '保存'; }
-      window.showReloginPrompt();
-      return;
-    }
-    var msg = failed.map(function(x) {
-      var detail = (x.r.details && x.r.details.length) ? '（' + x.r.details.map(function(dt) { return dt.column + ':' + dt.reason; }).join('・') + '）' : '';
-      return '・' + (PROP_SAVE_KIND_LABEL_[x.kind] || x.kind) + '：' + (x.r.error || '不明') + detail;
-    }).join('\n');
-    alert('一部が保存できませんでした（成功したぶんは反映されています）:\n' + msg);
     closeModal_();
-    openProperty_(property);   // 最新状態と rowToken を取り直す
+    toast_(mode === 'add' ? '物件を追加しました' : '保存しました');
+    S.lists.property = null;        // 一覧キャッシュを捨てて取り直す
+    reloadList_();
+    openProperty_(property);        // 最新状態・rowToken を取り直す（add でも開ける）
   }
 
   // ── マウント ───────────────────────────────────────────────────────────────

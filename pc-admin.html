@@ -7,7 +7,6 @@
   <script src="config.js"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="role-nav.js"></script>
-  <script src="pc-master.js"></script>
   <script src="pc-master-sheets.js"></script>
   <script src="pc-assign.js"></script>
   <script src="pc-admin-summary.js"></script>
@@ -780,10 +779,7 @@
           <div id="supply-empty" class="msg" hidden>該当する備品リクエストがありません</div>
         </div>
 
-        <!-- 物件マスターパネル -->
-        <div class="panel" id="panel-master" hidden></div>
-
-        <!-- 顧客・物件パネル（CP-2。表示だけ） -->
+        <!-- 案件パネル（物件・顧客・物件を統合。物件マスターパネルは案件タブに一本化したため撤去） -->
         <div class="panel" id="panel-custprop" hidden></div>
 
         <!-- 周辺マスターパネル -->
@@ -824,7 +820,6 @@
       </div>
       <div class="tab-row" id="tab-row-admin" hidden>
         <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品</button>
-        <button class="tab-btn tab-btn--admin" data-tab="master" onclick="switchTab('master')">物件</button>
         <button class="tab-btn tab-btn--admin" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
       </div>
     </div>
@@ -1093,7 +1088,6 @@
     }
 
     // ── タブ切り替え ──────────────────────────────────────────────────
-    var masterMounted  = false;
     var sheetsMounted  = false;
     var assignMounted  = false;
     var manualMounted  = false;
@@ -1103,7 +1097,7 @@
     var assignRulesMounted = false;
     var custPropMounted = false;
     // 売上(sales)・カレンダー(calendar)は視覚的には「分析」区切りだが、グループUIは既存の admin を流用する
-    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', supply: 'admin', master: 'admin', custprop: 'admin', sheets: 'admin', assignrules: 'admin', sales: 'admin', calendar: 'admin' };
+    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', supply: 'admin', custprop: 'admin', sheets: 'admin', assignrules: 'admin', sales: 'admin', calendar: 'admin' };
 
     function syncGrpUi(grp) {
       document.querySelectorAll('.grp-btn').forEach(function(btn) {
@@ -1132,7 +1126,6 @@
       });
       document.getElementById('panel-summary').hidden = (tab !== 'summary');
       document.getElementById('panel-supply').hidden  = (tab !== 'supply');
-      document.getElementById('panel-master').hidden  = (tab !== 'master');
       document.getElementById('panel-custprop').hidden = (tab !== 'custprop');
       document.getElementById('panel-sheets').hidden  = (tab !== 'sheets');
       document.getElementById('panel-assign').hidden  = (tab !== 'assign');
@@ -1156,10 +1149,6 @@
       if (tab === 'supply' && !S.supplyLoaded) {
         S.supplyLoaded = true;
         loadSupply();
-      }
-      if (tab === 'master' && !masterMounted && window.PcMaster) {
-        masterMounted = true;
-        window.PcMaster.mount(document.getElementById('panel-master'), callApi);
       }
       if (tab === 'sheets' && !sheetsMounted && window.PcMasterSheets) {
         sheetsMounted = true;
