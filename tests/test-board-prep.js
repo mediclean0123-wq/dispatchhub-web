@@ -130,4 +130,83 @@ test('文字列の素のリストも受ける', function () {
   assert.deepStrictEqual(BP.activeCleanerNames(['C1', 'C2', 'C1']), ['C1', 'C2']);
 });
 
+console.log('\nsuggestionsToMapFull（候補①②③つき）');
+
+test('suggestedStaff＋runnerUps を重複除去・最大3人の candidates に畳む', function () {
+  const map = BP.suggestionsToMapFull([
+    { propertyName: 'P1', suggestedStaff: 'C1', reason: 'r1', runnerUps: ['C2', 'C3', 'C4'] },
+    { propertyName: 'P2', suggestedStaff: 'C9' }
+  ]);
+  assert.deepStrictEqual(map.P1, { staff: 'C1', reason: 'r1', runnerUps: ['C2', 'C3', 'C4'], candidates: ['C1', 'C2', 'C3'] });
+  assert.deepStrictEqual(map.P2, { staff: 'C9', reason: '', runnerUps: [], candidates: ['C9'] });
+});
+
+test('候補は提案と次点の重複を1つにする', function () {
+  const map = BP.suggestionsToMapFull([{ propertyName: 'P1', suggestedStaff: 'C1', runnerUps: ['C1', 'C2'] }]);
+  assert.deepStrictEqual(map.P1.candidates, ['C1', 'C2']);
+});
+
+test('空入力でも空マップ', function () {
+  assert.deepStrictEqual(BP.suggestionsToMapFull(), {});
+});
+
+console.log('\ninitPicks（①を初期選択・空欄のみ）');
+
+test('空欄かつ提案ありの行に①（suggestedStaff）を初期選択する', function () {
+  const items = [
+    { propertyName: 'P1', staff: '' },     // 空欄＋提案 → ①
+    { propertyName: 'P2', staff: 'X' },    // 既存あり → 選択しない
+    { propertyName: 'P3', staff: '' }      // 空欄だが提案なし → 選択しない
+  ];
+  const map = BP.suggestionsToMapFull([
+    { propertyName: 'P1', suggestedStaff: 'C1', runnerUps: ['C2'] },
+    { propertyName: 'P2', suggestedStaff: 'C9' }
+  ]);
+  assert.deepStrictEqual(BP.initPicks(items, map), { P1: 'C1' });
+});
+
+console.log('\ntogglePick（選び替え・外す・純粋）');
+
+test('別の候補を押すと選び替え、元は変えない', function () {
+  const base = { P1: 'C1' };
+  const next = BP.togglePick(base, 'P1', 'C2');
+  assert.deepStrictEqual(next, { P1: 'C2' });
+  assert.deepStrictEqual(base, { P1: 'C1' });
+});
+
+test('選択中の候補をもう一度押すと外れる（空欄に戻る）', function () {
+  assert.deepStrictEqual(BP.togglePick({ P1: 'C1' }, 'P1', 'C1'), {});
+});
+
+test('未選択の行で押すと選択される', function () {
+  assert.deepStrictEqual(BP.togglePick({}, 'P1', 'C1'), { P1: 'C1' });
+});
+
+console.log('\npickFills（決定で保存する分＝選択中の空欄だけ）');
+
+test('選ばれている空欄の行だけ {propertyName,staff}。既存担当・外した行は含めない', function () {
+  const items = [
+    { propertyName: 'P1', staff: '' },        // 選択あり → 保存
+    { propertyName: 'P2', staff: 'KEEP' },    // 既存あり → 含めない
+    { propertyName: 'P3', staff: '' }         // 外した（picks に無い）→ 含めない
+  ];
+  const picks = { P1: 'C1', P2: 'OTHER' };
+  assert.deepStrictEqual(BP.pickFills(items, picks), [{ propertyName: 'P1', staff: 'C1' }]);
+});
+
+test('picks が空なら何も保存しない', function () {
+  assert.deepStrictEqual(BP.pickFills([{ propertyName: 'P1', staff: '' }], {}), []);
+});
+
+console.log('\ncurrentAssignedRows（再提案の currentRows）');
+
+test('担当がある行だけ {uid,staff}（空欄・空白は除く）', function () {
+  const rows = BP.currentAssignedRows([
+    { propertyName: 'P1', uid: 'u1', staff: 'C1' },
+    { propertyName: 'P2', uid: 'u2', staff: '' },
+    { propertyName: 'P3', uid: 'u3', staff: '   ' }
+  ]);
+  assert.deepStrictEqual(rows, [{ uid: 'u1', staff: 'C1' }]);
+});
+
 console.log('\n' + passed + ' passed');

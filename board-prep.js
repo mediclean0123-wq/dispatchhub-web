@@ -41,6 +41,75 @@
     return fills;
   }
 
+  // 自動提案の suggestions[] → 候補つきマップ。suggestionsToMap に runnerUps と
+  // 「①②③の候補（提案＋次点、重複除去・最大3人）」を足したもの。既存 suggestionsToMap は変えない。
+  // 返り値 { [pn]: { staff, reason, runnerUps:string[], candidates:string[] } }。
+  function suggestionsToMapFull(suggestions) {
+    var map = {};
+    (suggestions || []).forEach(function (s) {
+      if (!s || !s.propertyName) return;
+      var staff = s.suggestedStaff || '';
+      var runnerUps = Array.isArray(s.runnerUps) ? s.runnerUps.filter(function (x) { return x; }) : [];
+      var cand = [];
+      [staff].concat(runnerUps).forEach(function (n) {
+        if (n && cand.indexOf(n) < 0 && cand.length < 3) cand.push(n);
+      });
+      map[s.propertyName] = { staff: staff, reason: s.reason || '', runnerUps: runnerUps, candidates: cand };
+    });
+    return map;
+  }
+
+  // 候補が出た直後の初期選択＝各空欄行に①（提案の清掃員）を選んだ状態にする。
+  // 既に担当がある行・提案（staff）が無い行は選択しない。返り値 { [pn]: staff }。
+  function initPicks(items, suggestionMap) {
+    var picks = {};
+    (items || []).forEach(function (i) {
+      if (!i) return;
+      if ((i.staff || '').trim()) return;
+      var sug = suggestionMap && suggestionMap[i.propertyName];
+      if (!sug || !sug.staff) return;
+      picks[i.propertyName] = sug.staff;
+    });
+    return picks;
+  }
+
+  // 候補チップの選択切り替え（純粋）。同じ人をもう一度押すと外す（空欄に戻す）。元の集合は変えない。
+  function togglePick(picks, pn, staff) {
+    var next = {};
+    for (var k in picks) {
+      if (Object.prototype.hasOwnProperty.call(picks, k) && picks[k]) next[k] = picks[k];
+    }
+    if (next[pn] === staff) delete next[pn];
+    else next[pn] = staff;
+    return next;
+  }
+
+  // 「決定」で保存する分＝空欄の行のうち選択されている候補だけを [{propertyName, staff}] で返す。
+  // 既存担当は上書きしない（空欄のみ・勝手に割り当てない）。
+  function pickFills(items, picks) {
+    var fills = [];
+    (items || []).forEach(function (i) {
+      if (!i) return;
+      if ((i.staff || '').trim()) return;                 // 既存は上書きしない
+      var pick = picks && picks[i.propertyName];
+      if (!pick) return;                                  // 外した行は保存しない
+      fills.push({ propertyName: i.propertyName, staff: pick });
+    });
+    return fills;
+  }
+
+  // 再提案の入力＝すでに担当が入っている行を currentRows（確定扱い）として送る形 [{uid, staff}]。
+  // これを渡すと、残りの空欄だけ提案し直される。
+  function currentAssignedRows(items) {
+    var out = [];
+    (items || []).forEach(function (i) {
+      if (!i) return;
+      if (!(i.staff || '').trim()) return;
+      out.push({ uid: i.uid || '', staff: i.staff });
+    });
+    return out;
+  }
+
   // items → saveAssignments の rows（全行。変わらない行も含める）。
   function buildAssignRows(items) {
     return (items || []).map(function (i) {
@@ -103,6 +172,11 @@
   return {
     suggestionsToMap:       suggestionsToMap,
     computeSuggestionFills: computeSuggestionFills,
+    suggestionsToMapFull:   suggestionsToMapFull,
+    initPicks:              initPicks,
+    togglePick:             togglePick,
+    pickFills:              pickFills,
+    currentAssignedRows:    currentAssignedRows,
     buildAssignRows:        buildAssignRows,
     absencesToSet:          absencesToSet,
     absentNames:            absentNames,
