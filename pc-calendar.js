@@ -185,6 +185,75 @@
     });
   }
 
+  // ── 週まとめ自動提案の純関数（段階2。計画 docs/plans/2026-12-26-schedule-visibility.md）──
+
+  /**
+   * getAutoAssignSuggestion の suggestions を {propertyName: {staff, reason, runnerUps}} にする。
+   * pc-assign.js の buildSuggestionMap_ と同じ考え方（週ビューでは staff だけ使うが reason 等も保持）。
+   * 古い API（runnerUps 等が無い）でも壊れない。
+   */
+  function weekSuggestionMap_(suggestions) {
+    var map = {};
+    (suggestions || []).forEach(function (s) {
+      if (s && s.propertyName) {
+        map[s.propertyName] = {
+          staff:     s.suggestedStaff || '',
+          reason:    s.reason || '',
+          runnerUps: Array.isArray(s.runnerUps) ? s.runnerUps.filter(function (x) { return x; }) : []
+        };
+      }
+    });
+    return map;
+  }
+
+  /** その日の未割当件数（担当なし・未キャンセル）。提案の有無は問わない。 */
+  function countUnassigned_(items) {
+    var n = 0;
+    (items || []).forEach(function (it) {
+      if (!it || it.cancelled) return;
+      if (!String((it && it.staff) || '').trim()) n++;
+    });
+    return n;
+  }
+
+  /** その日の未割当のうち、提案で埋められる件数（＝実際に反映される件数）。 */
+  function countFillable_(items, suggestionMap) {
+    suggestionMap = suggestionMap || {};
+    var n = 0;
+    (items || []).forEach(function (it) {
+      if (!it || it.cancelled) return;
+      if (String((it && it.staff) || '').trim()) return;   // すでに担当あり
+      var sug = suggestionMap[it.propertyName];
+      if (sug && sug.staff) n++;
+    });
+    return n;
+  }
+
+  /**
+   * saveAssignments 用の全行を作る（空欄の行だけ提案を入れ、既存の担当は変えない）。
+   * saveAssignments はその日の全行を丸ごと置き換えるので、変更なしの行・キャンセル行も全件返す。
+   * pc-assign.js の buildAssignRows_ ＋ applySuggestionsToSelections_（空欄だけ反映）と同じ契約。
+   * @returns {{rows:Array<{propertyName,uid,staff,order}>, filled:number}}
+   */
+  function buildDayFillRows_(items, suggestionMap) {
+    suggestionMap = suggestionMap || {};
+    var filled = 0;
+    var rows = (items || []).map(function (it) {
+      var staff = String((it && it.staff) || '');
+      if (it && !it.cancelled && !staff.trim()) {
+        var sug = suggestionMap[it.propertyName];
+        if (sug && sug.staff) { staff = sug.staff; filled++; }   // 空欄の行だけ提案を入れる
+      }
+      return {
+        propertyName: (it && it.propertyName) || '',
+        uid:          (it && it.uid) || '',
+        staff:        staff,
+        order:        (it && it.order) || 0
+      };
+    });
+    return { rows: rows, filled: filled };
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -199,7 +268,11 @@
       loadBucket_:        loadBucket_,
       rosterNames_:       rosterNames_,
       buildStaffMatrix_:  buildStaffMatrix_,
-      buildPropertyMatrix_: buildPropertyMatrix_
+      buildPropertyMatrix_: buildPropertyMatrix_,
+      weekSuggestionMap_: weekSuggestionMap_,
+      countUnassigned_:   countUnassigned_,
+      countFillable_:     countFillable_,
+      buildDayFillRows_:  buildDayFillRows_
     };
     return;
   }
@@ -218,10 +291,17 @@
     weekStart:  null,      // 表示中の2週の起点（月曜）'yyyy-MM-dd'
     weekMode:   'staff',   // 'staff'（担当別・既定）| 'prop'（物件別）
     weekByDate: {},        // getScheduleRange の byDate
-    roster:     []         // getCleanerList の担当名（手の空いた人も出すため）
+    roster:     [],        // getCleanerList の担当名（手の空いた人も出すため）
+    // 週まとめ自動提案（段階2）
+    weekSuggest:    null,  // {ymd:{map,unassigned,fillable,applied,saving,error,latestUpdatedAt}} 一括提案後のみ
+    weekSuggesting: false, // 一括提案の実行中（1日ずつ順に取得）
+    weekSuggestProgress: '' // 「提案中… 3/10日」などの表示
   };
 
   var WD = ['日', '月', '火', '水', '木', '金', '土'];
+
+  // 週まとめ提案の注記（forecast と同じ考え方＝先の日ほど予約が増える旨を必ず出す）。
+  var WEEK_SUGGEST_NOTE = '現時点の予約ベースの提案です。先の日ほど予約は増える（直近2週間は精度が高く、3週目以降は目安）ため、反映後も空欄が増えることがあります。反映は日ごと・空欄にだけ入れ、今ある担当は変えません。';
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -277,7 +357,20 @@
       '.cal-wk .wk-lo{background:#e4f5e9;color:#1d7a3e;}',
       '.cal-wk .wk-mid{background:#fdf2cf;color:#8a6d0a;}',
       '.cal-wk .wk-hi{background:#fde0e0;color:#b02a2a;font-weight:bold;}',
-      '.cal-wk .wk-unassigned{background:#fdeccf;color:#a8600a;}'
+      '.cal-wk .wk-unassigned{background:#fdeccf;color:#a8600a;}',
+      '.cal-sg{border:1px solid var(--border);border-radius:8px;background:var(--th-bg);padding:0.5rem 0.6rem;margin-bottom:0.6rem;}',
+      '.cal-sg-head{display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.35rem;}',
+      '.cal-sg-title{font-weight:bold;color:var(--accent-dark);}',
+      '.cal-sg-note{font-size:0.75rem;color:var(--muted);margin:0.1rem 0 0.4rem;}',
+      '.cal-sg-list{display:flex;flex-direction:column;gap:0.25rem;}',
+      '.cal-sg-row{display:flex;align-items:center;gap:0.5rem;font-size:0.82rem;flex-wrap:wrap;}',
+      '.cal-sg-row .d{min-width:5.5rem;}',
+      '.cal-sg-row .n{color:#1d7a3e;}',
+      '.cal-sg-row .z{color:var(--muted);}',
+      '.cal-sg-row .applied{color:#1d7a3e;font-weight:bold;}',
+      '.cal-sg-row .err{color:#b02a2a;}',
+      '.cal-sg-apply{padding:0.2rem 0.6rem;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--accent);cursor:pointer;}',
+      '.cal-sg-apply:disabled{opacity:0.5;cursor:default;}'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -289,6 +382,9 @@
     S.view = 'month';
     S.weekStart = weekStartMonday_(todayJstYmd_());
     S.weekMode = 'staff';
+    S.weekSuggest = null;
+    S.weekSuggesting = false;
+    S.weekSuggestProgress = '';
     injectCss_();
     reload_();
   }
@@ -403,6 +499,7 @@
     html += '<span class="cal-title">' + esc(label) + '</span>';
     html += '<button class="cal-nav" data-wnav="1">次の2週 ›</button>';
     html += '<button class="cal-nav" data-wnav="0">再読み込み</button>';
+    html += '<button class="cal-nav" data-wsuggest="1"' + (S.weekSuggesting ? ' disabled' : '') + '>空欄を一括提案</button>';
     html += '<span class="cal-wkmode">' +
       '<button class="cal-nav' + (S.weekMode === 'staff' ? ' active' : '') + '" data-wkmode="staff">担当別</button>' +
       '<button class="cal-nav' + (S.weekMode === 'prop'  ? ' active' : '') + '" data-wkmode="prop">物件別</button>' +
@@ -427,15 +524,29 @@
         var m = btn.getAttribute('data-wkmode');
         if (m === S.weekMode) return;
         S.weekMode = m;
-        renderWeekFrame_(renderWeek_());   // 取得済みデータを並べ替えて再描画
+        renderWeekFrame_(renderWeek_());   // 取得済みデータ・提案を並べ替えて再描画
       });
     });
+    var sgBtn = S.panelEl.querySelector('[data-wsuggest]');
+    if (sgBtn) sgBtn.addEventListener('click', function () { runWeekSuggest_(); });
+    bindDaySuggestApply_();
     S.panelEl.querySelectorAll('.cal-wk [data-ymd]').forEach(function (cell) {
       cell.addEventListener('click', function () { openDay_(cell.getAttribute('data-ymd')); });
     });
   }
 
+  /** 日ごとの「この日の空欄に反映」ボタンを結び直す（提案パネルの再描画後にも呼ぶ）。 */
+  function bindDaySuggestApply_() {
+    S.panelEl.querySelectorAll('[data-sgapply]').forEach(function (btn) {
+      btn.addEventListener('click', function () { applyDaySuggest_(btn.getAttribute('data-sgapply')); });
+    });
+  }
+
   function loadWeek_() {
+    // データを読み直すので、前回の一括提案は破棄する（別の2週・最新データと食い違わせない）。
+    S.weekSuggest = null;
+    S.weekSuggesting = false;
+    S.weekSuggestProgress = '';
     renderWeekFrame_('<div class="cal-updating">読み込み中…</div>');
     var days = weekViewDays_(S.weekStart, 14);
     var from = days[0], to = days[days.length - 1];
@@ -466,7 +577,8 @@
     });
     headRow += '</tr>';
 
-    var h = '<div class="cal-wk-note">月曜始まり・今週＋来週の2週（読むだけ）。日付を押すとその日の一覧。件数の色＝その日の担当件数の目安。</div>';
+    var h = '<div id="cal-wk-suggest">' + suggestPanelHtml_() + '</div>';
+    h += '<div class="cal-wk-note">月曜始まり・今週＋来週の2週。日付を押すとその日の一覧。件数の色＝その日の担当件数の目安。</div>';
     h += '<div class="cal-wk-wrap"><table class="cal-wk"><thead>' + headRow + '</thead><tbody>';
 
     if (S.weekMode === 'prop') {
@@ -504,6 +616,159 @@
     }
     h += '</tbody></table></div>';
     return h;
+  }
+
+  // ── 週まとめ自動提案（段階2）────────────────────────────────────────────────
+
+  /** 提案パネルの HTML（週ビュー本文の先頭）。未実行なら空。 */
+  function suggestPanelHtml_() {
+    if (S.weekSuggesting) {
+      return '<div class="cal-sg">' +
+        '<div class="cal-sg-head"><span class="cal-sg-title">空欄を一括提案</span>' +
+        '<span class="cal-sg-note">' + esc(S.weekSuggestProgress || '提案中…') + '</span></div>' +
+        '<div class="cal-sg-note">' + esc(WEEK_SUGGEST_NOTE) + '</div>' +
+        '</div>';
+    }
+    if (!S.weekSuggest) return '';
+    var days = weekViewDays_(S.weekStart, 14);
+    var rowsHtml = '';
+    var totalFill = 0;
+    days.forEach(function (ymd) {
+      var d = S.weekSuggest[ymd];
+      if (!d) return;                          // その日は提案対象外（未割当0）
+      var L = dayColLabel_(ymd);
+      var labelCls = L.wdIdx === 0 ? ' sun' : (L.wdIdx === 6 ? ' sat' : '');
+      var right;
+      if (d.error) {
+        right = '<span class="err">' + esc(d.error) + '</span>';
+      } else if (d.applied) {
+        right = '<span class="applied">反映済み（' + d.applied + '件）</span>';
+      } else if (d.saving) {
+        right = '<button class="cal-sg-apply" disabled>反映中…</button>';
+      } else if (d.fillable > 0) {
+        totalFill += d.fillable;
+        right = '<span class="n">空欄 ' + d.fillable + ' 件に提案</span>' +
+          '<button class="cal-sg-apply" data-sgapply="' + esc(ymd) + '">この日の空欄に反映</button>';
+      } else {
+        right = '<span class="z">提案できる空欄なし</span>';
+      }
+      rowsHtml += '<div class="cal-sg-row"><span class="d' + labelCls + '">' +
+        esc(L.md) + '(' + esc(L.wd) + ')</span>' + right + '</div>';
+    });
+    if (!rowsHtml) {
+      rowsHtml = '<div class="cal-sg-row"><span class="z">この2週に未割当の空欄はありませんでした。</span></div>';
+    }
+    return '<div class="cal-sg">' +
+      '<div class="cal-sg-head"><span class="cal-sg-title">空欄を一括提案（反映できる合計 ' + totalFill + ' 件）</span></div>' +
+      '<div class="cal-sg-note">' + esc(WEEK_SUGGEST_NOTE) + '</div>' +
+      '<div class="cal-sg-list">' + rowsHtml + '</div>' +
+      '</div>';
+  }
+
+  /** 提案パネルとヘッダのボタンだけ差し替える（マトリクスは触らない）。 */
+  function refreshSuggestPanel_() {
+    if (!S.panelEl) return;
+    var el = S.panelEl.querySelector('#cal-wk-suggest');
+    if (el) { el.innerHTML = suggestPanelHtml_(); bindDaySuggestApply_(); }
+    var sgBtn = S.panelEl.querySelector('[data-wsuggest]');
+    if (sgBtn) sgBtn.disabled = !!S.weekSuggesting;
+  }
+
+  /**
+   * 「空欄を一括提案」：未割当がある日だけ getAutoAssignSuggestion を1日ずつ順に呼ぶ
+   * （GAS の実行時間 5〜6分を避けるため範囲版APIは作らず、forecast と同じく逐次）。
+   * 休みの人は GAS 側の getAutoAssignSuggestion が StaffAbsence を見て候補から外す。
+   */
+  function runWeekSuggest_() {
+    if (S.weekSuggesting) return;
+    var days = weekViewDays_(S.weekStart, 14);
+    var targets = days.filter(function (ymd) {
+      return countUnassigned_(((S.weekByDate[ymd] || {}).items) || []) > 0;
+    });
+    S.weekSuggest = {};
+    if (!targets.length) { renderWeekFrame_(renderWeek_()); return; }  // 空欄なし＝提案不要
+
+    S.weekSuggesting = true;
+    S.weekSuggestProgress = '提案中… 0/' + targets.length + ' 日（1日ずつ）';
+    renderWeekFrame_(renderWeek_());
+
+    var startWeek = S.weekStart;   // 途中で週が変わったら結果を捨てる印
+    var i = 0;
+    function next() {
+      if (i >= targets.length) {
+        S.weekSuggesting = false;
+        S.weekSuggestProgress = '';
+        refreshSuggestPanel_();
+        return;
+      }
+      var ymd = targets[i];
+      S.callApi({ action: 'getAutoAssignSuggestion', date: ymd }).then(function (r) {
+        if (S.weekStart !== startWeek || !S.weekSuggest) return;
+        r = r || {};
+        var items = ((S.weekByDate[ymd] || {}).items) || [];
+        if (r.ok) {
+          var map = weekSuggestionMap_(r.suggestions || []);
+          S.weekSuggest[ymd] = {
+            map: map, unassigned: countUnassigned_(items),
+            fillable: countFillable_(items, map), applied: 0, saving: false, error: ''
+          };
+        } else {
+          S.weekSuggest[ymd] = {
+            map: {}, unassigned: countUnassigned_(items), fillable: 0, applied: 0, saving: false,
+            error: '提案に失敗: ' + ((r.reason || r.error) || '不明')
+          };
+        }
+      }).catch(function () {
+        if (S.weekStart !== startWeek || !S.weekSuggest) return;
+        var items = ((S.weekByDate[ymd] || {}).items) || [];
+        S.weekSuggest[ymd] = { map: {}, unassigned: countUnassigned_(items), fillable: 0, applied: 0, saving: false, error: '通信エラー' };
+      }).then(function () {
+        if (S.weekStart !== startWeek || !S.weekSuggest) return;   // 週が変わった＝連鎖を止める
+        i++;
+        S.weekSuggestProgress = '提案中… ' + i + '/' + targets.length + ' 日（1日ずつ）';
+        refreshSuggestPanel_();
+        next();
+      });
+    }
+    next();
+  }
+
+  /** 「この日の空欄に反映」：その1日ぶんを既存の saveAssignments（単日・楽観ロック）で保存。 */
+  function applyDaySuggest_(ymd) {
+    if (!S.weekSuggest || !S.weekSuggest[ymd]) return;
+    var d = S.weekSuggest[ymd];
+    if (d.saving || d.applied || d.fillable <= 0) return;
+
+    var items = ((S.weekByDate[ymd] || {}).items) || [];
+    var built = buildDayFillRows_(items, d.map);
+    if (!built.filled) { d.error = '反映できる空欄がありません。'; refreshSuggestPanel_(); return; }
+
+    d.saving = true; d.error = '';
+    refreshSuggestPanel_();
+
+    var known = ((S.weekByDate[ymd] || {}).latestUpdatedAt) || '';
+    S.callApi({ action: 'saveAssignments', date: ymd, rows: built.rows, knownUpdatedAt: known }).then(function (r) {
+      r = r || {};
+      d.saving = false;
+      if (r.ok) {
+        // built.rows は items と同じ順・同じ件数なので index で staff を反映（セルの色・未割当計を更新）。
+        items.forEach(function (it, idx) { if (built.rows[idx]) it.staff = built.rows[idx].staff; });
+        if (S.weekByDate[ymd]) S.weekByDate[ymd].latestUpdatedAt = r.latestUpdatedAt || S.weekByDate[ymd].latestUpdatedAt;
+        d.applied  = built.filled;
+        d.fillable = 0;
+        renderWeekFrame_(renderWeek_());   // マトリクスも更新して描き直す
+      } else if (r.error === 'conflict') {
+        d.error = '他の人が更新しました。「再読み込み」してからやり直してください。';
+        refreshSuggestPanel_();
+      } else {
+        d.error = '反映に失敗: ' + (r.error || '不明');
+        refreshSuggestPanel_();
+      }
+    }).catch(function (e) {
+      d.saving = false;
+      d.error = '通信エラー: ' + ((e && e.message) || '不明');
+      refreshSuggestPanel_();
+    });
   }
 
   function openDay_(ymd) {
