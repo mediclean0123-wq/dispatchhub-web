@@ -110,6 +110,99 @@
     return out;
   }
 
+  // ── 車割り（VehicleAssignments）：準備①「車ごと」入力の純関数 ────────────────
+  var VEH_LOC_LABELS = { GARAGE: '倉庫', PARKING_METER: 'P メーター', NEARBY_PARKING: '近隣駐車場', IN_SERVICE: '稼働中' };
+  function vehicleLocationLabel(loc) { return VEH_LOC_LABELS[loc] || loc || ''; }
+  function vehicleSlotLabel(slot) {
+    return slot === 'AM' ? '午前' : slot === 'PM' ? '午後' : slot === 'ALL' ? '終日' : (slot || '');
+  }
+  function vehicleSlotKey(vehicleId, carshareLabel, slot) {
+    return vehicleId + '|' + (carshareLabel || '') + '|' + slot;
+  }
+  // P メーターのときだけ次の移動時刻が必要（pc-vehicle.js と同じ）。
+  function vehicleNextMoveRequired(location) { return location === 'PARKING_METER'; }
+
+  // getVehicleBoard の vehicles[] → 画面で編集する「1車×1コマ」の行の配列。
+  // 所有車：割り当て済みのコマ（ALL/AM/PM）があればそれ、無ければ既定の ALL を1行。
+  // カーシェア：allSlot（無ければ既定 ALL）。
+  function vehicleEditRows(vb) {
+    var rows = [];
+    var vehicles = (vb && vb.vehicles) || [];
+    vehicles.forEach(function (v) {
+      if (!v) return;
+      var isCs = v.vehicleId === 'CARSHARE';
+      var slots = [];
+      [['ALL', v.allSlot], ['AM', v.amSlot], ['PM', v.pmSlot]].forEach(function (p) {
+        if (p[1]) slots.push({ slot: p[0], data: p[1] });
+      });
+      if (!slots.length) slots.push({ slot: 'ALL', data: null });
+      slots.forEach(function (s) {
+        var d = s.data || {};
+        rows.push({
+          vehicleId: v.vehicleId, carshareLabel: v.carshareLabel || '',
+          name: v.name || (isCs ? (v.carshareLabel || 'カーシェア') : v.vehicleId),
+          type: v.type || '', isCarshare: isCs, slot: s.slot,
+          rowId: d.rowId || '',
+          driver: d.driver || '', driverType: d.driverType || '',
+          passengers: Array.isArray(d.passengers) ? d.passengers.slice() : [],
+          areaCode: d.areaCode || '', location: d.location || '',
+          nextMoveAt: d.nextMoveAt || '', notes: d.notes || ''
+        });
+      });
+    });
+    return rows;
+  }
+
+  // 編集中の値（dirty）を、ボード由来の行に重ねた実効値。dirty は元を変えない。
+  function vehicleEffectiveValues(row, dirtyEntry) {
+    var base = {
+      driver: row.driver || '', driverType: row.driverType || '',
+      passengers: (row.passengers || []).slice(), areaCode: row.areaCode || '',
+      location: row.location || '', nextMoveAt: row.nextMoveAt || '', notes: row.notes || ''
+    };
+    if (!dirtyEntry) return base;
+    var out = {};
+    for (var k in base) out[k] = base[k];
+    for (var k2 in dirtyEntry) {
+      if (!Object.prototype.hasOwnProperty.call(dirtyEntry, k2)) continue;
+      if (dirtyEntry[k2] === undefined) continue;
+      out[k2] = (k2 === 'passengers' && Array.isArray(dirtyEntry[k2])) ? dirtyEntry[k2].slice() : dirtyEntry[k2];
+    }
+    return out;
+  }
+
+  // 乗せる人チップの選択切り替え（純粋）。いれば外す・いなければ足す。元の配列は変えない。
+  function togglePassenger(passengers, name) {
+    var out = (passengers || []).slice();
+    var i = out.indexOf(name);
+    if (i >= 0) out.splice(i, 1);
+    else out.push(name);
+    return out;
+  }
+
+  // saveVehicleSlot のリクエスト（pc-vehicle.js と同じ形）。1車×1コマを丸ごと upsert。
+  function buildSaveVehicleSlotReq(date, row, vals, knownRowId) {
+    var loc = vals.location || '';
+    return {
+      action: 'saveVehicleSlot', date: date,
+      vehicleId: row.vehicleId, carshareLabel: row.carshareLabel || '', slot: row.slot,
+      driver: vals.driver || '', driverType: vals.driverType || 'DUAL',
+      passengers: vals.passengers || [], areaCode: vals.areaCode || '',
+      location: loc, nextMoveAt: loc === 'PARKING_METER' ? (vals.nextMoveAt || '') : '',
+      notes: vals.notes || '', knownRowId: knownRowId || ''
+    };
+  }
+
+  // 保存前チェック：P メーターのときは次の移動時刻 HH:mm 必須。
+  function validateVehicleSlot(vals) {
+    if ((vals.location || '') === 'PARKING_METER') {
+      if (!/^\d{2}:\d{2}$/.test(vals.nextMoveAt || '')) {
+        return { ok: false, error: 'P メーターのときは次の移動時刻（HH:mm）を入れてください' };
+      }
+    }
+    return { ok: true };
+  }
+
   // items → saveAssignments の rows（全行。変わらない行も含める）。
   function buildAssignRows(items) {
     return (items || []).map(function (i) {
@@ -177,6 +270,15 @@
     togglePick:             togglePick,
     pickFills:              pickFills,
     currentAssignedRows:    currentAssignedRows,
+    vehicleLocationLabel:   vehicleLocationLabel,
+    vehicleSlotLabel:       vehicleSlotLabel,
+    vehicleSlotKey:         vehicleSlotKey,
+    vehicleNextMoveRequired: vehicleNextMoveRequired,
+    vehicleEditRows:        vehicleEditRows,
+    vehicleEffectiveValues: vehicleEffectiveValues,
+    togglePassenger:        togglePassenger,
+    buildSaveVehicleSlotReq: buildSaveVehicleSlotReq,
+    validateVehicleSlot:    validateVehicleSlot,
     buildAssignRows:        buildAssignRows,
     absencesToSet:          absencesToSet,
     absentNames:            absentNames,
