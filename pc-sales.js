@@ -629,7 +629,6 @@
       '.bil-badge.warn{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-reload{padding:0.3rem 0.8rem;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--accent);cursor:pointer;}',
       '.bil-reload:disabled{opacity:0.5;cursor:default;}',
-      '.bil-viewsw{display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;}',
       '.bil-vbtn{padding:0.3rem 0.9rem;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--accent);cursor:pointer;font-size:0.85rem;}',
       '.bil-vbtn.active{background:var(--accent);color:#fff;font-weight:bold;}',
       '.bil-vbtn:disabled{opacity:0.5;cursor:default;}',
@@ -650,24 +649,49 @@
       '.bil-root .bil-table th,.bil-root .bil-table td{height:auto;}',
       '.bil-page .fv-table th,.bil-page .fv-table td{height:auto;position:static;}',
       '.bil-page .fv-table tr:last-child td{border-bottom:1px solid #9aa7b4;}',
+      // 1画面モード：.bil-root.fit は画面の高さに収めて flex 縦に積む（高さは JS が実測）。
+      // 上（bil-top）・下（bil-bottom）は固定、中（bil-layout）が残りを受けて内側だけスクロール。
+      '.bil-root.fit{display:flex;flex-direction:column;overflow:hidden;}',
+      '.bil-top{flex:0 0 auto;}',
+      '.bil-bottom{flex:0 0 auto;margin-top:0.2rem;}',
+      '.bil-headrow{display:flex;align-items:center;gap:0.3rem 0.6rem;flex-wrap:wrap;margin-bottom:0.25rem;}',
+      '.bil-head-sep{width:1px;align-self:stretch;min-height:1.1rem;background:var(--border);margin:0 0.1rem;}',
+      '.bil-attn-sum{padding:0.25rem 0.7rem;border:1px solid var(--s-prob-fg);border-radius:6px;background:var(--s-prob-bg);color:var(--s-prob-fg);cursor:pointer;font-size:0.82rem;font-weight:bold;}',
+      '.bil-bottombar{display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;padding:0.25rem 0 0;border-top:1px solid var(--border);}',
       '.bil-layout{display:flex;gap:0.8rem;align-items:flex-start;flex-wrap:wrap;}',
+      '.bil-root.fit .bil-layout{flex:1 1 auto;min-height:0;align-items:stretch;flex-wrap:nowrap;}',
       '.bil-list{flex:1 1 18rem;min-width:0;overflow-x:auto;}',
+      '.bil-root.fit .bil-list{display:flex;flex-direction:column;min-height:0;overflow-x:visible;}',
+      '.bil-list-head{flex:0 0 auto;}',
+      '.bil-list-scroll{overflow-x:auto;}',
+      '.bil-root.fit .bil-list-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:auto;}',
+      // 内側スクロールの一覧は見出し行を固定する。
+      '.bil-root.fit .bil-list-scroll .bil-table thead th{position:sticky;top:0;z-index:2;background:var(--th-bg);}',
       '.bil-stop{margin-bottom:0.9rem;border:2px solid var(--s-prob-fg);border-radius:8px;overflow:hidden;}',
       '.bil-stop .sh{background:var(--s-prob-bg);color:var(--s-prob-fg);font-weight:bold;padding:0.5rem 0.75rem;}',
       '.bil-stop table{border-collapse:collapse;width:100%;font-size:0.85rem;}',
       '.bil-stop th,.bil-stop td{border:1px solid #f3c0c0;padding:0.35rem 0.5rem;text-align:left;vertical-align:top;}',
       '.bil-stop th{background:var(--s-prob-bg);color:var(--s-prob-fg);}',
       '.bil-stop td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}',
-      // 右：プレビュー。紙（請求書）を縦に並べる領域だけが縦スクロールする。
-      // 右の列（プレビュー）は画面の約半分。紙は固定 A4（794×1123px）で組み、列幅に合わせて縮小する。
+      // 右：プレビュー（固定）。紙（A4 794×1123px）は残りの高さに合わせて縮小。ボタンは紙の右横に縦並び。
       '.bil-preview{flex:1.1 1 24rem;min-width:0;font-size:0.82rem;overflow:hidden;display:flex;flex-direction:column;}',
-      '.bil-prevwrap{display:flex;flex-direction:column;min-height:0;}',
-      '.bil-toolbar{flex:0 0 auto;margin-bottom:0.4rem;}',
-      '.bil-paper-tools{margin-top:0.3rem;display:flex;gap:0.5rem;align-items:center;}',
-      // 紙を並べる領域：画面の高さに収め、はみ出す分はこの中だけ縦スクロール（横は出さない）。
-      // 列を画面に固定し、高さを使う（definite height）。1ページは縮小してこの中に収め、複数ページは縦スクロール。
-      '.bil-paper-area{flex:1 1 auto;min-height:18rem;height:calc(100vh - 11rem);overflow-y:auto;overflow-x:hidden;background:#e9edf1;border-radius:6px;padding:0.5rem;}',
-      '.bil-paper-fit{position:relative;width:100%;overflow:hidden;}',
+      '.bil-root.fit .bil-preview{min-height:0;}',
+      '.bil-prevwrap{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;}',
+      '.bil-pv-banner{flex:0 0 auto;margin-bottom:0.3rem;}',
+      // 紙（左）＋ ボタン縦並び（右）。中（mid）の高さいっぱいに広がる。
+      '.bil-pv-main{flex:1 1 auto;display:flex;min-height:0;gap:0.5rem;}',
+      '.bil-pv-side{flex:0 0 auto;margin-top:0;display:flex;flex-direction:column;gap:0.4rem;align-items:stretch;align-self:flex-start;}',
+      '.bil-pv-side .bil-btn{width:100%;padding:0.35rem 0.6rem;font-size:0.8rem;white-space:nowrap;text-align:center;}',
+      // 紙を並べる領域：A4 を中央に置き、残りの高さに縮小。複数ページははみ出す分だけ縦スクロール。
+      '.bil-paper-area{flex:1 1 auto;min-width:0;min-height:12rem;overflow-y:auto;overflow-x:hidden;background:#e9edf1;border-radius:6px;padding:0.5rem;display:flex;flex-direction:column;}',
+      '.bil-root.fit .bil-paper-area{min-height:0;}',
+      '.bil-paper-fit{position:relative;overflow:hidden;margin:auto;}',
+      // 中央オーバーレイ（フォーム・注意の詳細をここに重ねる。1画面を崩さず全項目を操作できる）。
+      '.bil-overlay-bg{position:fixed;inset:0;background:rgba(20,30,45,0.5);z-index:1000;}',
+      '.bil-overlay{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1001;background:var(--card);border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,0.35);max-width:min(680px,92vw);max-height:86vh;display:flex;flex-direction:column;}',
+      '.bil-overlay-head{flex:0 0 auto;display:flex;justify-content:flex-end;padding:0.4rem 0.5rem;border-bottom:1px solid var(--border);}',
+      '.bil-overlay-body{flex:1 1 auto;overflow:auto;padding:0.5rem 1rem 0.9rem;}',
+      '.bil-overlay-body .bil-form,.bil-overlay-body .bil-busy{margin-top:0;border:none;padding:0;background:transparent;}',
       '.bil-pages{width:794px;transform-origin:top left;}',  // JS が transform:scale で列幅に合わせる
       // A4 ページ（固定 794×1123px）。中の文字サイズは px で固定（紙に対して一定）。
       // 固定 A4（794×1123px）。overflow:hidden で常に A4 の縦横比（はみ出す明細は複数ページに分ける）。
@@ -747,14 +771,13 @@
       '.bil-btn:disabled{opacity:0.5;cursor:default;}',
       '.bil-btn.ghost{background:var(--card);color:var(--accent);}',
       '.bil-hint{font-size:0.78rem;color:var(--muted);}',
-      '.bil-listfilter{display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.6rem;}',
+      '.bil-listfilter{display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.35rem;}',
       '.bil-badge.todo{background:var(--s-todo-bg);color:var(--s-todo-fg);}',
       '.bil-flag{font-size:0.72rem;font-weight:bold;}',
       '.bil-mini-btn{padding:0.15rem 0.5rem;border:1px solid var(--accent);border-radius:5px;background:var(--card);color:var(--accent);cursor:pointer;font-size:0.72rem;}',
       '.bil-chg{margin-top:0.3rem;}',
       '.bil-chg ul{margin:0.15rem 0 0;padding-left:1.2rem;}',
       '.bil-lineedit td{background:#f9fcfe;}',
-      '.bil-csvbar{margin-top:1rem;padding:0.75rem;border:1px dashed var(--border);border-radius:8px;display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;}',
       '.bil-busy{margin-bottom:0.9rem;padding:0.6rem 0.75rem;border:1px solid var(--accent);border-radius:8px;background:#f7fcf9;}',
       '.bil-busy-head{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.4rem;}',
       '.bil-busy-tools{display:flex;gap:0.4rem;margin:0.3rem 0;}',
@@ -813,34 +836,113 @@
     S.busySeason     = null;
     S.busySeasonLoading = false;
     S.paperZoom      = false;
+    S.attnOpen       = false;
+    S.listScroll     = 0;
     stopRebuild_();
     injectCss_();
     if (!S.fitBound) {
       S.fitBound = true;
-      if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', fitPages_);
+      if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', layoutScreen_);
     }
     render_('<div class="bil-empty">読み込み中…</div>');
     load_();
   }
 
-  /** 紙（固定 794px）を右の列の幅に合わせて transform で縮小する。縦は紙の枠の中でスクロール。 */
-  function fitPages_() {
+  /** 開いている中央オーバーレイ（フォーム・注意の詳細・拡大）をすべて閉じる。 */
+  function closeOverlays_() {
+    S.showAdd = false;
+    S.showAddLine = false;
+    S.editLine = null;
+    S.busySeasonOpen = false;
+    S.attnOpen = false;
+    S.paperZoom = false;
+  }
+
+  /** 縦スクロールする祖先（= pc-admin の .main-content）を返す。無ければ .main-content を探す。 */
+  function scrollParent_(el) {
+    var n = el && el.parentNode;
+    while (n && n.nodeType === 1) {
+      var ov = (typeof getComputedStyle === 'function') ? getComputedStyle(n).overflowY : '';
+      if (ov === 'auto' || ov === 'scroll') return n;
+      n = n.parentNode;
+    }
+    return (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('.main-content') : null;
+  }
+
+  /** 上の固定バー（pc-admin の .step-nav＝前日の準備）の高さ。見つからなければ 0。 */
+  function stickyBarHeight_(scroller) {
+    if (!scroller || !scroller.querySelector) return 0;
+    var bar = scroller.querySelector('.step-nav');
+    return bar ? bar.offsetHeight : 0;
+  }
+
+  /** 紙（A4 794×1123）を領域に合わせて縮小・中央に置く。bottomGap だけ下に余白を残す。 */
+  function fitPaper_(bottomGap) {
     if (!S.panelEl) return;
     var fit = S.panelEl.querySelector('.bil-paper-fit');
     if (!fit) return;
     var pages = fit.querySelector('.bil-pages');
     if (!pages) return;
-    var area = fit.parentNode;   // .bil-paper-area（高さを使う）
-    var w = fit.clientWidth;
-    if (!w) return;
-    // 列幅と画面の高さの両方から縮小率を決める（拡大前に A4 1ページ全体がスクロールなしで見える）。
-    var availH = (area && area.clientHeight ? area.clientHeight : 0) - 18;
-    var sW = w / 794;
+    var area = fit.parentNode;   // .bil-paper-area
+    // 領域の内のり（padding 0.5rem×2＝16px）を引く。fit の幅には依存しない（JS が幅を上書きするため）。
+    var availW = (area && area.clientWidth ? area.clientWidth : 0) - 16;
+    if (!(availW > 0)) return;
+    var availH = (area && area.clientHeight ? area.clientHeight : 0) - 16 - (bottomGap || 0);
+    var sW = availW / 794;
     var sH = availH > 0 ? availH / 1123 : sW;
     var s = Math.min(sW, sH);
     if (!(s > 0)) s = sW;
     pages.style.transform = 'scale(' + s + ')';
+    fit.style.width  = (794 * s) + 'px';
     fit.style.height = (pages.offsetHeight * s) + 'px';
+  }
+
+  /**
+   * 請求画面を「1画面」に収める。ページ全体（.main-content）はスクロールさせず、
+   * 一覧の中身だけ内側スクロール・右のプレビューは固定・下のバーは常に表示。
+   * 一覧の高さが 200px 未満になるときは、従来どおりページ全体のスクロールに戻す（フォールバック）。
+   * 紙は A4 比のまま残りの高さに合わせ、下に 16px 以上の余白を残す。
+   */
+  var FALLBACK_MIN_LIST = 200;   // 一覧がこの高さ未満ならページ全体スクロールに戻す
+  var PAPER_BOTTOM_GAP  = 8;     // 紙の下に残す余白（px）
+  function layoutScreen_() {
+    if (!S.panelEl) return;
+    var root   = S.panelEl.querySelector('.bil-root');
+    var layout = S.panelEl.querySelector('.bil-layout');
+    var scroller = scrollParent_(S.panelEl);
+
+    function clearFit() { if (root) { root.classList.remove('fit'); root.style.height = ''; } }
+
+    // 一覧・プレビューが無い画面（エラー・空）はそのまま（ページスクロール）。
+    if (!root || !layout || !scroller) { clearFit(); fitPaper_(PAPER_BOTTOM_GAP); return; }
+
+    // 使える高さ＝スクロール親の内のり − 固定バー − パネルの上下パディング。
+    var navH = stickyBarHeight_(scroller);
+    var panel = S.panelEl;
+    var padV = 0;
+    if (typeof getComputedStyle === 'function') {
+      var pcs = getComputedStyle(panel);
+      padV = (parseFloat(pcs.paddingTop) || 0) + (parseFloat(pcs.paddingBottom) || 0);
+    }
+    var availH = scroller.clientHeight - navH - padV;
+
+    // いったん固定高さにして、一覧の内側スクロールの高さを測る。
+    root.classList.add('fit');
+    root.style.height = Math.max(0, availH) + 'px';
+    var listScroll = S.panelEl.querySelector('.bil-list-scroll');
+    var listH = listScroll ? listScroll.clientHeight : 0;
+
+    // 低い画面：一覧が 200px 未満ならフォールバック（ページ全体スクロール）。
+    if (!(availH > 0) || listH < FALLBACK_MIN_LIST) {
+      clearFit();
+      fitPaper_(PAPER_BOTTOM_GAP);
+      return;
+    }
+
+    // 一覧スクロール位置を復元（高さ変更で動くことがあるため）。
+    if (listScroll && S.listScroll) listScroll.scrollTop = S.listScroll;
+    // 紙を残りの高さに合わせ、下に 16px 以上の余白を残す。
+    fitPaper_(PAPER_BOTTOM_GAP);
   }
 
   function load_() {
@@ -928,101 +1030,193 @@
   }
 
   function renderData_() {
+    // 再描画の前に一覧の内側スクロール位置を退避（再描画後に bindEvents_ で復元する）
+    var prevLs = S.panelEl && S.panelEl.querySelector('.bil-list-scroll');
+    if (prevLs) S.listScroll = prevLs.scrollTop;
+
     var data = S.data || {};
     var yearMonth = resolveYearMonth_(data, S.status) || '—';
     var stopYm = resolveYearMonth_(data, S.status);
     // 停止一覧「出力済み・要確認」の請求先も要確認に含める（バッジ・件数・絞り込みでそろえる）
     var attn = attentionNamesFromStops_((S.stops && S.stops.stops) || [], stopYm);
-    var html = '';
-
-    // ヘッダー（チェック済み n / 全体・要確認の数・絞り込み）
     var stats = confirmedCounts_(data.partners || [], attn);
-    html += '<div class="bil-head">';
+    var partners = data.partners || [];
+
+    // 注意（未出力／出力済み・要確認）の件数＝1行要約に出す
+    var stopsM  = billingStopsForMonth_((S.stops && S.stops.stops) || [], stopYm);
+    var unbilledN = stopsM.filter(function(s) { return !billingStopIsBilled_(s); }).length;
+    var attnN     = partnersNeedingAttention_(partners).length + stopsM.filter(billingStopIsBilled_).length;
+
+    // ── 上（固定）：月・状態・表示切替・各ボタン・絞り込み・注意の1行要約を1行に（入らなければ折返し）──
+    var html = '<div class="bil-top">';
+    html += '<div class="bil-headrow">';
     html += '<span class="bil-month">対象月：' + esc(yearMonth) + '</span>';
     if (data.ok) {
       html += '<span class="bil-prog">チェック済み ' + stats.confirmedCount + ' / ' + stats.partnerCount + ' 件</span>';
       if (S.status && S.status.allConfirmed) html += '<span class="bil-badge ok">全てチェック済み</span>';
-      if (stats.attentionCount) html += '<span class="bil-badge warn">要確認 ' + stats.attentionCount + ' 件</span>';
     }
-    html += '<button class="bil-reload" id="bil-reload-btn"' + (S.busy ? ' disabled' : '') + '>再読み込み</button>';
+    var inv = (S.view !== 'source');
+    html += '<button class="bil-vbtn' + (inv ? ' active' : '') + '" data-act="view-invoice"' + (S.busy ? ' disabled' : '') +
+      ' title="freee に出す最終形（FreeeInvoiceCsv）を表示します。">請求書（最終形）</button>';
+    html += '<button class="bil-vbtn' + (!inv ? ' active' : '') + '" data-act="view-source"' + (S.busy ? ' disabled' : '') +
+      ' title="清掃・備品・追加対応の元データ（つなぎ）を表示します。">元データ</button>';
+    if (S.view === 'invoice') {
+      var rbTitle = S.rebuilding ? '作成待ち…（本体が最終形を作成しています）'
+        : (S.dirty ? '明細の修正・追加はすぐ画面に反映されます。作り直すは元データ（追加対応など）を本体で取り込み直すときに使います。'
+                   : '追加対応など元データを変えたら、作り直すと最終形に取り込めます。');
+      html += '<button class="bil-btn ghost" data-act="rebuild"' + ((S.busy || S.rebuilding) ? ' disabled' : '') +
+        ' title="' + esc(rbTitle) + '">請求書を作り直す' + (S.rebuilding ? '（作成待ち…）' : '') + '</button>';
+    }
     html += '<button class="bil-reload" data-act="busy-toggle"' + (S.busy ? ' disabled' : '') + '>繁忙期料金</button>';
+    html += '<button class="bil-reload" id="bil-reload-btn"' + (S.busy ? ' disabled' : '') + '>再読み込み</button>';
     html += '</div>';
-
-    // 一覧の絞り込み（全て／未チェックだけ／要確認だけ）
-    if (data.ok && S.view === 'invoice' && (data.partners || []).length) {
-      html += '<div class="bil-listfilter">';
-      [['', '全て'], ['unconfirmed', '未チェックだけ'], ['attention', '要確認だけ']].forEach(function(f) {
-        var active = (S.listFilter === f[0]) ? ' active' : '';
-        html += '<button class="bil-vbtn' + active + '" data-act="lf-' + (f[0] || 'all') + '"' + (S.busy ? ' disabled' : '') + '>' + f[1] + '</button>';
-      });
-      html += '</div>';
+    // 注意の1行要約・絞り込みは、上の行ではなく左の一覧の上（絞り込みの行）に置く
+    // ＝上の行を1行に収め、右のプレビューが絞り込みの行と同じ高さから始まるようにする。
+    var attnSumHtml = '';
+    if (unbilledN + attnN) {
+      var sumParts = [];
+      if (unbilledN) sumParts.push('未出力 ' + unbilledN);
+      if (attnN)     sumParts.push('要確認 ' + attnN);
+      attnSumHtml = '<button class="bil-attn-sum" data-act="attn-toggle" title="押すと詳細（登録・修正）を開きます。">⚠ ' + sumParts.join('・') + ' ▸</button>';
     }
-
-    // プレビューの見方の切り替え（最終形／元データ）
-    html += renderViewSwitch_();
-
-    // 繁忙期料金の設定パネル（開いているときだけ）
-    if (S.busySeasonOpen) html += renderBusySeasonPanel_();
-
-    // 止まった請求先（会社の都合で停止＝請求書が作られていない）を上のほうに赤枠で出す。
-    // 止まっていなければ何も出さない。シートが空・未生成でも崩れない。
-    html += renderStopBox_((S.stops && S.stops.stops) || [], stopYm);
-    html += renderAttentionBox_(data.partners || [], (S.stops && S.stops.stops) || [], stopYm);
 
     // 一時メッセージ（保存の結果・エラー）
     if (S.msg) html += '<div class="bil-msg ' + (S.msg.kind === 'warn' ? 'warn' : 'ok') + '">' + esc(S.msg.text) + '</div>';
 
-    // 未生成・権限などのエラー
+    // 未生成・権限などのエラー（1画面にはせず、そのまま出す＝ページスクロール）
     if (!data.ok) {
       html += '<div class="bil-banner warn">' + esc(reasonText_(data)) + '</div>';
-      // 最終形が空（まだ作っていない）→ 作り直すボタンを出す
-      if (S.view === 'invoice' && data.reason === 'no_freee_csv') {
-        html += renderRebuildBar_();
-      }
+      if (S.view === 'invoice' && data.reason === 'no_freee_csv') html += renderRebuildBar_();
+      html += '</div>'; // top
+      html += renderOverlays_(partners, stopYm);
       render_(html);
       bindEvents_();
       return;
     }
-
     if (data.monthMismatch) {
       html += '<div class="bil-banner warn">指定した月はまだ生成されていません（シートには別の月が入っています）。本体の請求.js で再生成してください。</div>';
     }
+    html += '</div>'; // top
 
-    // 最終形ビューでは「作り直す」バー（dirty のとき反映案内）
-    if (S.view === 'invoice') html += renderRebuildBar_();
-
-    var partners = data.partners || [];
     if (!partners.length) {
       html += '<div class="bil-empty">この月の請求先がありません。</div>';
-      // unassigned だけある場合もあるので続けて出す
       html += renderUnassigned_(data.unassigned);
+      html += renderOverlays_(partners, stopYm);
       render_(html);
       bindEvents_();
       return;
     }
 
+    // ── 中：左＝絞り込み＋一覧（見出し固定・中身だけ縦スクロール＋末尾に未割り当て）／右＝プレビュー ──
+    // 絞り込みの行を一覧の上に置くので、右のプレビューはこの行と同じ高さから始まる。
+    var filterRow = '<div class="bil-listfilter">';
+    [['', '全て'], ['unconfirmed', '未チェックだけ'], ['attention', '要確認だけ']].forEach(function(f) {
+      var active = (S.listFilter === f[0]) ? ' active' : '';
+      filterRow += '<button class="bil-vbtn' + active + '" data-act="lf-' + (f[0] || 'all') + '"' + (S.busy ? ' disabled' : '') + '>' + f[1] + '</button>';
+    });
+    filterRow += attnSumHtml;   // 注意の1行要約を絞り込みの行に並べる
+    filterRow += '</div>';
     html += '<div class="bil-layout">';
-    html += '<div class="bil-list">' + renderInvoiceList_(partners, attn) + '</div>';
+    html += '<div class="bil-list">' +
+      '<div class="bil-list-head">' + filterRow + renderListHead_(partners) + '</div>' +
+      '<div class="bil-list-scroll">' + renderInvoiceList_(partners, attn) + renderUnassigned_(data.unassigned) + '</div>' +
+      '</div>';
     html += '<div class="bil-preview">' + renderPreview_(partners) + '</div>';
     html += '</div>';
 
-    html += renderUnassigned_(data.unassigned);
-    html += renderAddForm_();
-    html += renderCsvBar_(data);
+    // ── 下（固定）：明細を追加・CSV ダウンロードの1行バー ──
+    html += '<div class="bil-bottom">' + renderBottomBar_(data) + '</div>';
+
+    // 中央オーバーレイ（フォーム・注意の詳細・拡大）
+    html += renderOverlays_(partners, stopYm);
 
     render_(html);
     bindEvents_();
   }
 
-  /** プレビューの見方の切り替え（請求書＝最終形／元データ） */
-  function renderViewSwitch_() {
-    var inv = (S.view !== 'source');
-    var h = '<div class="bil-viewsw">';
-    h += '<button class="bil-vbtn' + (inv ? ' active' : '') + '" data-act="view-invoice"' + (S.busy ? ' disabled' : '') + '>請求書（最終形）</button>';
-    h += '<button class="bil-vbtn' + (!inv ? ' active' : '') + '" data-act="view-source"' + (S.busy ? ' disabled' : '') + '>元データ</button>';
-    h += '<span class="bil-hint">' + (inv ? 'freee に出す最終形（FreeeInvoiceCsv）を表示しています。' : '清掃・備品・追加対応の元データ（つなぎ）を表示しています。') + '</span>';
+  /** 一覧の見出し（タイトル＋請求先セレクト）。表本体は renderInvoiceList_。 */
+  function renderListHead_(partners) {
+    var h = '<div class="bil-sec-title">請求書の一覧（請求先ごと）';
+    h += ' <select class="bil-filter" id="bil-filter">';
+    h += '<option value="">全ての請求先</option>';
+    partners.forEach(function(p) {
+      var sel = (p.billingName === S.filter) ? ' selected' : '';
+      h += '<option value="' + esc(p.billingName) + '"' + sel + '>' + esc(p.billingName) + '</option>';
+    });
+    h += '</select></div>';
+    return h;
+  }
+
+  /** 下の1行バー：明細を追加（オーバーレイで開く）／CSV をダウンロード（押せない理由は短く）。 */
+  function renderBottomBar_(data) {
+    var reason = csvDownloadReason_(S.status);
+    var canDownload = (reason === '');
+    var changed = !!(S.status && S.status.hasChangedAfterFinalize);
+    var okTitle = canDownload
+      ? ('全ての請求先がチェック済み（または送付なし）です。チェックした内容で freee にインポートできます。' + (changed ? '（チェック後に変更ありの請求先があります。固定した内容で出します）' : ''))
+      : reason;
+    var h = '<div class="bil-bottombar">';
+    h += '<button class="bil-btn ghost" data-act="toggle-add"' + (S.busy ? ' disabled' : '') +
+      ' title="請求項目（追加対応マスタ）から選んで、追加対応請求に1行足します。清掃の無い請求先にも足せます。金額の計算は本体がまとめて行います。">＋ 明細を追加</button>';
+    h += '<button class="bil-btn" data-act="download-csv"' + ((canDownload && !S.busy) ? '' : ' disabled') +
+      ' title="' + esc(okTitle) + '">CSV をダウンロード</button>';
+    if (!canDownload) h += '<span class="bil-hint">' + esc(reason) + '</span>';
+    else if (changed) h += '<span class="bil-hint">チェック後に変更ありの請求先があります（固定した内容で出します）。</span>';
     h += '</div>';
     return h;
+  }
+
+  /**
+   * 中央オーバーレイ：開いているもの（明細追加／行追加／行編集／繁忙期設定／注意の詳細／拡大）を1つ重ねる。
+   * 背景クリックまたは「閉じる」で閉じる（overlay-close）。1画面を崩さず全項目を操作できる。
+   */
+  function renderOverlays_(partners, stopYm) {
+    var body = '', isZoom = false;
+    if (S.paperZoom) {
+      isZoom = true;
+    } else if (S.showAdd) {
+      body = renderAddFormBody_();
+    } else if (S.editLine) {
+      var pe = selectedPartner_();
+      var ln = pe ? editingLine_(pe) : null;
+      body = ln ? renderLineEditForm_(ln) : '<div class="bil-empty">対象の行が見つかりません。</div>';
+    } else if (S.showAddLine) {
+      var pa = selectedPartner_();
+      body = pa ? renderAddLineForm_(pa) : '';
+    } else if (S.busySeasonOpen) {
+      body = renderBusySeasonPanel_();
+    } else if (S.attnOpen) {
+      var detail = renderStopBox_((S.stops && S.stops.stops) || [], stopYm) +
+        renderAttentionBox_((S.data && S.data.partners) || [], (S.stops && S.stops.stops) || [], stopYm);
+      body = detail || '<div class="bil-empty">注意する請求先はありません。</div>';
+    } else {
+      return '';
+    }
+
+    // 拡大（原寸の紙を中央に重ねる）は従来どおり専用のオーバーレイ
+    if (isZoom) {
+      var pz = selectedPartner_();
+      var editable = pz && (S.view === 'invoice' && pz.state !== '確定' && pz.state !== '対象外');
+      var h = '<div class="bil-overlay-bg" data-act="overlay-close"></div>';
+      h += '<div class="bil-zoom"><div class="bil-zoom-head"><button class="bil-btn ghost" data-act="overlay-close">閉じる</button></div>';
+      h += '<div class="bil-zoom-scroll"><div class="bil-pages bil-pages-native">' + (pz ? renderAllPages_(pz, editable) : '') + '</div></div></div>';
+      return h;
+    }
+    return '<div class="bil-overlay-bg" data-act="overlay-close"></div>' +
+      '<div class="bil-overlay"><div class="bil-overlay-head"><button class="bil-btn ghost" data-act="overlay-close">閉じる</button></div>' +
+      '<div class="bil-overlay-body">' + body + '</div></div>';
+  }
+
+  /** 編集中の明細行オブジェクトを、選択中の請求先から探す（S.editLine と照合）。 */
+  function editingLine_(p) {
+    var found = null;
+    var groups = (p.invoiceGroups && p.invoiceGroups.length) ? p.invoiceGroups : [{ sections: p.sections || [] }];
+    groups.forEach(function(g) {
+      (g.sections || []).forEach(function(sec) {
+        (sec.lines || []).forEach(function(ln) { if (!found && isEditingLine_(ln)) found = ln; });
+      });
+    });
+    return found;
   }
 
   // ── 繁忙期料金の設定（年末年始など）────────────────────────────────────────
@@ -1128,16 +1322,7 @@
 
   function renderInvoiceList_(partners, attentionNames) {
     var shown = filterPartners_(partners, S.listFilter, attentionNames);
-    var h = '<div class="bil-sec-title">請求書の一覧（請求先ごと）';
-    h += ' <select class="bil-filter" id="bil-filter">';
-    h += '<option value="">全ての請求先</option>';
-    partners.forEach(function(p) {
-      var sel = (p.billingName === S.filter) ? ' selected' : '';
-      h += '<option value="' + esc(p.billingName) + '"' + sel + '>' + esc(p.billingName) + '</option>';
-    });
-    h += '</select></div>';
-
-    h += '<table class="bil-table"><thead><tr>' +
+    var h = '<table class="bil-table"><thead><tr>' +
       '<th>請求先</th><th>件名</th><th>明細</th><th>合計(税込)</th><th>状態</th>' +
       '</tr></thead><tbody>';
     if (!shown.length) h += '<tr><td colspan="5" class="bil-empty">（絞り込みに合う請求先がありません）</td></tr>';
@@ -1171,21 +1356,27 @@
 
     var h = '<div class="bil-prevwrap">';
 
-    // ── 紙の外（固定の位置）：状態のバナー＋操作ボタン＋行追加フォーム ──
-    h += '<div class="bil-toolbar">';
+    // 状態のバナー（あるときだけ紙の上に薄く）
+    var banner = '';
     if (p.state === '確定') {
-      h += '<div class="bil-banner info">✓ チェック済み' +
+      banner += '<div class="bil-banner info">✓ チェック済み' +
         (p.confirmedBy ? '（' + esc(p.confirmedBy) + (p.confirmedAt ? ' ' + esc(p.confirmedAt) : '') + '）' : '') +
         '。内容は固定されています。' + (p.fromFrozen ? '（今の請求書からは消えています）' : '') + '</div>';
-      if (p.changedAfterFinalize) h += renderChangeBox_(p);
+      if (p.changedAfterFinalize) banner += renderChangeBox_(p);
     } else if (p.state === '対象外') {
-      h += '<div class="bil-banner warn">送付なし。CSV には含めません。</div>';
+      banner += '<div class="bil-banner warn">送付なし。CSV には含めません。</div>';
     } else if (p.hasUnmatched) {
-      h += renderUnmatched_(p);
+      banner += renderUnmatched_(p);
     }
-    if (p.over500) h += '<div class="bil-warns">⚠ 明細が freee の上限（500行）に近づいています。請求書を分けることを検討してください。</div>';
+    if (p.over500) banner += '<div class="bil-warns">⚠ 明細が freee の上限（500行）に近づいています。請求書を分けることを検討してください。</div>';
+    if (banner) h += '<div class="bil-pv-banner">' + banner + '</div>';
 
-    h += '<div class="bil-actions">';
+    // ── 紙（A4 794×1123。残りの高さに合わせて縮小・中央）＋ 右横にボタンを縦並び（説明は title へ）──
+    h += '<div class="bil-pv-main">';
+    h += '<div class="bil-paper-area"><div class="bil-paper-fit"><div class="bil-pages">';
+    h += renderAllPages_(p, editable);
+    h += '</div></div></div>';
+    h += '<div class="bil-actions bil-pv-side">';
     if (p.state === '確定') {
       h += '<button class="bil-btn ghost" data-act="unlock"' + (S.busy ? ' disabled' : '') + '>チェックを外す</button>';
     } else if (p.state === '対象外') {
@@ -1197,32 +1388,15 @@
         h += '<button class="bil-btn" data-act="finalize"' + (S.busy ? ' disabled' : '') + '>チェック済みにする</button>';
       }
       h += '<button class="bil-btn ghost" data-act="exclude"' + (S.busy ? ' disabled' : '') + '>送付なしにする</button>';
-      h += '<button class="bil-btn ghost" data-act="toggle-add-line"' + (S.busy ? ' disabled' : '') + '>' +
-        (S.showAddLine ? '行の追加を閉じる' : '＋ 行を追加') + '</button>';
+      h += '<button class="bil-btn ghost" data-act="toggle-add-line"' + (S.busy ? ' disabled' : '') +
+        ' title="この請求書に明細を1行足します（元データは書き換えません）。">＋ 行を追加</button>';
     }
-    if (editable) h += '<span class="bil-hint">明細の行をクリックすると直せます。</span>';
-    h += '</div>';
-    if (editable && S.showAddLine) h += renderAddLineForm_(p);
-    h += '</div>'; // toolbar
-
-    // 拡大ボタン（原寸の紙を重ねて表示）
-    h += '<div class="bil-paper-tools"><button class="bil-btn ghost" data-act="zoom">拡大</button>' +
-      '<span class="bil-hint">freee の請求書 PDF と同じ見た目のプレビューです。</span></div>';
-    h += '</div>'; // toolbar
-
-    // ── 紙（freee の請求書 PDF）。固定 A4（794×1123）で組み、列幅に合わせて縮小表示する ──
-    h += '<div class="bil-paper-area"><div class="bil-paper-fit"><div class="bil-pages">';
-    h += renderAllPages_(p, editable);
-    h += '</div></div></div>';
+    var zoomTitle = 'freee の請求書 PDF と同じ見た目のプレビューです。' + (editable ? '明細の行をクリックすると直せます。' : '');
+    h += '<button class="bil-btn ghost" data-act="zoom" title="' + esc(zoomTitle) + '">拡大</button>';
+    h += '</div>'; // pv-side
+    h += '</div>'; // pv-main
 
     h += '</div>'; // prevwrap
-
-    // 拡大オーバーレイ（原寸の紙を画面中央に重ねる）
-    if (S.paperZoom) {
-      h += '<div class="bil-zoom-bg" data-act="zoom-close"></div>';
-      h += '<div class="bil-zoom"><div class="bil-zoom-head"><button class="bil-btn ghost" data-act="zoom-close">閉じる</button></div>';
-      h += '<div class="bil-zoom-scroll"><div class="bil-pages bil-pages-native">' + renderAllPages_(p, editable) + '</div></div></div>';
-    }
     return h;
   }
 
@@ -1327,7 +1501,7 @@
       '<td class="num">' + yen_(ln.unitPrice) + '</td>' +
       '<td class="num">' + yen_(ln.amount) + '</td>' +
       '</tr>';
-    if (editable && isEditingLine_(ln)) h += renderLineEditForm_(ln);
+    // 行編集フォームは中央オーバーレイで出す（renderOverlays_）。紙の中には入れない。
     return h;
   }
 
@@ -1428,11 +1602,10 @@
     return h;
   }
 
-  /** 明細行の編集フォーム（清掃形は 名前・日付・単価・税率／それ以外は 摘要・数量・単価・税率）。 */
+  /** 明細行の編集フォーム（清掃形は 名前・日付・単価・税率／それ以外は 摘要・数量・単価・税率）。中央オーバーレイに出す。 */
   function renderLineEditForm_(ln) {
     var f = lineFormModel_(ln);
-    var h = '<tr class="bil-lineedit" id="bil-lineedit-form"><td colspan="4">';
-    h += '<div class="bil-form">';
+    var h = '<div class="bil-form" id="bil-lineedit-form"><h4>明細の行を直す</h4>';
     if (f.mode === 'cleaning') {
       var hint = f.suffix
         ? '繁忙期料金の清掃の行です。日付を直すと回数（数量）は日付の数から入ります。' + esc(f.suffix) + ' は残ります。'
@@ -1461,7 +1634,7 @@
       h += '<button class="bil-btn ghost" data-act="submit-line-undo"' + (S.busy ? ' disabled' : '') + '>元に戻す</button>';
     }
     h += '<button class="bil-btn ghost" data-act="close-edit">閉じる</button>';
-    h += '</div></td></tr>';
+    h += '</div></div>';
     return h;
   }
 
@@ -1479,17 +1652,10 @@
    * - 請求先を選ぶと物件を絞れる。清掃の無い請求先にも明細を足せる（§8・入口）。
    * 請求先に依らず PropertyName で入り、金額の計算は本体がまとめて行う。
    */
-  function renderAddForm_() {
-    var h = '<div class="bil-csvbar" style="border-style:solid;">';
-    h += '<button class="bil-btn ghost" data-act="toggle-add"' + (S.busy ? ' disabled' : '') + '>' +
-      (S.showAdd ? '明細の追加を閉じる' : '＋ 明細を追加（請求項目から選ぶ・清掃の無い請求先も）') + '</button>';
-    h += '<span class="bil-hint">請求項目（追加対応マスタ）から選んで、追加対応請求に1行足します。金額の計算は本体がまとめて行います。</span>';
-    h += '</div>';
-    if (!S.showAdd) return h;
-
+  function renderAddFormBody_() {
+    var h = '';
     if (!S.masters) {
-      h += '<div class="bil-form"><div class="bil-empty">請求項目・物件の一覧を読み込み中…</div></div>';
-      return h;
+      return '<div class="bil-form"><div class="bil-empty">請求項目・物件の一覧を読み込み中…</div></div>';
     }
 
     var d = S.addDraft || {};
@@ -1573,20 +1739,6 @@
     return h;
   }
 
-  function renderCsvBar_(data) {
-    var reason = csvDownloadReason_(S.status);
-    var canDownload = (reason === '');
-    var changed = !!(S.status && S.status.hasChangedAfterFinalize);
-    var h = '<div class="bil-csvbar">';
-    h += '<button class="bil-btn" data-act="download-csv"' + ((canDownload && !S.busy) ? '' : ' disabled') + '>CSV をダウンロード</button>';
-    var hint = canDownload
-      ? '全ての請求先がチェック済み（または送付なし）です。チェックした内容で freee にインポートできます。'
-      : reason;
-    if (canDownload && changed) hint += '（チェック後に変更ありの請求先があります。固定した内容で出します）';
-    h += '<span class="bil-hint">' + esc(hint) + '</span>';
-    h += '</div>';
-    return h;
-  }
 
   function render_(html) {
     // 全体を bil-root で包み、請求タブの文字を一段小さくする（横はみ出しを抑える）。
@@ -1643,7 +1795,10 @@
       });
     });
 
-    fitPages_();   // 紙を列幅に合わせて縮小（描画のたび）
+    layoutScreen_();   // 1画面に収める（高さ計算・紙の縮小）＝描画のたび
+    // 一覧の内側スクロール位置を復元（行選択・保存などで再描画しても保つ）。
+    var ls = S.panelEl.querySelector('.bil-list-scroll');
+    if (ls && S.listScroll) ls.scrollTop = S.listScroll;
   }
 
   /** 今選ばれている請求先オブジェクトを返す。 */
@@ -1659,9 +1814,15 @@
   }
 
   function handleAct_(act, btnEl) {
-    if (S.busy && act.indexOf('toggle') !== 0 && act.indexOf('view-') !== 0 && act.indexOf('lf-') !== 0) return;
+    if (S.busy && act !== 'overlay-close' && act !== 'attn-toggle' && act !== 'busy-close' &&
+        act.indexOf('toggle') !== 0 && act.indexOf('view-') !== 0 && act.indexOf('lf-') !== 0) return;
     // 最終形が空（no_freee_csv）のときは S.data.yearMonth が無いので、チェック状態の月で補う
     var ym = resolveYearMonth_(S.data, S.status) || '';
+
+    // 中央オーバーレイを閉じる（背景クリック・閉じる）
+    if (act === 'overlay-close') { closeOverlays_(); renderData_(); return; }
+    // 注意の1行要約 → 詳細をオーバーレイで開閉
+    if (act === 'attn-toggle') { var ao = !S.attnOpen; closeOverlays_(); S.attnOpen = ao; S.msg = null; renderData_(); return; }
 
     if (act === 'view-invoice' || act === 'view-source') {
       var v = (act === 'view-source') ? 'source' : 'invoice';
@@ -1677,9 +1838,9 @@
     if (act === 'lf-unconfirmed')  { S.listFilter = 'unconfirmed'; renderData_(); return; }
     if (act === 'lf-attention')    { S.listFilter = 'attention';   renderData_(); return; }
 
-    // 繁忙期料金の設定
+    // 繁忙期料金の設定（オーバーレイ）
     if (act === 'busy-toggle') {
-      S.busySeasonOpen = !S.busySeasonOpen; S.msg = null;
+      var bOpen = !S.busySeasonOpen; closeOverlays_(); S.busySeasonOpen = bOpen; S.msg = null;
       if (S.busySeasonOpen && !S.busySeason) loadBusySeason_(); else renderData_();
       return;
     }
@@ -1697,9 +1858,9 @@
       return;
     }
 
-    // 紙プレビューの拡大（原寸を重ねる）／閉じる
-    if (act === 'zoom')       { S.paperZoom = true;  renderData_(); return; }
-    if (act === 'zoom-close') { S.paperZoom = false; renderData_(); return; }
+    // 紙プレビューの拡大（原寸を中央に重ねる）
+    if (act === 'zoom')       { closeOverlays_(); S.paperZoom = true; renderData_(); return; }
+    if (act === 'zoom-close') { closeOverlays_(); renderData_(); return; }
 
     if (act === 'rebuild')      { requestRebuild_(ym); return; }
     if (act === 'download-csv') {
@@ -1712,11 +1873,11 @@
       return;
     }
 
-    // 明細を追加（追加対応・元データ側）
-    if (act === 'toggle-add') { S.showAdd = !S.showAdd; S.addDraft = {}; S.msg = null; if (S.showAdd) loadMasters_(); renderData_(); return; }
+    // 明細を追加（追加対応・元データ側）＝オーバーレイ
+    if (act === 'toggle-add') { var aOpen = !S.showAdd; closeOverlays_(); S.showAdd = aOpen; S.addDraft = {}; S.msg = null; if (S.showAdd) loadMasters_(); renderData_(); return; }
 
-    // 行を追加（確定前の明細行追加・最終形の重ね合わせ）
-    if (act === 'toggle-add-line') { S.showAddLine = !S.showAddLine; S.addLineDraft = {}; S.editLine = null; S.msg = null; renderData_(); return; }
+    // 行を追加（確定前の明細行追加・最終形の重ね合わせ）＝オーバーレイ
+    if (act === 'toggle-add-line') { var alOpen = !S.showAddLine; closeOverlays_(); S.showAddLine = alOpen; S.addLineDraft = {}; S.msg = null; renderData_(); return; }
     if (act === 'close-edit')      { S.editLine = null; S.msg = null; renderData_(); return; }
 
     // 確定・対象外・解除・このままでよい
@@ -1740,13 +1901,12 @@
       return;
     }
 
-    // 行をクリック → 編集フォームを開く
+    // 行をクリック → 編集フォームをオーバーレイで開く
     if (act === 'edit-line') {
       var idAttr = btnEl && btnEl.getAttribute('data-line-ident');
       var addAttr = btnEl && btnEl.getAttribute('data-line-add');
-      S.editLine = addAttr != null ? { addId: addAttr }
-        : { ident: idAttr ? JSON.parse(idAttr) : null };
-      S.msg = null;
+      var el = addAttr != null ? { addId: addAttr } : { ident: idAttr ? JSON.parse(idAttr) : null };
+      closeOverlays_(); S.editLine = el; S.msg = null;
       renderData_();
       return;
     }
