@@ -100,6 +100,13 @@
       margin: 0.4rem 0.75rem;
     }
 
+    /* 案件管理のサブタブ（案件 / マスタ全件表） */
+    .sub-btn {
+      padding: 0.3rem 0.9rem; border: 1px solid var(--accent); border-radius: 6px;
+      background: var(--card); color: var(--accent); cursor: pointer; font-size: 0.88rem; font-family: inherit;
+    }
+    .sub-btn.active { background: var(--accent); color: #fff; font-weight: bold; }
+
     /* ── メインコンテンツ ── */
     .main-content { flex: 1; min-width: 0; overflow-y: auto; }
 
@@ -672,16 +679,16 @@
         <button class="sidebar-btn tab-btn" data-tab="assign"  onclick="switchTab('assign')">アサイン</button>
         <button class="sidebar-btn tab-btn" data-tab="manual"  onclick="switchTab('manual')">手入力予約</button>
         <button class="sidebar-btn tab-btn" data-tab="vehicle" onclick="switchTab('vehicle')">配車</button>
+        <button class="sidebar-btn tab-btn" data-tab="calendar" onclick="switchTab('calendar')">カレンダー</button>
         <hr class="sidebar-sep">
         <div class="sidebar-sec-label">管理業務</div>
         <button class="sidebar-btn tab-btn" data-tab="supply"  onclick="switchTab('supply')">備品<span id="supply-tab-badge" class="tab-badge" hidden></span></button>
-        <button class="sidebar-btn tab-btn" data-tab="custprop" onclick="switchTab('custprop')">案件</button>
-        <button class="sidebar-btn tab-btn" data-tab="sheets"  onclick="switchTab('sheets')">マスター</button>
-        <button class="sidebar-btn tab-btn" data-tab="assignrules" onclick="switchTab('assignrules')">アサイン調整</button>
+        <button class="sidebar-btn tab-btn" data-tab="custprop" onclick="switchTab('custprop')">案件管理</button>
+        <button class="sidebar-btn tab-btn" data-tab="staff"   onclick="switchTab('staff')" title="スタッフ・外注管理">スタッフ・外注管理</button>
+        <button class="sidebar-btn tab-btn" data-tab="mastercfg" onclick="switchTab('mastercfg')">マスタ設定</button>
         <hr class="sidebar-sep">
-        <div class="sidebar-sec-label">分析</div>
-        <button class="sidebar-btn tab-btn" data-tab="sales"    onclick="switchTab('sales')">請求</button>
-        <button class="sidebar-btn tab-btn" data-tab="calendar" onclick="switchTab('calendar')">カレンダー</button>
+        <div class="sidebar-sec-label">請求・分析</div>
+        <button class="sidebar-btn tab-btn" data-tab="sales"    onclick="switchTab('sales')">請求書</button>
       </nav>
 
       <!-- メインコンテンツ -->
@@ -779,11 +786,25 @@
           <div id="supply-empty" class="msg" hidden>該当する備品リクエストがありません</div>
         </div>
 
-        <!-- 案件パネル（物件・顧客・物件を統合。物件マスターパネルは案件タブに一本化したため撤去） -->
-        <div class="panel" id="panel-custprop" hidden></div>
+        <!-- 案件管理パネル（物件・顧客・物件の統合 ＋ 物件まわり/請求のマスタ全件表）。 -->
+        <div class="panel" id="panel-custprop" hidden>
+          <div class="cp-subtab-bar" style="display:flex;gap:0.4rem;margin-bottom:0.6rem;">
+            <button class="sub-btn active" data-cpsub="anken"  onclick="showCustpropSub_('anken')">案件（オーナー／請求先／物件）</button>
+            <button class="sub-btn" data-cpsub="tables" onclick="showCustpropSub_('tables')">マスタ全件表（物件まわり・請求）</button>
+          </div>
+          <div id="custprop-anken"></div>
+          <div id="custprop-tables" hidden></div>
+        </div>
 
-        <!-- 周辺マスターパネル -->
-        <div class="panel" id="panel-sheets" hidden></div>
+        <!-- スタッフ・外注管理パネル（マスターの「人員」グループ） -->
+        <div class="panel" id="panel-staff" hidden></div>
+
+        <!-- マスタ設定パネル（マスターの「備品・リネン」「設定」＋ アサイン調整） -->
+        <div class="panel" id="panel-mastercfg" hidden>
+          <div id="mcfg-sheets"></div>
+          <div class="sidebar-sec-label" style="margin-top:1.2rem;color:var(--accent-dark);">アサイン調整（自動提案のセオリー）</div>
+          <div id="mcfg-rules"></div>
+        </div>
 
         <!-- 翌日アサイン決めパネル -->
         <div class="panel" id="panel-assign" hidden></div>
@@ -799,9 +820,6 @@
 
         <!-- カレンダーパネル -->
         <div class="panel" id="panel-calendar" hidden></div>
-
-        <!-- アサイン調整パネル -->
-        <div class="panel" id="panel-assignrules" hidden></div>
 
       </div><!-- /.main-content -->
     </div><!-- /.app-body -->
@@ -820,7 +838,7 @@
       </div>
       <div class="tab-row" id="tab-row-admin" hidden>
         <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品</button>
-        <button class="tab-btn tab-btn--admin" data-tab="sheets" onclick="switchTab('sheets')">マスター</button>
+        <button class="tab-btn tab-btn--admin" data-tab="custprop" onclick="switchTab('custprop')">案件管理</button>
       </div>
     </div>
   </div>
@@ -1088,7 +1106,6 @@
     }
 
     // ── タブ切り替え ──────────────────────────────────────────────────
-    var sheetsMounted  = false;
     var assignMounted  = false;
     var manualMounted  = false;
     var vehicleMounted = false;
@@ -1096,8 +1113,31 @@
     var calendarMounted = false;
     var assignRulesMounted = false;
     var custPropMounted = false;
+    var custpropSub = 'anken';   // 案件管理のサブタブ（'anken' | 'tables'）
+
+    // 案件管理のサブタブ切り替え。案件（PcCustomerProperty）は1回だけ mount、
+    // マスタ全件表（PcMasterSheets・物件まわり/請求）は共有状態のため表示のたび mount する。
+    function showCustpropSub_(sub) {
+      custpropSub = (sub === 'tables') ? 'tables' : 'anken';
+      var anken = document.getElementById('custprop-anken');
+      var tables = document.getElementById('custprop-tables');
+      if (anken) anken.hidden = (custpropSub !== 'anken');
+      if (tables) tables.hidden = (custpropSub !== 'tables');
+      document.querySelectorAll('#panel-custprop [data-cpsub]').forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-cpsub') === custpropSub);
+      });
+      if (custpropSub === 'anken') {
+        if (!custPropMounted && window.PcCustomerProperty) {
+          custPropMounted = true;
+          window.PcCustomerProperty.mount(anken, callApi);
+        }
+      } else if (window.PcMasterSheets) {
+        window.PcMasterSheets.mount(tables, callApi, { groups: ['properties', 'billing'] });
+      }
+    }
+    window.showCustpropSub_ = showCustpropSub_;
     // 売上(sales)・カレンダー(calendar)は視覚的には「分析」区切りだが、グループUIは既存の admin を流用する
-    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', supply: 'admin', custprop: 'admin', sheets: 'admin', assignrules: 'admin', sales: 'admin', calendar: 'admin' };
+    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', calendar: 'daily', supply: 'admin', custprop: 'admin', staff: 'admin', mastercfg: 'admin', sales: 'admin' };
 
     function syncGrpUi(grp) {
       document.querySelectorAll('.grp-btn').forEach(function(btn) {
@@ -1127,13 +1167,13 @@
       document.getElementById('panel-summary').hidden = (tab !== 'summary');
       document.getElementById('panel-supply').hidden  = (tab !== 'supply');
       document.getElementById('panel-custprop').hidden = (tab !== 'custprop');
-      document.getElementById('panel-sheets').hidden  = (tab !== 'sheets');
+      document.getElementById('panel-staff').hidden   = (tab !== 'staff');
+      document.getElementById('panel-mastercfg').hidden = (tab !== 'mastercfg');
       document.getElementById('panel-assign').hidden  = (tab !== 'assign');
       document.getElementById('panel-manual').hidden  = (tab !== 'manual');
       document.getElementById('panel-vehicle').hidden = (tab !== 'vehicle');
       document.getElementById('panel-sales').hidden   = (tab !== 'sales');
       document.getElementById('panel-calendar').hidden = (tab !== 'calendar');
-      document.getElementById('panel-assignrules').hidden = (tab !== 'assignrules');
       if (tab === 'sales' && !salesMounted && window.PcSales) {
         salesMounted = true;
         window.PcSales.mount(document.getElementById('panel-sales'), callApi);
@@ -1150,13 +1190,19 @@
         S.supplyLoaded = true;
         loadSupply();
       }
-      if (tab === 'sheets' && !sheetsMounted && window.PcMasterSheets) {
-        sheetsMounted = true;
-        window.PcMasterSheets.mount(document.getElementById('panel-sheets'), callApi);
+      // 案件管理：サブタブ（案件／マスタ全件表）。物件まわり・請求のマスタ全件表はここに移管。
+      if (tab === 'custprop') showCustpropSub_(custpropSub);
+      // スタッフ・外注管理：マスターの「人員」グループ（PcMasterSheets は共有状態なので毎回 mount）。
+      if (tab === 'staff' && window.PcMasterSheets) {
+        window.PcMasterSheets.mount(document.getElementById('panel-staff'), callApi, { groups: ['personnel'] });
       }
-      if (tab === 'custprop' && !custPropMounted && window.PcCustomerProperty) {
-        custPropMounted = true;
-        window.PcCustomerProperty.mount(document.getElementById('panel-custprop'), callApi);
+      // マスタ設定：マスターの「備品・リネン」「設定」＋ アサイン調整。
+      if (tab === 'mastercfg') {
+        if (window.PcMasterSheets) window.PcMasterSheets.mount(document.getElementById('mcfg-sheets'), callApi, { groups: ['supplies', 'settings'] });
+        if (!assignRulesMounted && window.PcAssignRules) {
+          assignRulesMounted = true;
+          window.PcAssignRules.mount(document.getElementById('mcfg-rules'), callApi);
+        }
       }
       if (tab === 'assign' && !assignMounted && window.PcAssign) {
         assignMounted = true;
@@ -1165,10 +1211,6 @@
       if (tab === 'manual' && !manualMounted && window.PcManual) {
         manualMounted = true;
         window.PcManual.mount(document.getElementById('panel-manual'), callApi);
-      }
-      if (tab === 'assignrules' && !assignRulesMounted && window.PcAssignRules) {
-        assignRulesMounted = true;
-        window.PcAssignRules.mount(document.getElementById('panel-assignrules'), callApi);
       }
       renderStepper_();
     }

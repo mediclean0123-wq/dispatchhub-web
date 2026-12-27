@@ -620,12 +620,22 @@
     } else {
       icalChanges = icalDiffChanges_(ical, icalForm || {});
       urlChanging = Object.prototype.hasOwnProperty.call(icalChanges, 'iCalURL');
-      if (billing.found && billingForm) {
-        var bChanges = caseBillingDiffChanges_(billing.fields, billingForm);
-        // 既存行は「現在値＋変更」をまとめて送る（GAS 側で差分だけ書く）。
-        billingPayload = {};
-        CASE_BILLING_SPECS_.forEach(function(spec) { billingPayload[spec.col] = partnerEditNormalize_(spec, billingForm[spec.col]); });
-        billingHasChange = Object.keys(bChanges).length > 0;
+      if (billingForm) {
+        if (billing.found) {
+          // 既存行は「現在値＋変更」をまとめて送る（GAS 側で差分だけ書く）。
+          var bChanges = caseBillingDiffChanges_(billing.fields, billingForm);
+          billingPayload = {};
+          CASE_BILLING_SPECS_.forEach(function(spec) { billingPayload[spec.col] = partnerEditNormalize_(spec, billingForm[spec.col]); });
+          billingHasChange = Object.keys(bChanges).length > 0;
+        } else {
+          // §6-2：行が無い物件でも、入力があれば送って GAS に行を作らせる。
+          var bNew = {};
+          CASE_BILLING_SPECS_.forEach(function(spec) {
+            var v = partnerEditNormalize_(spec, billingForm[spec.col]);
+            if (v !== '') bNew[spec.col] = v;
+          });
+          if (Object.keys(bNew).length) { billingPayload = bNew; billingHasChange = true; }
+        }
       }
     }
 
@@ -716,7 +726,8 @@
     detail: null,
     detailLoading: false,
     gaps: null,              // getRegistryGaps の返事（登録が足りない物件）
-    gapsOpen: false          // 登録が足りない物件の一覧を開いているか
+    gapsOpen: false,         // 登録が足りない物件の一覧を開いているか
+    propActive: ''           // 物件モードの有効/無効フィルタ（''=すべて／'TRUE'／'FALSE'）§6-1
   };
 
   function injectCss_() {
@@ -788,6 +799,12 @@
           '<button class="cp-swbtn' + (S.mode === 'property' ? ' active' : '') + '" data-mode="property">物件</button>' +
         '</div>' +
         '<input class="cp-search" id="cp-search" type="search" placeholder="' + esc(searchPlaceholder_()) + '" value="' + esc(S.query) + '">' +
+        (S.mode === 'property' ?
+          '<select class="cp-search" id="cp-active-filter" style="min-width:7rem;">' +
+            '<option value=""' + (S.propActive === '' ? ' selected' : '') + '>すべて</option>' +
+            '<option value="TRUE"' + (S.propActive === 'TRUE' ? ' selected' : '') + '>有効のみ</option>' +
+            '<option value="FALSE"' + (S.propActive === 'FALSE' ? ' selected' : '') + '>無効のみ</option>' +
+          '</select>' : '') +
         '<button class="cp-swbtn" id="cp-new-partner">＋ 請求先を新規登録</button>' +
         (S.mode === 'property' ? '<button class="cp-swbtn" id="cp-new-property">＋ 物件を新規追加</button>' : '') +
       '</div>' +
@@ -804,6 +821,8 @@
     if (newBtn) newBtn.addEventListener('click', openNewPartner_);
     var newPropBtn = p.querySelector('#cp-new-property');
     if (newPropBtn) newPropBtn.addEventListener('click', openPropertyAdd_);
+    var activeFilter = p.querySelector('#cp-active-filter');
+    if (activeFilter) activeFilter.addEventListener('change', function() { S.propActive = activeFilter.value; renderList_(); });
     var search = p.querySelector('#cp-search');
     var timer = null;
     search.addEventListener('input', function() {
@@ -880,6 +899,13 @@
     if (!host) return;
     if (S.listLoading) { host.innerHTML = '<div class="cp-empty" style="padding:0.75rem;">読み込み中…</div>'; return; }
     var rows = S.lists[S.mode] || [];
+    // 物件モード：有効/無効の絞り込み（§6-1。無効＝Active が FALSE。空・それ以外は有効扱い）。
+    if (S.mode === 'property' && S.propActive) {
+      rows = rows.filter(function(r) {
+        var inactive = String(r.active == null ? '' : r.active).toUpperCase() === 'FALSE';
+        return S.propActive === 'FALSE' ? inactive : !inactive;
+      });
+    }
     if (!rows.length) { host.innerHTML = '<div class="cp-empty" style="padding:0.75rem;">該当なし</div>'; return; }
     host.innerHTML = rows.map(function(r) {
       if (S.mode === 'property') return propLi_(r);
@@ -1604,19 +1630,19 @@
     });
 
     html += '<div class="cp-sec">請求（物件請求マスタ）</div>';
-    var showBilling = isAdd || billing.found;   // add は常に請求欄（新規行を作れる）
-    if (showBilling) {
-      var bf = billing.fields || {};
-      var partnerNames = (S.lists.customer || []).map(function(c) { return c.partner; }).filter(Boolean);
-      html += '<div class="cp-fld"><label for="cp-pe-bill-0">単価</label><input type="number" id="cp-pe-bill-0" step="1" min="0" value="' + esc(isAdd ? '' : bf['単価']) + '"></div>' +
-        '<div class="cp-fld"><label for="cp-pe-bill-1">請求書グループ</label><input type="text" id="cp-pe-bill-1" value="' + esc(isAdd ? '' : bf['請求書グループ']) + '"></div>' +
-        '<div class="cp-fld"><label for="cp-pe-bill-2">請求先</label>' +
-          '<input type="text" id="cp-pe-bill-2" list="cp-pe-bill-2-dl" value="' + esc(isAdd ? '' : bf['請求先']) + '">' +
-          '<datalist id="cp-pe-bill-2-dl">' + partnerNames.map(function(n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist>' +
-        '</div>';
-    } else {
-      html += '<div class="cp-note info">物件請求マスタに行がありません。詳細画面の「物件請求マスタに行を作る」で行を作ってから単価・請求先を編集してください。</div>';
+    // §6-2：編集でも請求欄を常に出す。行が無ければ、入力して保存すると物件請求マスタに行を作る。
+    var hasBillingRow = !isAdd && billing.found;
+    var bf = billing.fields || {};
+    var partnerNames = (S.lists.customer || []).map(function(c) { return c.partner; }).filter(Boolean);
+    if (!hasBillingRow) {
+      html += '<div class="cp-note info">物件請求マスタに行がありません。単価・請求先を入れて保存すると、行を作ります。</div>';
     }
+    html += '<div class="cp-fld"><label for="cp-pe-bill-0">単価</label><input type="number" id="cp-pe-bill-0" step="1" min="0" value="' + esc(hasBillingRow ? bf['単価'] : '') + '"></div>' +
+      '<div class="cp-fld"><label for="cp-pe-bill-1">請求書グループ</label><input type="text" id="cp-pe-bill-1" value="' + esc(hasBillingRow ? bf['請求書グループ'] : '') + '"></div>' +
+      '<div class="cp-fld"><label for="cp-pe-bill-2">請求先</label>' +
+        '<input type="text" id="cp-pe-bill-2" list="cp-pe-bill-2-dl" value="' + esc(hasBillingRow ? bf['請求先'] : '') + '">' +
+        '<datalist id="cp-pe-bill-2-dl">' + partnerNames.map(function(n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist>' +
+      '</div>';
 
     html += '<div class="cp-modal-foot">' +
       '<button class="cp-btn" id="cp-pe-save">' + (isAdd ? '追加' : '保存') + '</button>' +
@@ -1722,6 +1748,7 @@
     S.detailLoading = false;
     S.gaps = null;
     S.gapsOpen = false;
+    S.propActive = '';
     injectCss_();
     render_();
     reloadList_();
