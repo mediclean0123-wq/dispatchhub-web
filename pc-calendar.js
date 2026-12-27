@@ -753,7 +753,7 @@
     if (sgBtn) sgBtn.addEventListener('click', function () { runWeekSuggest_(); });
     bindDaySuggestApply_();
     S.panelEl.querySelectorAll('.cal-wk [data-ymd]').forEach(function (cell) {
-      cell.addEventListener('click', function () { openDay_(cell.getAttribute('data-ymd')); });
+      cell.addEventListener('click', function () { goToDay_(cell.getAttribute('data-ymd')); });
     });
   }
 
@@ -990,38 +990,6 @@
       d.saving = false;
       d.error = '通信エラー: ' + ((e && e.message) || '不明');
       refreshSuggestPanel_();
-    });
-  }
-
-  function openDay_(ymd) {
-    var ov = document.createElement('div');
-    ov.className = 'cal-ov';
-    ov.innerHTML = '<div class="cal-modal"><button class="close" aria-label="閉じる">×</button>' +
-      '<h3>' + esc(ymd) + ' の清掃一覧</h3><div class="cal-modal-body">読み込み中…</div></div>';
-    document.body.appendChild(ov);
-    function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
-    ov.addEventListener('click', function(e) { if (e.target === ov) close(); });
-    ov.querySelector('.close').addEventListener('click', close);
-
-    S.callApi({ action: 'getAdminSummary', date: ymd }).then(function(res) {
-      var body = ov.querySelector('.cal-modal-body');
-      if (!body) return;
-      res = res || {};
-      if (!res.ok) { body.textContent = '読み込みに失敗しました。'; return; }
-      var rows = res.rows || [];
-      if (!rows.length) { body.textContent = 'この日の清掃はありません。'; return; }
-      var h = '<table><thead><tr><th>物件名</th><th>担当者</th><th>状態</th></tr></thead><tbody>';
-      rows.forEach(function(r) {
-        var staff = String(r.assignedStaff || '').trim();
-        h += '<tr><td>' + esc(r.propertyName) + '</td>' +
-          '<td' + (staff ? '' : ' class="unassigned"') + '>' + esc(staff || '未割当') + '</td>' +
-          '<td>' + esc(r.status || '') + '</td></tr>';
-      });
-      h += '</tbody></table>';
-      body.innerHTML = h;
-    }).catch(function() {
-      var body = ov.querySelector('.cal-modal-body');
-      if (body) body.textContent = '読み込みに失敗しました。';
     });
   }
 
