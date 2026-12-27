@@ -2666,8 +2666,7 @@
       var n = 0;
       for (var k in picks) { if (Object.prototype.hasOwnProperty.call(picks, k) && picks[k]) n++; }
       var info = document.getElementById('prep-suggest-info');
-      if (info) info.textContent =
-        '空欄に候補①②③を出しました。①が初期選択、②③で選び替え、もう一度押すと外せます。選んだ ' + n + ' 件を「決定」で保存します。';
+      if (info) info.textContent = '選んだ ' + n + ' 件を「決定」で保存します。';
       var apply = document.getElementById('btn-suggest-apply');
       if (apply) apply.disabled = (n === 0);
     }
