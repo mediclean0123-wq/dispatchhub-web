@@ -290,6 +290,53 @@
     return { rows: rows, total: total, assigned: assigned, unassigned: unassigned };
   }
 
+  /** コマの日本語ラベル（午前/午後/終日）。 */
+  function slotLabel_(slot) {
+    if (slot === 'AM')  return '午前';
+    if (slot === 'PM')  return '午後';
+    if (slot === 'ALL') return '終日';
+    return slot || '';
+  }
+
+  /**
+   * getVehicleBoard の vehicles から、1台=1行の読み取り用サマリを作る（表示専用）。
+   * driver：ALL コマがあればその運転者、無ければ 午前/午後 を併記。passengers：全コマを重複なくまとめる。
+   * 表示ロジックは配車タブ（pc-vehicle.js）に合わせる。書き込みはしない。空入力でも落ちない。
+   * @returns {Array<{name:string,type:string,driver:string,passengers:string[],hasData:boolean}>}
+   */
+  function buildVehicleRows_(board) {
+    var vehicles = (board && board.vehicles) || [];
+    return vehicles.map(function (v) {
+      v = v || {};
+      var isCarshare = v.vehicleId === 'CARSHARE' || v.type === 'CARSHARE';
+      var name = isCarshare ? String(v.carshareLabel || 'カーシェア')
+                            : String(v.name || v.vehicleId || '');
+      var slots = [];
+      if (v.allSlot) slots.push({ slot: 'ALL', data: v.allSlot });
+      if (v.amSlot)  slots.push({ slot: 'AM',  data: v.amSlot });
+      if (v.pmSlot)  slots.push({ slot: 'PM',  data: v.pmSlot });
+      var driverParts = [], passengers = [];
+      slots.forEach(function (s) {
+        var d = (s.data && s.data.driver) ? String(s.data.driver).trim() : '';
+        driverParts.push({ slot: s.slot, driver: d });
+        var pax = (s.data && Array.isArray(s.data.passengers)) ? s.data.passengers : [];
+        pax.forEach(function (p) {
+          p = String(p == null ? '' : p).trim();
+          if (p && passengers.indexOf(p) < 0) passengers.push(p);
+        });
+      });
+      var driver;
+      if (v.allSlot) {
+        driver = driverParts.length ? driverParts[0].driver : '';
+      } else {
+        driver = driverParts.filter(function (p) { return p.driver; })
+                            .map(function (p) { return slotLabel_(p.slot) + ': ' + p.driver; })
+                            .join(' / ');
+      }
+      return { name: name, type: String(v.type || ''), driver: driver, passengers: passengers, hasData: slots.length > 0 };
+    });
+  }
+
   // 日ビューの注記（表示専用。割り当て・確定は管理ボードで行う旨）。本体は管理ボードが正。
   var DAY_VIEW_NOTE = '表示専用。担当の割り当て・確定は管理ボードで行います。';
 
@@ -313,7 +360,9 @@
       countUnassigned_:   countUnassigned_,
       countFillable_:     countFillable_,
       buildDayFillRows_:  buildDayFillRows_,
-      buildDayRows_:      buildDayRows_
+      buildDayRows_:      buildDayRows_,
+      slotLabel_:         slotLabel_,
+      buildVehicleRows_:  buildVehicleRows_
     };
     return;
   }
@@ -330,6 +379,7 @@
     // 日ビュー（表示専用）
     day:        todayJstYmd_(), // 表示中の日 'yyyy-MM-dd'
     dayByDate:  {},        // getScheduleRange の byDate（単日）
+    dayVehicle: null,      // getVehicleBoard の返事（読み取り・失敗時 null）
     // 週ビュー（段階1）
     view:       'month',   // 'day' | 'week' | 'month'
     weekStart:  null,      // 表示中の2週の起点（月曜）'yyyy-MM-dd'
@@ -390,6 +440,7 @@
       '.cal-wk-note{font-size:0.75rem;color:var(--muted);margin:0.2rem 0 0.4rem;}',
       '.cal-day-band{display:flex;flex-direction:row;gap:0.4rem;margin:0 0 0.4rem;font-size:0.78rem;}',
       '.cal-day-band .c{min-width:5rem;}',
+      '.cal-day-sub{font-weight:bold;color:var(--accent-dark);margin:0.9rem 0 0.4rem;}',
       '.cal-day-tbl{border-collapse:collapse;width:100%;font-size:0.85rem;}',
       '.cal-day-tbl th,.cal-day-tbl td{border:1px solid var(--border);padding:0.3rem 0.5rem;text-align:left;white-space:nowrap;}',
       '.cal-day-tbl th{background:var(--th-bg);}',
@@ -433,6 +484,7 @@
     S.view = 'month';
     S.day = todayJstYmd_();
     S.dayByDate = {};
+    S.dayVehicle = null;
     S.weekStart = weekStartMonday_(todayJstYmd_());
     S.weekMode = 'staff';
     S.weekSuggest = null;
@@ -541,18 +593,33 @@
       });
     });
     S.panelEl.querySelectorAll('.cal-cell[data-ymd]').forEach(function(cell) {
-      cell.addEventListener('click', function() { openDay_(cell.getAttribute('data-ymd')); });
+      cell.addEventListener('click', function() { goToDay_(cell.getAttribute('data-ymd')); });
     });
   }
 
   // ── 日ビュー（表示専用）───────────────────────────────────────────────────
 
+  /** 月ビューで日付を押したら、その日の詳細（日ビュー）へ切り替える。月へは日/週/月トグルの「月」で戻る。 */
+  function goToDay_(ymd) {
+    if (!ymd) return;
+    S.day = ymd;
+    S.month = ymd.slice(0, 7);   // 「月」で戻ったとき同じ月に戻れるようにする
+    S.view = 'day';
+    loadDay_();
+  }
+
   function loadDay_() {
     renderDayFrame_('<div class="cal-updating">読み込み中…</div>');
-    S.callApi({ action: 'getScheduleRange', fromDate: S.day, toDate: S.day }).then(function (res) {
-      res = res || {};
+    // 清掃一覧（getScheduleRange）と、車・ドライバー（既存の読み取り API getVehicleBoard）を並行で読む。
+    // 車の取得に失敗しても清掃一覧は出す（graceful）。どちらも読むだけ・書き込みはしない。
+    Promise.all([
+      S.callApi({ action: 'getScheduleRange', fromDate: S.day, toDate: S.day }),
+      S.callApi({ action: 'getVehicleBoard', date: S.day }).catch(function () { return { ok: false }; })
+    ]).then(function (r) {
+      var res = r[0] || {}, vb = r[1] || {};
       if (!res.ok) { renderDayFrame_('<div class="cal-updating">読み込みに失敗しました。再読み込みしてください。</div>'); return; }
       S.dayByDate = res.byDate || {};
+      S.dayVehicle = (vb && vb.ok) ? vb : null;
       renderDayFrame_(renderDay_());
     }).catch(function () {
       renderDayFrame_('<div class="cal-updating">読み込みに失敗しました。再読み込みしてください。</div>');
@@ -564,6 +631,7 @@
     var html = '';
     html += '<div class="cal-head">';
     html += viewToggleHtml_();
+    html += '<button class="cal-nav" data-dback="1">‹ 月に戻る</button>';
     html += '<button class="cal-nav" data-dnav="-1">‹ 前日</button>';
     html += '<span class="cal-title">' + esc(S.day) + '（' + esc(L.wd) + '）</span>';
     html += '<button class="cal-nav" data-dnav="1">翌日 ›</button>';
@@ -580,10 +648,13 @@
   }
 
   function bindDayNav_() {
+    S.panelEl.querySelectorAll('[data-dback]').forEach(function (btn) {
+      btn.addEventListener('click', function () { S.view = 'month'; load_(); });
+    });
     S.panelEl.querySelectorAll('[data-dnav]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var delta = Number(btn.getAttribute('data-dnav'));
-        if (delta !== 0) S.day = addDays_(S.day, delta);
+        if (delta !== 0) { S.day = addDays_(S.day, delta); S.month = S.day.slice(0, 7); }
         loadDay_();
       });
     });
@@ -600,17 +671,39 @@
     h += '<div class="cal-wk-note">' + esc(DAY_VIEW_NOTE) + '</div>';
     if (!d.rows.length) {
       h += '<div class="cal-updating">この日の清掃はありません。</div>';
-      return h;
+    } else {
+      h += '<div class="cal-wk-wrap"><table class="cal-day-tbl"><thead><tr>' +
+        '<th>物件名</th><th>担当者</th><th>エリア</th><th>印</th></tr></thead><tbody>';
+      d.rows.forEach(function (r) {
+        var marks = (r.sameDayIn ? '同日イン ' : '') + (r.cancelled ? 'キャンセル' : '');
+        h += '<tr' + (r.cancelled ? ' class="day-cancelled"' : '') + '>' +
+          '<td>' + esc(r.propertyName) + '</td>' +
+          '<td' + (r.unassigned ? ' class="unassigned"' : '') + '>' + esc(r.staff || '未割当') + '</td>' +
+          '<td>' + esc(r.area) + '</td>' +
+          '<td>' + esc(marks) + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+    h += renderVehicleSection_();
+    return h;
+  }
+
+  /** 日の詳細の「ドライバー・車」セクション（表示専用）。getVehicleBoard の読み取りだけ。 */
+  function renderVehicleSection_() {
+    var h = '<div class="cal-day-sub">ドライバー・車（表示専用）</div>';
+    if (!S.dayVehicle) {
+      return h + '<div class="cal-wk-note">車・ドライバーの情報を読み込めませんでした。</div>';
+    }
+    var rows = buildVehicleRows_(S.dayVehicle).filter(function (r) { return r.hasData; });
+    if (!rows.length) {
+      return h + '<div class="cal-updating">この日の車・ドライバーの割り当てはありません。</div>';
     }
     h += '<div class="cal-wk-wrap"><table class="cal-day-tbl"><thead><tr>' +
-      '<th>物件名</th><th>担当者</th><th>エリア</th><th>印</th></tr></thead><tbody>';
-    d.rows.forEach(function (r) {
-      var marks = (r.sameDayIn ? '同日イン ' : '') + (r.cancelled ? 'キャンセル' : '');
-      h += '<tr' + (r.cancelled ? ' class="day-cancelled"' : '') + '>' +
-        '<td>' + esc(r.propertyName) + '</td>' +
-        '<td' + (r.unassigned ? ' class="unassigned"' : '') + '>' + esc(r.staff || '未割当') + '</td>' +
-        '<td>' + esc(r.area) + '</td>' +
-        '<td>' + esc(marks) + '</td></tr>';
+      '<th>車</th><th>ドライバー</th><th>乗せる人</th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      h += '<tr><td>' + esc(r.name) + '</td>' +
+        '<td' + (r.driver ? '' : ' class="unassigned"') + '>' + esc(r.driver || '未割当') + '</td>' +
+        '<td>' + esc(r.passengers.join('・')) + '</td></tr>';
     });
     h += '</tbody></table></div>';
     return h;
