@@ -924,10 +924,21 @@
       var pcs = getComputedStyle(panel);
       padV = (parseFloat(pcs.paddingTop) || 0) + (parseFloat(pcs.paddingBottom) || 0);
     }
-    var availH = scroller.clientHeight - navH - padV;
 
-    // いったん固定高さにして、一覧の内側スクロールの高さを測る。
     root.classList.add('fit');
+    // role-nav.js が #app の前に役割バーを入れると #app(height:100vh) の下端が画面外へ出て、
+    // scroller.clientHeight 基準だと 1 画面の高さが画面より下にはみ出し、下のバー（明細を追加・
+    // CSV ダウンロード）が切れていた。bil-root の「実際の上端」から画面の下端までで高さを決め、
+    // 下のバーが必ず画面内に収まるようにする（スクロール親の高さでも頭打ちにする）。
+    var availH = scroller.clientHeight - navH - padV;
+    var viewportH = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 0;
+    if (viewportH > 0 && root.getBoundingClientRect) {
+      var rootTop = root.getBoundingClientRect().top;   // bil-root の上端（役割バー等で下がった位置）
+      var availByViewport = viewportH - rootTop - PAPER_BOTTOM_GAP;  // ここに収めれば下のバーは画面内
+      availH = Math.min(availH, availByViewport);
+    }
+
+    // 固定高さにして、一覧の内側スクロールの高さを測る。
     root.style.height = Math.max(0, availH) + 'px';
     var listScroll = S.panelEl.querySelector('.bil-list-scroll');
     var listH = listScroll ? listScroll.clientHeight : 0;
