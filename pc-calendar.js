@@ -254,6 +254,42 @@
     return { rows: rows, filled: filled };
   }
 
+  /**
+   * 日ビュー（表示専用）の行と件数を作る。byDate=getScheduleRange の byDate（{ymd:{items:[...]}}）。
+   * キャンセルは下に回し件数からは除く。並びは エリア→順番→物件名（キャンセルは最後）。
+   * 書き込みはしない（表示専用）。空入力でも落ちない。
+   * @returns {{rows:Array<{propertyName,staff,area,order,sameDayIn,cancelled,unassigned}>, total:number, assigned:number, unassigned:number}}
+   */
+  function buildDayRows_(byDate, ymd) {
+    var items = (byDate && byDate[ymd] && byDate[ymd].items) || [];
+    var rows = items.map(function (it) {
+      var staff = String((it && it.staff) || '').trim();
+      var cancelled = !!(it && it.cancelled);
+      return {
+        propertyName: (it && it.propertyName) || '',
+        staff:        staff,
+        area:         (it && it.area) || '',
+        order:        Number((it && it.order) || 0),
+        sameDayIn:    !!(it && it.isSameDayIn),
+        cancelled:    cancelled,
+        unassigned:   !cancelled && !staff
+      };
+    });
+    rows.sort(function (a, b) {
+      if (a.cancelled !== b.cancelled) return a.cancelled ? 1 : -1;
+      if (a.area !== b.area) return a.area < b.area ? -1 : 1;
+      if (a.order !== b.order) return a.order - b.order;
+      return a.propertyName < b.propertyName ? -1 : (a.propertyName > b.propertyName ? 1 : 0);
+    });
+    var total = 0, assigned = 0, unassigned = 0;
+    rows.forEach(function (r) {
+      if (r.cancelled) return;
+      total++;
+      if (r.staff) assigned++; else unassigned++;
+    });
+    return { rows: rows, total: total, assigned: assigned, unassigned: unassigned };
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -272,7 +308,8 @@
       weekSuggestionMap_: weekSuggestionMap_,
       countUnassigned_:   countUnassigned_,
       countFillable_:     countFillable_,
-      buildDayFillRows_:  buildDayFillRows_
+      buildDayFillRows_:  buildDayFillRows_,
+      buildDayRows_:      buildDayRows_
     };
     return;
   }
@@ -286,8 +323,11 @@
     callApi: null,
     month:   todayJstYm_(),
     days:    {},
+    // 日ビュー（表示専用）
+    day:        todayJstYmd_(), // 表示中の日 'yyyy-MM-dd'
+    dayByDate:  {},        // getScheduleRange の byDate（単日）
     // 週ビュー（段階1）
-    view:       'month',   // 'month' | 'week'
+    view:       'month',   // 'day' | 'week' | 'month'
     weekStart:  null,      // 表示中の2週の起点（月曜）'yyyy-MM-dd'
     weekMode:   'staff',   // 'staff'（担当別・既定）| 'prop'（物件別）
     weekByDate: {},        // getScheduleRange の byDate
@@ -344,6 +384,13 @@
       '.cal-nav.active{background:var(--accent);color:#fff;}',
       '.cal-viewtoggle,.cal-wkmode{display:inline-flex;gap:0.3rem;}',
       '.cal-wk-note{font-size:0.75rem;color:var(--muted);margin:0.2rem 0 0.4rem;}',
+      '.cal-day-band{display:flex;flex-direction:row;gap:0.4rem;margin:0 0 0.4rem;font-size:0.78rem;}',
+      '.cal-day-band .c{min-width:5rem;}',
+      '.cal-day-tbl{border-collapse:collapse;width:100%;font-size:0.85rem;}',
+      '.cal-day-tbl th,.cal-day-tbl td{border:1px solid var(--border);padding:0.3rem 0.5rem;text-align:left;white-space:nowrap;}',
+      '.cal-day-tbl th{background:var(--th-bg);}',
+      '.cal-day-tbl .unassigned{color:#a8600a;font-weight:bold;}',
+      '.cal-day-tbl tr.day-cancelled td{color:var(--muted);text-decoration:line-through;}',
       '.cal-wk-wrap{overflow-x:auto;}',
       '.cal-wk{border-collapse:collapse;font-size:0.72rem;}',
       '.cal-wk th,.cal-wk td{border:1px solid var(--border);padding:0.15rem 0.3rem;text-align:center;white-space:nowrap;}',
@@ -380,6 +427,8 @@
     S.callApi = callApi;
     S.month = todayJstYm_();
     S.view = 'month';
+    S.day = todayJstYmd_();
+    S.dayByDate = {};
     S.weekStart = weekStartMonday_(todayJstYmd_());
     S.weekMode = 'staff';
     S.weekSuggest = null;
@@ -390,13 +439,18 @@
   }
 
   /** 現在のビューに応じて読み込みをやり直す。 */
-  function reload_() { if (S.view === 'week') loadWeek_(); else load_(); }
+  function reload_() {
+    if (S.view === 'day') loadDay_();
+    else if (S.view === 'week') loadWeek_();
+    else load_();
+  }
 
   /** 月／週の切り替えボタン。 */
   function viewToggleHtml_() {
     return '<span class="cal-viewtoggle">' +
-      '<button class="cal-nav' + (S.view === 'month' ? ' active' : '') + '" data-view="month">月</button>' +
+      '<button class="cal-nav' + (S.view === 'day'   ? ' active' : '') + '" data-view="day">日</button>' +
       '<button class="cal-nav' + (S.view === 'week'  ? ' active' : '') + '" data-view="week">週</button>' +
+      '<button class="cal-nav' + (S.view === 'month' ? ' active' : '') + '" data-view="month">月</button>' +
       '</span>';
   }
 
@@ -485,6 +539,77 @@
     S.panelEl.querySelectorAll('.cal-cell[data-ymd]').forEach(function(cell) {
       cell.addEventListener('click', function() { openDay_(cell.getAttribute('data-ymd')); });
     });
+  }
+
+  // ── 日ビュー（表示専用）───────────────────────────────────────────────────
+
+  function loadDay_() {
+    renderDayFrame_('<div class="cal-updating">読み込み中…</div>');
+    S.callApi({ action: 'getScheduleRange', fromDate: S.day, toDate: S.day }).then(function (res) {
+      res = res || {};
+      if (!res.ok) { renderDayFrame_('<div class="cal-updating">読み込みに失敗しました。再読み込みしてください。</div>'); return; }
+      S.dayByDate = res.byDate || {};
+      renderDayFrame_(renderDay_());
+    }).catch(function () {
+      renderDayFrame_('<div class="cal-updating">読み込みに失敗しました。再読み込みしてください。</div>');
+    });
+  }
+
+  function renderDayFrame_(inner) {
+    var L = dayColLabel_(S.day);
+    var html = '';
+    html += '<div class="cal-head">';
+    html += viewToggleHtml_();
+    html += '<button class="cal-nav" data-dnav="-1">‹ 前日</button>';
+    html += '<span class="cal-title">' + esc(S.day) + '（' + esc(L.wd) + '）</span>';
+    html += '<button class="cal-nav" data-dnav="1">翌日 ›</button>';
+    html += '<button class="cal-nav" data-dnav="0">再読み込み</button>';
+    html += '<span class="cal-legend">' +
+      '<span><span class="dot cal-c-total"></span>件数</span>' +
+      '<span><span class="dot cal-c-assigned"></span>担当あり</span>' +
+      '<span><span class="dot cal-c-unassigned"></span>担当なし</span></span>';
+    html += '</div>';
+    html += '<div id="cal-body">' + inner + '</div>';
+    if (S.panelEl) S.panelEl.innerHTML = html;
+    bindViewToggle_();
+    bindDayNav_();
+  }
+
+  function bindDayNav_() {
+    S.panelEl.querySelectorAll('[data-dnav]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var delta = Number(btn.getAttribute('data-dnav'));
+        if (delta !== 0) S.day = addDays_(S.day, delta);
+        loadDay_();
+      });
+    });
+  }
+
+  function renderDay_() {
+    var d = buildDayRows_(S.dayByDate, S.day);
+    var h = '';
+    h += '<div class="cal-counts cal-day-band">' +
+      '<span class="c cal-c-total"><span>件数</span><span>' + d.total + '</span></span>' +
+      '<span class="c cal-c-assigned"><span>担当あり</span><span>' + d.assigned + '</span></span>' +
+      '<span class="c cal-c-unassigned"><span>担当なし</span><span>' + d.unassigned + '</span></span>' +
+      '</div>';
+    h += '<div class="cal-wk-note">表示専用。担当の割り当て・確定はアサインタブで行います。</div>';
+    if (!d.rows.length) {
+      h += '<div class="cal-updating">この日の清掃はありません。</div>';
+      return h;
+    }
+    h += '<div class="cal-wk-wrap"><table class="cal-day-tbl"><thead><tr>' +
+      '<th>物件名</th><th>担当者</th><th>エリア</th><th>印</th></tr></thead><tbody>';
+    d.rows.forEach(function (r) {
+      var marks = (r.sameDayIn ? '同日イン ' : '') + (r.cancelled ? 'キャンセル' : '');
+      h += '<tr' + (r.cancelled ? ' class="day-cancelled"' : '') + '>' +
+        '<td>' + esc(r.propertyName) + '</td>' +
+        '<td' + (r.unassigned ? ' class="unassigned"' : '') + '>' + esc(r.staff || '未割当') + '</td>' +
+        '<td>' + esc(r.area) + '</td>' +
+        '<td>' + esc(marks) + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
   }
 
   // ── 週ビュー（段階1・読むだけ）─────────────────────────────────────────────
