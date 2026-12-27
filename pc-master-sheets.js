@@ -45,19 +45,29 @@
     serverSheets: [],
     activeGroup:  'personnel',
     sections:     {},       // { [sheetId]: { loaded, loading, rows, header } }
-    loadedGroups: {}        // { [groupId]: true }
+    loadedGroups: {},       // { [groupId]: true }
+    groups:       null      // 表示するグループ id の配列（null=全部）。メニュー再編で場所別に出し分ける。
   };
+
+  /** 表示するグループ（state.groups による絞り込み。null は全部）。 */
+  function visibleGroups_() {
+    if (!state.groups) return SHEET_GROUPS;
+    return SHEET_GROUPS.filter(function(g) { return state.groups.indexOf(g.id) >= 0; });
+  }
 
   // ── mount ──────────────────────────────────────────────────────────────────
 
-  function mount(container, callApi) {
+  function mount(container, callApi, opts) {
+    opts = opts || {};
     container_ = container;
     callApi_   = callApi;
     // Reset state on remount
+    state.groups       = (opts.groups && opts.groups.length) ? opts.groups.slice() : null;
     state.serverSheets = [];
-    state.activeGroup  = 'personnel';
     state.sections     = {};
     state.loadedGroups = {};
+    var vg = visibleGroups_();
+    state.activeGroup  = vg.length ? vg[0].id : 'personnel';
     container_.innerHTML = '';
     container_.appendChild(buildSkeleton_());
     loadSheetList_();
@@ -68,9 +78,10 @@
   function buildSkeleton_() {
     var wrap = document.createElement('div');
 
-    // サブタブバー
-    var tabHtml = '<div style="display:flex;gap:0;margin-bottom:1rem;border-bottom:2px solid var(--border)">';
-    SHEET_GROUPS.forEach(function(g) {
+    // サブタブバー（グループが1つだけなら出さない）
+    var vgroups = visibleGroups_();
+    var tabHtml = (vgroups.length <= 1) ? '' : '<div style="display:flex;gap:0;margin-bottom:1rem;border-bottom:2px solid var(--border)">';
+    (vgroups.length <= 1 ? [] : vgroups).forEach(function(g) {
       var isActive = (g.id === state.activeGroup);
       tabHtml +=
         '<button data-group="' + g.id + '" ' +
@@ -83,11 +94,11 @@
         esc_(g.label) +
         '</button>';
     });
-    tabHtml += '</div>';
+    tabHtml += (vgroups.length <= 1) ? '' : '</div>';
 
     // グループ別コンテンツエリア
     var groupsHtml = '';
-    SHEET_GROUPS.forEach(function(g) {
+    vgroups.forEach(function(g) {
       groupsHtml += '<div id="ms-group-' + g.id + '"' + (g.id !== state.activeGroup ? ' hidden' : '') + '>';
       g.sheets.forEach(function(sheetId) {
         groupsHtml += buildSectionHtml_(sheetId);
