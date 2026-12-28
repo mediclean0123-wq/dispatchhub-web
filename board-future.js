@@ -77,12 +77,13 @@
     return { md: Number(p[1]) + '/' + Number(p[2]), dow: DOW_JP[dow_(ymd)], dowIdx: dow_(ymd) };
   }
 
-  // getScheduleRange の items（[{date, staff, …}]）→ 日ごとの 済/未 件数。
+  // getScheduleRange の items（[{date, staff, cancelled, …}]）→ 日ごとの 済/未 件数。
   // staff が空でない＝アサイン済み／空＝未アサイン（§1-4）。
+  // キャンセル済み（cancelled:true）の行は数えない（getBusyStats の合計＝キャンセル除外に合わせる）。
   function assignCountsByDate_(items) {
     var out = {};
     (items || []).forEach(function (it) {
-      if (!it || !it.date) return;
+      if (!it || !it.date || it.cancelled === true) return;
       var day = String(it.date);
       if (!out[day]) out[day] = { assigned: 0, unassigned: 0 };
       var hasStaff = String(it.staff == null ? '' : it.staff).trim() !== '';
@@ -92,10 +93,11 @@
   }
 
   // 日ごとの「担当に入っている人」の名前リスト（重複なし）。札の色付け用（§9-5）。
+  // キャンセル済み（cancelled:true）の行は無視する。
   function assignedStaffByDate_(items) {
     var tmp = {};
     (items || []).forEach(function (it) {
-      if (!it || !it.date) return;
+      if (!it || !it.date || it.cancelled === true) return;
       var name = String(it.staff == null ? '' : it.staff).trim();
       if (!name) return;
       var day = String(it.date);

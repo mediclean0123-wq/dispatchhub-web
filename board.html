@@ -2410,6 +2410,19 @@
     }
     function loadBusyStats() { showBusy_(); }   // 互換（既存の呼び出し名）
 
+    // 「先の予定」タブを開き直したときは最新を読み直す（担当変更・手入力予約・休みの変更を反映）。
+    // 月キャッシュとロスターを捨ててから読み直す。タブ内の日/週/月の切り替えと日付タップは
+    // showBusy_（キャッシュ利用）のままなので読み直さない。
+    function busyReloadFresh_() {
+      S.busyData                = {};
+      S.busyLoadedMonths        = {};
+      S.busyAssignByDate        = {};
+      S.busyAssignedStaffByDate = {};
+      S.busyAbsenceByDate       = {};
+      S.busyRoster              = null;
+      showBusy_();
+    }
+
     // ビューの出し分け＋トグルの選択状態。
     function renderBusy_() {
       document.getElementById('busy-month-view').hidden = (S.busyView !== 'month');
@@ -6491,7 +6504,8 @@
               document.getElementById('bt-hours-red').value    = S.busyThresholds.hours.red;
               document.getElementById('bt-hours-yellow').value = S.busyThresholds.hours.yellow;
             }
-            showBusy_();
+            // タブを開く（開き直す）たびに最新を読み直す。切り替え・日付タップは読み直さない。
+            busyReloadFresh_();
           }
         });
       });

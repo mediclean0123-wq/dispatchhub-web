@@ -97,6 +97,35 @@ test('assignedStaffByDate_：担当に入っている人（重複なし）', fun
   assert.deepStrictEqual(s['2026-12-29'].sort(), ['A', 'B']);
 });
 
+test('キャンセル済み（cancelled:true）の行は 済/未 にも担当にも数えない', function () {
+  var items = [
+    { date: '2026-12-29', propertyName: 'P1', staff: 'A' },
+    { date: '2026-12-29', propertyName: 'P2', staff: '' },
+    { date: '2026-12-29', propertyName: 'P3', staff: 'B', cancelled: true }, // 除外
+    { date: '2026-12-29', propertyName: 'P4', staff: '',  cancelled: true }  // 除外
+  ];
+  assert.deepStrictEqual(B.assignCountsByDate_(items)['2026-12-29'], { assigned: 1, unassigned: 1 });
+  assert.deepStrictEqual(B.assignedStaffByDate_(items)['2026-12-29'], ['A']); // B はキャンセルなので出ない
+});
+
+test('getBusyStats の合計（キャンセル除外・物件名の重複なし）と「済＋未」が一致する', function () {
+  // getBusyStats は CleanCancelled 除外・PropertyName 重複除去で total を出す（計画 §1-2）。
+  // getScheduleRange の同じ日の行（キャンセル除外）の 済＋未 がその total と一致すること。
+  var date = '2026-12-29';
+  var schedule = [
+    { date: date, propertyName: 'P1', staff: 'A' },             // 済
+    { date: date, propertyName: 'P2', staff: 'B' },             // 済
+    { date: date, propertyName: 'P3', staff: '' },              // 未
+    { date: date, propertyName: 'P4', staff: 'C', cancelled: true }, // キャンセル（どちらにも数えない）
+    { date: date, propertyName: 'P5', staff: '',  cancelled: true }  // キャンセル
+  ];
+  var busyItem = { date: date, total: 3 };  // P1〜P3（キャンセル P4・P5 を除いた物件数）
+  var c = B.assignCountsByDate_(schedule)[date];
+  assert.strictEqual(c.assigned + c.unassigned, busyItem.total);
+  assert.strictEqual(c.assigned, 2);
+  assert.strictEqual(c.unassigned, 1);
+});
+
 section('\n(A-3) 休み（getAbsence）');
 
 test('absenceByDate_：日ごとの休み名前（重複なし）', function () {
