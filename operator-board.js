@@ -1352,6 +1352,12 @@
     initBtn.textContent = '前日から初期値';
     initBtn.addEventListener('click', doInitTimeline);
     tabs.appendChild(initBtn);
+    // ＋タイムズ：その日だけの車（主にタイムズ枠）を足す。取り消しは追加予定チップ（vehicle-ops-bar）の × で。
+    var addBtn = document.createElement('button');
+    addBtn.type = 'button'; addBtn.className = 'car-tab tl-add-vehicle-btn';
+    addBtn.textContent = '＋タイムズ';
+    addBtn.addEventListener('click', openAddVehicleSheet_);
+    tabs.appendChild(addBtn);
 
     if (!cols.length) { root.innerHTML = '<div class="lane-empty">登録済みの車がありません（Vehicles シートの Active を確認してください）</div>'; S.draft = null; return; }
     ensureDraft_(cols);

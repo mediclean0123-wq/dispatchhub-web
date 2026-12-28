@@ -1213,7 +1213,7 @@
     }
 .car-tabs button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
 /* 車の切り替えタブは出さない（列を全員ぶん横並びにするので不要）。「前日から初期値」ボタンだけ残す。 */
-    #car-tabs .car-tab:not(.tl-init-btn) { display: none; }
+    #car-tabs .car-tab:not(.tl-init-btn):not(.tl-add-vehicle-btn) { display: none; }
 /* ── 車ごとの横並びテーブル（T1：列＝ドライバー・ヘッダー固定・横スクロール＋スナップ）──
        スマホ（iPhone / LINE ブラウザ）でも全ドライバーの列を横に並べ、1画面に約2人分（45vw）。
        3列目は少しだけのぞく（横スクロールできる合図）。左に時刻・ラベルの固定列は無く、
@@ -1528,7 +1528,7 @@
 
     <nav class="tabs u-tabs">
       <button class="tab-btn u-tabs__tab active is-active" data-tab="progress">今日の進捗確認</button>
-      <button class="tab-btn u-tabs__tab" data-tab="schedule">準備</button>
+      <button class="tab-btn u-tabs__tab" data-tab="schedule">アサイン</button>
       <button class="tab-btn u-tabs__tab" data-tab="busy" id="tab-btn-busy" hidden>先の予定</button>
     </nav>
 
@@ -1965,7 +1965,7 @@
       <div id="ped-staff-section" class="ped-section">
         <div class="ped-label">担当</div>
         <div id="ped-staff-readonly" class="ped-staff-readonly">─</div>
-        <div class="ped-staff-hint">担当の変更は「準備」タブで行います</div>
+        <div class="ped-staff-hint">担当の変更は「アサイン」タブで行います</div>
       </div>
       <div id="ped-indicators-section" class="ped-section" hidden>
         <div class="ped-label">リネン・ゴミ・チェック</div>
@@ -5319,7 +5319,7 @@
     function enterProgOrderMode(staffName) {
       if (_progOrderPending) return;
       // ①の順番変更は「準備」タブに集約。進捗確認タブは読み取り（完成形 §6 #6）。
-      if (true) { toast('順番の変更は「準備」タブで行います'); return; }
+      if (true) { toast('順番の変更は「アサイン」タブで行います'); return; }
       S.progOrderMode = staffName;
       S.progTapList   = [];
       rerenderProgress();

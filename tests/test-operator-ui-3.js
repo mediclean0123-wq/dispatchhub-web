@@ -75,11 +75,11 @@ async function openStep2(page) {
     check('上＝出発地・下＝到着先（出発地が上に並ぶ）', !!route.fromAboveTo);
     check('到着先の行の先頭に → がある', !!route.arrowInTo);
 
-    // ── (2) 「車を追加」「車を外す」ボタンが無い ──
+    // ── (2) 「＋タイムズ」は出す／「車を外す」ボタンは列に無い（取り消しは追加予定チップの × で） ──
     const btns = await page.evaluate(() => {
       const texts = Array.prototype.map.call(document.querySelectorAll('button'), b => (b.textContent || '').replace(/\s/g, ''));
       return {
-        addVeh: texts.some(t => t.indexOf('車を追加') >= 0),
+        addTimes: texts.some(t => t.indexOf('タイムズ') >= 0),
         addVehCls: !!document.querySelector('.tl-add-vehicle-btn'),
         removeVeh: texts.some(t => t.indexOf('車を外す') >= 0),
         removeVehCls: !!document.querySelector('.col-remove-veh-btn'),
@@ -87,9 +87,9 @@ async function openStep2(page) {
         hasInit: texts.some(t => t.indexOf('前日から初期値') >= 0)
       };
     });
-    check('「＋ 車を追加」ボタンが無い', !btns.addVeh && !btns.addVehCls);
-    check('「車を外す」ボタンが無い', !btns.removeVeh && !btns.removeVehCls);
-    check('「追加予定／外す予定」の帯が出ていない', !btns.opsBarVisible);
+    check('「＋タイムズ」ボタンが出る（追加の入口）', btns.addTimes && btns.addVehCls);
+    check('列に「車を外す」ボタンは無い（取り消しは追加予定チップの × で）', !btns.removeVeh && !btns.removeVehCls);
+    check('最初は「追加予定／外す予定」の帯が出ていない', !btns.opsBarVisible);
     check('「前日から初期値」ボタンは残っている', btns.hasInit);
 
     // ── (3) 台帳（Active）の車が最初から全部、列で出る（モックは所有車4台：車A〜車D）──
