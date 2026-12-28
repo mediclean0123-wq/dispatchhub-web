@@ -213,7 +213,7 @@
     }
     .car-tabs button.active { background: var(--blue); border-color: var(--blue); color: var(--ui-card); }
     /* 車の切り替えタブは出さない（列を全員ぶん横並びにするので不要）。「前日から初期値」ボタンだけ残す。 */
-    #car-tabs .car-tab:not(.tl-init-btn) { display: none; }
+    #car-tabs .car-tab:not(.tl-init-btn):not(.tl-add-vehicle-btn) { display: none; }
     /* ── 車ごとの横並びテーブル（T1：列＝ドライバー・ヘッダー固定・横スクロール＋スナップ）──
        スマホ（iPhone / LINE ブラウザ）でも全ドライバーの列を横に並べ、1画面に約2人分（45vw）。
        3列目は少しだけのぞく（横スクロールできる合図）。左に時刻・ラベルの固定列は無く、

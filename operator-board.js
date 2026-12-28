@@ -683,6 +683,246 @@
     return s || orig.trim();                 // 削りすぎて空になったら元名を返す
   }
 
+  // ── ③ 全体予定（読み取り専用）─────────────────────────────────────────
+  // 清掃員を列に並べ、各清掃員の清掃先を順番（Assignments.Order）に縦へ並べる。
+  // 清掃先の間の移動（TransportLeg）を、担当ドライバーの色・出発順の番号つきで示す。
+  // MovementTask（倉庫に戻る・リネン搬入）は③には出さない（②で見る）。
+  // 「段（tier）の決定」は純関数 buildOverviewModel_ / assignTiers_ にして Node でテストする。
+
+  // ドライバーの線の色。清掃員と同名でも色が被らないよう palette を半分ずらす。
+  function driverColor_(name) {
+    var i = cleanerColorIndex_(name);
+    if (i < 0) return '';
+    return CLEANER_COLORS[(i + Math.floor(CLEANER_COLORS.length / 2)) % CLEANER_COLORS.length];
+  }
+
+  // DAG の最長距離で各ノード（stop）の段を決める純関数。
+  // 後退辺（循環＝清掃員順とドライバー順が矛盾）は採用せず warnings に返す（線は上向きで描く）。
+  function assignTiers_(nodes, edges, idOf) {
+    var adj = {};                                   // id -> [{v, e}]
+    nodes.forEach(function (n) { adj[idOf(n)] = []; });
+    edges.forEach(function (e) {
+      var a = idOf(e.from), b = idOf(e.to);
+      if (a === b || !adj[a] || !(b in adj)) return;
+      adj[a].push({ v: b, e: e });
+    });
+    var state = {};                                 // undefined=未訪問, 1=訪問中, 2=完了
+    var warnings = [], topo = [];
+    function dfs(u) {
+      state[u] = 1;
+      adj[u].forEach(function (lnk) {
+        if (state[lnk.v] === 1) { lnk.back = true; warnings.push(lnk.e); }   // 後退辺＝循環
+        else if (!state[lnk.v]) dfs(lnk.v);
+      });
+      state[u] = 2; topo.push(u);
+    }
+    Object.keys(adj).forEach(function (id) { if (!state[id]) dfs(id); });
+    topo.reverse();                                 // 前→後のトポロジ順
+    var tier = {};
+    Object.keys(adj).forEach(function (id) { tier[id] = 0; });
+    topo.forEach(function (u) {
+      adj[u].forEach(function (lnk) {
+        if (lnk.back) return;                       // 循環辺は使わない
+        if (tier[lnk.v] < tier[u] + 1) tier[lnk.v] = tier[u] + 1;
+      });
+    });
+    return { tier: tier, warnings: warnings };
+  }
+
+  // ③ の表示モデルを作る純関数。assignments（担当つき）と legs（TransportLeg）から、
+  // 列（清掃員）・段（tier）・ドライバーの区間（色・番号）・警告（上向きの辺）を返す。
+  function buildOverviewModel_(assignments, legs) {
+    var lanes = buildCleanerLanes_(assignments);
+    var legRows = normalizeLegs_(legs);
+
+    // 列＝担当がついた清掃員だけ（担当未定は全体予定に出さない）。
+    var columns = lanes.filter(function (ln) { return ln.staff; }).map(function (ln, ci) {
+      return {
+        cleaner: ln.staff, colIndex: ci, color: cleanerColor_(ln.staff),
+        stops: ln.items.map(function (a, si) {
+          return { propertyName: a.propertyName, uid: a.uid, order: a.order,
+                   seqInCleaner: si, cleaner: ln.staff, sameDayIn: a.sameDayIn, tier: si, inLeg: null };
+        })
+      };
+    });
+
+    var keyOf = function (cleaner, prop) { return cleaner + ' ' + prop; };
+    var stopMap = {};
+    columns.forEach(function (col) {
+      col.stops.forEach(function (st) { if (!stopMap[keyOf(col.cleaner, st.propertyName)]) stopMap[keyOf(col.cleaner, st.propertyName)] = st; });
+    });
+
+    // leg → その清掃員の着地 stop（toPlace 一致）に対応づける。
+    legRows.forEach(function (lg) {
+      var st = stopMap[keyOf(lg.cleaner, lg.toPlace)];
+      if (st && !st.inLeg) st.inLeg = lg;
+    });
+
+    // 段の制約を辺に。
+    var nodes = [];
+    columns.forEach(function (col) { col.stops.forEach(function (st) { nodes.push(st); }); });
+    var idOf = function (st) { return st.cleaner + ' ' + st.propertyName; };
+    var edges = [];
+    // (1) 清掃員の順番：上から下へ
+    columns.forEach(function (col) {
+      for (var i = 0; i + 1 < col.stops.length; i++) edges.push({ from: col.stops[i], to: col.stops[i + 1], kind: 'cleaner' });
+    });
+    // (2) ドライバーの順番：seq 順の着地 stop を下へ。相乗り（連続して同じ from→to）は同じ番号。
+    var byDriver = {};
+    legRows.forEach(function (lg) { if (lg.driver) (byDriver[lg.driver] = byDriver[lg.driver] || []).push(lg); });
+    var driverSegments = [];
+    Object.keys(byDriver).forEach(function (drv) {
+      var ls = byDriver[drv].slice().sort(function (a, b) { return a.seq - b.seq; });
+      var num = 0, prevKey = null, prevStop = null;
+      ls.forEach(function (lg) {
+        var k = lg.fromPlace + ' ' + lg.toPlace;
+        if (k !== prevKey) num++;
+        prevKey = k;
+        var st = stopMap[keyOf(lg.cleaner, lg.toPlace)];
+        driverSegments.push({ driver: drv, color: driverColor_(drv), number: num, stop: st, leg: lg });
+        if (prevStop && st && prevStop !== st) edges.push({ from: prevStop, to: st, kind: 'driver' });
+        if (st) prevStop = st;
+      });
+    });
+
+    var tierInfo = assignTiers_(nodes, edges, idOf);
+    var maxTier = 0;
+    nodes.forEach(function (st) { st.tier = tierInfo.tier[idOf(st)] || 0; if (st.tier > maxTier) maxTier = st.tier; });
+
+    return {
+      columns: columns,
+      driverSegments: driverSegments.filter(function (s) { return s.stop; }),
+      warnings: tierInfo.warnings,
+      maxTier: maxTier
+    };
+  }
+
+  // ③ を描く（読み取り専用）。mount は board.html の #overview。S.model から読む。
+  function renderOverview_(mount) {
+    if (!mount) return;
+    var model = S.model || {};
+    var ov = buildOverviewModel_(model.assignments || [], model.legs || []);
+    var progress = model.progress || {};
+    if (!ov.columns.length) {
+      mount.innerHTML = '<div class="lane-empty">担当のついた清掃先がありません（①で担当を決めると全体予定に出ます）</div>';
+      return;
+    }
+
+    // 清掃の進捗・移動の状態を小さな印に（読み取り専用）。
+    function cleanMark(prop) {
+      var s = (progress[prop] && progress[prop].status) || '';
+      if (s === 'DONE')    return '<span class="ov-mark ov-mark-done" title="清掃完了">✓</span>';
+      if (s === 'DOING' || s === 'ALMOST') return '<span class="ov-mark ov-mark-doing" title="清掃中">●</span>';
+      if (s === 'ARRIVED') return '<span class="ov-mark ov-mark-arrived" title="到着">▽</span>';
+      return '';
+    }
+    function legMark(st) {
+      var s = st === '完了' ? '完了' : st;
+      if (s === '完了') return '<span class="ov-mark ov-mark-done" title="移動完了">✓</span>';
+      if (s === '移動中') return '<span class="ov-mark ov-mark-doing" title="移動中">▶</span>';
+      if (s === '到着') return '<span class="ov-mark ov-mark-arrived" title="到着">▽</span>';
+      return '';
+    }
+
+    var n = ov.columns.length;
+    var names = ov.columns.map(function (col) {
+      return '<div class="ov-name" style="color:' + (col.color || 'inherit') + '">' + esc(col.cleaner) + '</div>';
+    }).join('');
+
+    var cells = '';
+    ov.columns.forEach(function (col) {
+      col.stops.forEach(function (st) {
+        var okey = esc(col.cleaner + '|' + st.propertyName);
+        var legHtml = '';
+        if (st.inLeg) {
+          var drv = st.inLeg.driver || '未定';
+          var dc = st.inLeg.driver ? driverColor_(st.inLeg.driver) : 'var(--muted)';
+          var numSeg = null;
+          ov.driverSegments.forEach(function (sg) { if (sg.stop === st) numSeg = sg; });
+          var numTxt = numSeg ? circledNum_(numSeg.number) : '';
+          legHtml = '<div class="ov-leg" data-ov-driver="' + esc(st.inLeg.driver || '') + '" style="border-color:' + dc + ';color:' + dc + '">' +
+            '<span class="ov-leg-num">' + numTxt + '</span>' + esc(drv) + ' ' + legMark(st.inLeg.status) + '</div>';
+        }
+        cells += '<div class="ov-cell" style="grid-column:' + (col.colIndex + 1) + ';grid-row:' + (st.tier + 1) + '" data-ov-key="' + okey + '">' +
+          legHtml +
+          '<div class="ov-stop' + (st.sameDayIn ? ' ov-stop-in' : '') + '">' +
+            '<span class="ov-stop-name">' + esc(shortPropName_(st.propertyName)) + '</span>' + cleanMark(st.propertyName) +
+          '</div>' +
+        '</div>';
+      });
+    });
+
+    var warnNote = ov.warnings.length
+      ? '<div class="ov-warn">⚠ 清掃員の順番とドライバーの順番が食い違う区間があります（線が上向き）。</div>' : '';
+
+    mount.innerHTML =
+      '<div class="ov-legend">清掃員を列に並べ、清掃先の間の移動を担当ドライバーの色・出発順（①②③）で示します（読み取り専用）。ドライバー名をタップするとその人の移動だけ濃くなります。</div>' +
+      warnNote +
+      '<div class="ov-wrap"><div class="ov-scroll">' +
+        '<div class="ov-names" style="grid-template-columns:repeat(' + n + ',var(--ov-col-w))">' + names + '</div>' +
+        '<div class="ov-body">' +
+          '<div class="ov-grid" style="grid-template-columns:repeat(' + n + ',var(--ov-col-w));grid-template-rows:repeat(' + (ov.maxTier + 1) + ',auto)">' + cells + '</div>' +
+        '</div>' +
+      '</div></div>';
+
+    // ドライバーごとの色の線（seq 順に着地 stop をつなぐ）を SVG で重ねる。座標は描画後の実寸から。
+    drawOverviewLines_(mount, ov);
+
+    // ドライバー名タップ＝そのドライバーだけ濃く（もう一度で戻す）。
+    Array.prototype.forEach.call(mount.querySelectorAll('.ov-leg[data-ov-driver]'), function (el) {
+      el.addEventListener('click', function () {
+        var d = el.getAttribute('data-ov-driver');
+        S.overviewFocusDriver = (S.overviewFocusDriver === d) ? '' : d;
+        applyOverviewFocus_(mount);
+      });
+    });
+    applyOverviewFocus_(mount);
+  }
+
+  function drawOverviewLines_(mount, ov) {
+    var body = mount.querySelector('.ov-body');
+    if (!body) return;
+    var cellOf = {};
+    Array.prototype.forEach.call(mount.querySelectorAll('.ov-cell'), function (c) { cellOf[c.getAttribute('data-ov-key')] = c; });
+    function center(st) {
+      var c = cellOf[st.cleaner + '|' + st.propertyName];
+      if (!c) return null;
+      return { x: c.offsetLeft + c.offsetWidth / 2, y: c.offsetTop + c.offsetHeight / 2 };
+    }
+    var W = body.scrollWidth || body.offsetWidth, H = body.scrollHeight || body.offsetHeight;
+    var segs = '';
+    // 列の縦線（清掃先を上から下へ薄くつなぐ）
+    ov.columns.forEach(function (col) {
+      for (var i = 0; i + 1 < col.stops.length; i++) {
+        var a = center(col.stops[i]), b = center(col.stops[i + 1]);
+        if (a && b) segs += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" class="ov-line-col" />';
+      }
+    });
+    // ドライバーの色の線（seq 順）
+    var byDrv = {};
+    ov.driverSegments.forEach(function (sg) { (byDrv[sg.driver] = byDrv[sg.driver] || []).push(sg); });
+    Object.keys(byDrv).forEach(function (drv) {
+      var list = byDrv[drv];
+      for (var i = 0; i + 1 < list.length; i++) {
+        var a = center(list[i].stop), b = center(list[i + 1].stop);
+        if (a && b) segs += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y +
+          '" class="ov-line-drv" data-ov-driver="' + esc(drv) + '" stroke="' + (list[i].color || '#888') + '" />';
+      }
+    });
+    var svg = '<svg class="ov-svg" width="' + W + '" height="' + H + '" style="position:absolute;left:0;top:0;pointer-events:none">' + segs + '</svg>';
+    body.insertAdjacentHTML('afterbegin', svg);
+  }
+
+  function applyOverviewFocus_(mount) {
+    var focus = S.overviewFocusDriver || '';
+    mount.classList.toggle('ov-has-focus', !!focus);
+    Array.prototype.forEach.call(mount.querySelectorAll('[data-ov-driver]'), function (el) {
+      var on = !focus || el.getAttribute('data-ov-driver') === focus;
+      if (el.tagName.toLowerCase() === 'line') { el.style.opacity = on ? '1' : '0.15'; }
+      else { el.classList.toggle('ov-dim', !on); }
+    });
+  }
+
   function vehicleLabelParts_(col) {
     col = col || {};
     var id = String(col.vehicleId == null ? '' : col.vehicleId).trim();
@@ -1352,6 +1592,12 @@
     initBtn.textContent = '前日から初期値';
     initBtn.addEventListener('click', doInitTimeline);
     tabs.appendChild(initBtn);
+    // ＋タイムズ：その日だけの車（主にタイムズ枠）を足す。取り消しは追加予定チップ（vehicle-ops-bar）の × で。
+    var addBtn = document.createElement('button');
+    addBtn.type = 'button'; addBtn.className = 'car-tab tl-add-vehicle-btn';
+    addBtn.textContent = '＋タイムズ';
+    addBtn.addEventListener('click', openAddVehicleSheet_);
+    tabs.appendChild(addBtn);
 
     if (!cols.length) { root.innerHTML = '<div class="lane-empty">登録済みの車がありません（Vehicles シートの Active を確認してください）</div>'; S.draft = null; return; }
     ensureDraft_(cols);
@@ -2506,6 +2752,10 @@
     buildLegLanes_: buildLegLanes_,
     applyLegDriver_: applyLegDriver_,
     classifyMovementKind_: classifyMovementKind_,
+    driverColor_: driverColor_,
+    assignTiers_: assignTiers_,
+    buildOverviewModel_: buildOverviewModel_,
+    renderOverview_: renderOverview_,
     stopCardText_: stopCardText_,
     movementCardText_: movementCardText_,
     taskTypeClass_: taskTypeClass_,

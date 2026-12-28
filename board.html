@@ -569,6 +569,7 @@
     .sched-cand.is-picked { background:#1a237e; border-color:#1a237e; color:#fff; }
     .sched-cand:active { opacity:.8; }
     .ped-staff-readonly { font-weight:700; padding:.2rem 0; }
+    .ped-staff-sel { width: 100%; padding: 0.35rem; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--fg); }
     .ped-staff-hint { font-size: var(--fs-xs); color:#888; margin-top:.2rem; }
     /* ── 今すぐ反映 ── */
     .run-now-order-row { display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.4rem; }
@@ -577,6 +578,29 @@
     .btn-run-now { font-family: inherit; }
     .btn-run-now:active { opacity: 0.85; }
     .run-now-info { font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
+    /* ── ③ 全体予定（読み取り専用。清掃員を列に・清掃先の間の移動を担当ドライバーの色・出発順で）── */
+    .overview { --ov-col-w: 7.4rem; }
+    .ov-legend { font-size: var(--fs-xs); color: var(--muted); margin-bottom: 0.4rem; line-height: 1.4; }
+    .ov-warn { font-size: var(--fs-xs); color: var(--fg); background: var(--card); border: 1px solid var(--accent); border-radius: 6px; padding: 0.3rem 0.5rem; margin-bottom: 0.4rem; }
+    .ov-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .ov-scroll { display: inline-block; min-width: 100%; }
+    .ov-names { display: grid; gap: 0.3rem; position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 0.3rem; }
+    .ov-name { font-size: var(--fs-sm); font-weight: bold; text-align: center; padding: 0.2rem; border-bottom: 2px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ov-body { position: relative; }
+    .ov-grid { display: grid; gap: 0.3rem; position: relative; z-index: 1; align-items: start; }
+    .ov-cell { display: flex; flex-direction: column; gap: 0.15rem; }
+    .ov-leg { font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: 999px; padding: 0.02rem 0.35rem; align-self: flex-start; white-space: nowrap; background: var(--card); cursor: pointer; }
+    .ov-leg-num { font-weight: bold; margin-right: 0.15rem; }
+    .ov-stop { font-size: var(--fs-sm); border: 1px solid var(--border); border-radius: 6px; padding: 0.25rem 0.4rem; background: var(--card); overflow: hidden; display: flex; align-items: center; }
+    .ov-stop-in { border-color: var(--accent); }
+    .ov-stop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ov-mark { margin-left: 0.2rem; font-size: var(--fs-xs); }
+    .ov-mark-done { color: var(--green); }
+    .ov-mark-doing { color: var(--accent); }
+    .ov-mark-arrived { color: var(--muted); }
+    .ov-line-col { stroke: var(--border); stroke-width: 2; }
+    .ov-line-drv { stroke-width: 3; fill: none; }
+    .ov-dim { opacity: 0.25; }
     .run-now-popup-card {
       position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%);
       z-index: 50; width: min(calc(100% - 2rem), 320px);
@@ -843,7 +867,9 @@
       color: #999; font-size: var(--fs); padding: 0.1rem 0.3rem;
     }
 
-    /* ── 手入力予約・部屋番号振り分けボタン（清掃スケジュール入口）── */
+    /* ── 手入力予約・部屋番号振り分け・今すぐ反映（今日の進捗確認の操作ボタン）── */
+    .progress-actions-row { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.6rem; }
+    .progress-actions-row .manual-open-row { margin-bottom: 0; }
     .manual-open-row {
       display: flex; gap: 0.5rem; margin-bottom: 0.5rem;
     }
@@ -1213,7 +1239,7 @@
     }
 .car-tabs button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
 /* 車の切り替えタブは出さない（列を全員ぶん横並びにするので不要）。「前日から初期値」ボタンだけ残す。 */
-    #car-tabs .car-tab:not(.tl-init-btn) { display: none; }
+    #car-tabs .car-tab:not(.tl-init-btn):not(.tl-add-vehicle-btn) { display: none; }
 /* ── 車ごとの横並びテーブル（T1：列＝ドライバー・ヘッダー固定・横スクロール＋スナップ）──
        スマホ（iPhone / LINE ブラウザ）でも全ドライバーの列を横に並べ、1画面に約2人分（45vw）。
        3列目は少しだけのぞく（横スクロールできる合図）。左に時刻・ラベルの固定列は無く、
@@ -1528,7 +1554,7 @@
 
     <nav class="tabs u-tabs">
       <button class="tab-btn u-tabs__tab active is-active" data-tab="progress">今日の進捗確認</button>
-      <button class="tab-btn u-tabs__tab" data-tab="schedule">準備</button>
+      <button class="tab-btn u-tabs__tab" data-tab="schedule">アサイン</button>
       <button class="tab-btn u-tabs__tab" data-tab="busy" id="tab-btn-busy" hidden>先の予定</button>
     </nav>
 
@@ -1552,6 +1578,18 @@
           <span class="pstat-l">インなし</span>
         </div>
       </div>
+      <!-- 手入力予約・部屋番号振り分け・今すぐ反映は「今日の進捗確認」に置く（2026-12-28 の決定）。
+           件数4枠と絞り込み・順番を決めるはアサインに残す。今すぐ反映は ADMIN のときだけ出す。 -->
+      <div class="progress-actions-row">
+        <div class="manual-open-row">
+          <button id="btn-open-manual" class="btn-open-manual u-btn u-btn--secondary u-btn--office">手入力予約</button>
+          <button id="btn-open-room-assign" class="btn-open-room-assign u-btn u-btn--secondary u-btn--office" hidden>部屋番号振り分け<span id="room-assign-badge" class="room-assign-badge" hidden></span></button>
+        </div>
+        <div class="run-now-wrap" id="progress-run-now" hidden>
+          <button id="btn-run-now" class="btn-run-now u-btn u-btn--reflect u-btn--office">今すぐ反映</button>
+          <span id="run-now-info" class="run-now-info"></span>
+        </div>
+      </div>
       <div class="view-toggle">
         <button class="view-btn active" id="vbtn-staff" data-view="staff">スタッフ別</button>
         <button class="view-btn"        id="vbtn-board" data-view="board">エリア別</button>
@@ -1566,10 +1604,10 @@
 
     <!-- 今後の清掃予定タブ -->
     <div id="panel-schedule" class="panel" hidden>
-      <!-- 準備タブの配置（2026-12-12 の決定）：上から 日付 → 絞り込み・件数 → 手入力/部屋番号 →
-           区切り → ①②切り替え → 区切り → 選んだ側の中身。絞り込み・件数・手入力/部屋番号は
-           ②を選んでいるときも上に出したままにする。
-           今すぐ反映／順番を決めるは①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く＝②には出さない。 -->
+      <!-- アサインタブの配置（2026-12-28 の決定）：上から 日付 → 絞り込み・件数 →
+           区切り → ①②切り替え → 区切り → 選んだ側の中身。
+           手入力予約・部屋番号振り分け・今すぐ反映は「今日の進捗確認」タブへ移した。
+           順番を決めるは①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く＝②には出さない。 -->
       <div class="date-row">
         <label for="board-date-sel">日付</label>
         <input type="date" id="board-date-sel">
@@ -1581,16 +1619,12 @@
         <div class="bstat u-stat"><span class="bstat-n u-stat__num" id="s-notin">-</span><span class="bstat-l u-stat__label">インなし</span></div>
         <div class="bstat u-stat"><span class="bstat-n u-stat__num" id="s-tasks">-</span><span class="bstat-l u-stat__label">対応予定</span></div>
       </div>
-      <div class="manual-open-row">
-        <button id="btn-open-manual" class="btn-open-manual u-btn u-btn--secondary u-btn--office">手入力予約</button>
-        <button id="btn-open-room-assign" class="btn-open-room-assign u-btn u-btn--secondary u-btn--office" hidden>部屋番号振り分け<span id="room-assign-badge" class="room-assign-badge" hidden></span></button>
-      </div>
-
       <hr class="prep-divider">
       <!-- 切り替え（どちらか1つを選ぶ）。選んだ側は画面内の変数 S.prepMode で持つ（URL には出さない）。 -->
       <div class="prep-mode-switch u-seg" id="prep-mode-switch">
         <button type="button" id="btn-prep-mode-1" class="prep-mode-btn u-seg__btn active is-active" aria-pressed="true">① 清掃員アサイン</button>
         <button type="button" id="btn-prep-mode-2" class="prep-mode-btn u-seg__btn" aria-pressed="false">② ドライバー・移動<span id="prep-mode-2-flag" class="prep-mode-flag" hidden>未反映</span></button>
+        <button type="button" id="btn-prep-mode-3" class="prep-mode-btn u-seg__btn" aria-pressed="false">③ 全体予定</button>
       </div>
       <hr class="prep-divider">
 
@@ -1617,14 +1651,11 @@
           <button class="view-btn"        id="btn-group-staff">スタッフ別</button>
           <button class="view-btn active" id="btn-group-area">エリア別</button>
         </div>
-        <!-- 今すぐ反映／順番を決める：①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く。
-             表示制御（ADMIN・単日・モード外）は updateScheduleViewBars が持つ。②には出さない（#prep-mode-1 の中なので②では丸ごと隠れる）。 -->
+        <!-- 順番を決める：①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く。
+             表示制御（ADMIN・単日・モード外）は updateScheduleViewBars が持つ。②には出さない（#prep-mode-1 の中なので②では丸ごと隠れる）。
+             今すぐ反映は「今日の進捗確認」タブへ移した（2026-12-28 の決定）。 -->
         <div id="order-mode-bar" hidden>
           <div class="run-now-order-row">
-            <div class="run-now-wrap">
-              <button id="btn-run-now" class="btn-run-now u-btn u-btn--reflect u-btn--office">今すぐ反映</button>
-              <span id="run-now-info" class="run-now-info"></span>
-            </div>
             <button id="btn-order-mode" class="btn-order-mode u-btn u-btn--secondary u-btn--office">順番を決める</button>
           </div>
         </div>
@@ -1659,6 +1690,13 @@
         <div class="draft-bar" id="draft-bar" hidden></div>
         <div class="driver-warn" id="driver-warn" hidden></div>
         <div class="timeline" id="timeline"></div>
+      </div>
+
+      <!-- ③ 全体予定：読み取り専用。清掃員を列に並べ、清掃先の間の移動を担当ドライバーの
+           色・出発順（①②③）で示す（operator-board.js の renderOverview_ が描く）。②と同じ
+           getOperatorBoard のデータ（assignments・legs）を読むだけで、書き込みはしない。 -->
+      <div id="prep-mode-3" hidden>
+        <div class="overview" id="overview"></div>
       </div>
 
       <div class="refresh-note" id="refresh-note">60秒ごとに自動更新</div>
@@ -1704,7 +1742,7 @@
     <!-- 手入力予約パネル -->
     <div id="panel-manual" class="panel" hidden>
       <div class="manual-header-row">
-        <button id="btn-manual-back" class="btn-manual-back">← 清掃スケジュール</button>
+        <button id="btn-manual-back" class="btn-manual-back">← 今日の進捗確認</button>
         <span class="manual-title">手入力予約</span>
       </div>
       <!-- 追加フォーム -->
@@ -1801,7 +1839,7 @@
     <!-- 部屋割り振りパネル -->
     <div id="panel-room-assign" class="panel" hidden>
       <div class="ra-header-row">
-        <button id="btn-room-assign-back" class="btn-room-assign-back">← 清掃スケジュール</button>
+        <button id="btn-room-assign-back" class="btn-room-assign-back">← 今日の進捗確認</button>
         <span class="ra-title">部屋番号振り分け</span>
       </div>
       <div id="ra-list"></div>
@@ -1964,8 +2002,8 @@
       </div>
       <div id="ped-staff-section" class="ped-section">
         <div class="ped-label">担当</div>
-        <div id="ped-staff-readonly" class="ped-staff-readonly">─</div>
-        <div class="ped-staff-hint">担当の変更は「準備」タブで行います</div>
+        <select id="ped-staff-sel" class="ped-staff-sel"></select>
+        <div class="ped-staff-hint">担当を変えると清掃スケジュールに反映されます（最大5分）</div>
       </div>
       <div id="ped-indicators-section" class="ped-section" hidden>
         <div class="ped-label">リネン・ゴミ・チェック</div>
@@ -2359,6 +2397,15 @@
         document.getElementById('prep-suggest-bar').hidden   = true;
         document.getElementById('prep-absence-panel').hidden = true;
       }
+      updateRunNowBar_();
+    }
+
+    // ── 今すぐ反映（進捗確認タブ）──────────────────────────────────────────
+    // 今すぐ反映は「今日の進捗確認」に移した。ADMIN のときだけ出し、初回だけ最終反映時刻を取りに行く。
+    // updateScheduleViewBars（アサインタブ）と loadProgress（進捗確認タブ）の両方から呼ぶ。
+    function updateRunNowBar_() {
+      var bar = document.getElementById('progress-run-now');
+      if (bar) bar.hidden = !S.isAdmin;
       renderRunNow();
       if (S.isAdmin && !S.runNow.fetchedInitial) {
         S.runNow.fetchedInitial = true;
@@ -2839,8 +2886,18 @@
           var sItems = staffMap[staffName].slice().sort(function(a, b) {
             return (a.order || 9999) - (b.order || 9999);
           });
-          html += '<div class="sched-staff-label">' +
-            esc(staffName || '未担当') + '（' + sItems.length + '件）</div>';
+          // スタッフ別は進捗確認と同じ見た目にそろえる（番号つき・残り件数・完了数）。2026-12-28 の決定。
+          // 完了数は当日分の進捗（scheduleProgressData）から。前日準備など進捗が無い日は完了 0。
+          var total  = sItems.length;
+          var done   = sItems.filter(function(i) {
+            var p = S.scheduleProgressData[i.propertyName];
+            return p && p.status === 'DONE';
+          }).length;
+          var remain = total - done;
+          html += '<div class="sched-staff-label prog-section-header">' +
+            '<span class="prog-section-title">' + esc(staffName || '未担当') + '</span>' +
+            '<span class="prog-section-remain">残り' + remain + '件（完了 ' + done + '/' + total + '）</span>' +
+          '</div>';
 
           sItems.forEach(function(item) {
             var key = item.propertyName + '\t' + item.date;
@@ -3054,19 +3111,19 @@
 
     // ── 手入力予約パネル ──────────────────────────────────────────────
     function openManualPanel() {
-      document.getElementById('panel-schedule').hidden = true;
+      document.getElementById('panel-progress').hidden = true;
       document.getElementById('panel-manual').hidden   = false;
       loadManualReservations();
     }
 
     function closeManualPanel() {
       document.getElementById('panel-manual').hidden   = true;
-      document.getElementById('panel-schedule').hidden = false;
+      document.getElementById('panel-progress').hidden = false;
     }
 
     // ── 部屋割り振りパネル ─────────────────────────────────────────────
     function openRoomAssignPanel() {
-      document.getElementById('panel-schedule').hidden    = true;
+      document.getElementById('panel-progress').hidden    = true;
       document.getElementById('panel-room-assign').hidden = false;
       window.scrollTo(0, 0);
       loadRoomAssignData();
@@ -3074,7 +3131,7 @@
 
     function closeRoomAssignPanel() {
       document.getElementById('panel-room-assign').hidden = true;
-      document.getElementById('panel-schedule').hidden    = false;
+      document.getElementById('panel-progress').hidden    = false;
       window.scrollTo(0, 0);
     }
 
@@ -4006,16 +4063,27 @@
     // 選んだ側は画面内の変数 S.prepMode で持つ（URL には出さない）。②は初めて開いたときだけ読み込む。
     // ①↔②を切り替えても②の下書きは消さない（OperatorBoard の下書きはそのまま保つ）。
     function applyPrepMode() {
-      var mode = (S.prepMode === '2') ? '2' : '1';
+      var mode = (S.prepMode === '2') ? '2' : (S.prepMode === '3') ? '3' : '1';
       var b1 = document.getElementById('btn-prep-mode-1');
       var b2 = document.getElementById('btn-prep-mode-2');
+      var b3 = document.getElementById('btn-prep-mode-3');
       var m1 = document.getElementById('prep-mode-1');
       var sec = document.getElementById('prep-driver-section');
+      var m3 = document.getElementById('prep-mode-3');
       if (b1) { b1.classList.toggle('active', mode === '1'); b1.classList.toggle('is-active', mode === '1'); b1.setAttribute('aria-pressed', mode === '1' ? 'true' : 'false'); }
       if (b2) { b2.classList.toggle('active', mode === '2'); b2.classList.toggle('is-active', mode === '2'); b2.setAttribute('aria-pressed', mode === '2' ? 'true' : 'false'); }
-      if (m1)  m1.hidden  = (mode === '2');   // ②のとき①（物件の一覧ほか）は出さない
-      if (sec) sec.hidden = (mode !== '2');   // ①のとき②（車の列）は出さない
+      if (b3) { b3.classList.toggle('active', mode === '3'); b3.classList.toggle('is-active', mode === '3'); b3.setAttribute('aria-pressed', mode === '3' ? 'true' : 'false'); }
+      if (m1)  m1.hidden  = (mode !== '1');   // ①以外のとき①（物件の一覧ほか）は出さない
+      if (sec) sec.hidden = (mode !== '2');   // ②以外のとき②（車の列）は出さない
+      if (m3)  m3.hidden  = (mode !== '3');   // ③以外のとき③（全体予定）は出さない
       if (mode === '2' && !S.driverSectionLoaded) loadDriverSection();   // ②は初回だけ読み込む
+      if (mode === '3') {
+        // ③は②と同じ getOperatorBoard のデータ（assignments・legs）を読む。未読込なら読んでから描く。
+        var renderOv = function () {
+          if (window.OperatorBoard && OperatorBoard.renderOverview_) OperatorBoard.renderOverview_(document.getElementById('overview'));
+        };
+        if (!S.driverSectionLoaded) loadDriverSection().then(renderOv); else renderOv();
+      }
       updatePrepModeFlag();
     }
 
@@ -4674,6 +4742,7 @@
         renderProgressStaff(S.progressItems);
         renderProgressArea(S.progressItems);
         document.getElementById('album-resend-bar').hidden = !S.isAdmin;
+        updateRunNowBar_();   // 今すぐ反映バー（ADMIN のときだけ・最終反映時刻の初回取得）
 
         var now = new Date();
         document.getElementById('progress-refresh-note').textContent =
@@ -5084,6 +5153,52 @@
       container.innerHTML = html;
     }
 
+    // 進捗確認タブで担当を変える（2026-12-28 の決定。完成形 §6 #6 を置き換え）。
+    // アサインの changeScheduleStaff と同じく saveAssignments に全行を送り、衝突は knownUpdatedAt で検知。
+    function changeProgressStaff(propName, newStaff) {
+      if (_staffPendingProgress) return;
+      _staffPendingProgress = true;
+      var oldStaff = null;
+      S.progressItems.forEach(function(i) {
+        if (i.propertyName === propName) { if (oldStaff === null) oldStaff = i.staff || ''; i.staff = newStaff; }
+      });
+      if (oldStaff === null) oldStaff = '';
+      var oldUpdatedAt = S.progressAssignUpdatedAt;
+      updateProgressStats();
+      renderProgressStaff(S.progressItems);
+      renderProgressArea(S.progressItems);
+      if (S.editDrawerProp === propName) updateEditDrawer();
+
+      var rows = S.progressItems.map(function(i) {
+        return { propertyName: i.propertyName, uid: i.uid || '', staff: i.staff || '', order: i.order || 0 };
+      });
+      function rollback(msg) {
+        S.progressItems.forEach(function(i) { if (i.propertyName === propName) i.staff = oldStaff; });
+        updateProgressStats();
+        renderProgressStaff(S.progressItems);
+        renderProgressArea(S.progressItems);
+        if (S.editDrawerProp === propName) updateEditDrawer();
+        toast(msg);
+      }
+      callApi({ action: 'saveAssignments', date: S.progressDate, rows: rows, knownUpdatedAt: oldUpdatedAt || '' })
+        .then(function(r) {
+          _staffPendingProgress = false;
+          if (r.ok) {
+            if (r.latestUpdatedAt) S.progressAssignUpdatedAt = r.latestUpdatedAt;
+            toast('担当を変更しました。反映まで最大5分かかります');
+            return;
+          }
+          rollback(r.error === 'conflict'
+            ? '他の人が先に更新しました。読み直してからやり直してください'
+            : '担当の変更に失敗しました');
+        })
+        .catch(function(e) {
+          _staffPendingProgress = false;
+          if (e && e.isUnauthorized) { handleUnauthorized(); return; }
+          rollback('担当の変更に失敗しました');
+        });
+    }
+
     // ── 進捗編集ドロワー ──────────────────────────────────────────────
     function openEditDrawer(propName, view) {
       S.editDrawerProp = propName;
@@ -5118,14 +5233,22 @@
         }
       });
 
-      // 担当（読み取り）。変更は「準備」タブに集約（完成形 §6 #6）。DONE は非表示。
+      // 担当（▼で変更できる）。2026-12-28 の決定：進捗確認でも担当を変えられる（完成形 §6 #6
+      //「担当の変更は準備タブに集約」を置き換え）。保存は changeProgressStaff → saveAssignments。DONE は非表示。
       var staffSection = document.getElementById('ped-staff-section');
       staffSection.hidden = (status === 'DONE');
       if (status !== 'DONE') {
         var currentItem = null;
         S.progressItems.forEach(function(i) { if (i.propertyName === pn) currentItem = i; });
         var curStaff = currentItem ? (currentItem.staff || '') : '';
-        document.getElementById('ped-staff-readonly').textContent = curStaff || '未設定';
+        var staffSel = document.getElementById('ped-staff-sel');
+        var staffOpts = '<option value=""' + (!curStaff ? ' selected' : '') + '>未担当</option>';
+        (S.cleaners || []).forEach(function(c) {
+          staffOpts += '<option value="' + esc(c.name) + '"' +
+            (curStaff === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+        });
+        staffSel.innerHTML = staffOpts;
+        staffSel.dataset.pedStaffProp = pn;
       }
 
       // リネン・ゴミ・チェック（全ビュー共通）
@@ -5263,63 +5386,11 @@
       });
     }
 
-    function changeProgressStaff(propName, newStaff) {
-      if (_staffPendingProgress) return;
-      _staffPendingProgress = true;
-
-      // 楽観的更新：先に progressItems の staff を更新して再描画
-      var oldStaff = '';
-      S.progressItems.forEach(function(i) {
-        if (i.propertyName === propName) { oldStaff = i.staff || ''; i.staff = newStaff; }
-      });
-      var oldUpdatedAt = S.progressAssignUpdatedAt;
-      rerenderProgress();
-
-      // rows は更新済み progressItems から構築
-      var rows = S.progressItems.map(function(i) {
-        return { propertyName: i.propertyName, uid: i.uid || '', staff: i.staff || '', order: i.order || 0 };
-      });
-      callApi({
-        action:         'saveAssignments',
-        date:           S.progressDate,
-        rows:           rows,
-        knownUpdatedAt: oldUpdatedAt || ''
-      }).then(function(r) {
-        _staffPendingProgress = false;
-        if (r.ok) {
-          if (r.latestUpdatedAt) S.progressAssignUpdatedAt = r.latestUpdatedAt;
-          toast('担当を変更しました。反映まで最大5分かかります');
-          return;
-        }
-        // ロールバック
-        S.progressItems.forEach(function(i) {
-          if (i.propertyName === propName) i.staff = oldStaff;
-        });
-        S.progressAssignUpdatedAt = oldUpdatedAt;
-        rerenderProgress();
-        if (r.error === 'conflict') {
-          toast('他の人が先に保存しました。再読込します');
-          loadProgress();
-        } else {
-          toast('担当変更エラー: ' + (r.error || '不明'));
-        }
-      }).catch(function(e) {
-        _staffPendingProgress = false;
-        S.progressItems.forEach(function(i) {
-          if (i.propertyName === propName) i.staff = oldStaff;
-        });
-        S.progressAssignUpdatedAt = oldUpdatedAt;
-        rerenderProgress();
-        if (e.isUnauthorized) { handleUnauthorized(); return; }
-        toast('担当変更エラー: ' + e.message);
-      });
-    }
-
     // ── 進捗確認 タップ順番モード ─────────────────────────────────────────
     function enterProgOrderMode(staffName) {
       if (_progOrderPending) return;
       // ①の順番変更は「準備」タブに集約。進捗確認タブは読み取り（完成形 §6 #6）。
-      if (true) { toast('順番の変更は「準備」タブで行います'); return; }
+      if (true) { toast('順番の変更は「アサイン」タブで行います'); return; }
       S.progOrderMode = staffName;
       S.progTapList   = [];
       rerenderProgress();
@@ -6171,6 +6242,21 @@
       });
 
       // 進捗編集ドロワーのイベント
+      // 進捗確認の編集ドロワー：担当の▼で担当を変える（2026-12-28 の決定。進捗確認でも担当を変えられる）。
+      document.getElementById('ped-staff-sel').addEventListener('change', function() {
+        var pn = this.dataset.pedStaffProp || S.editDrawerProp;
+        if (!pn) return;
+        var cur = '';
+        S.progressItems.forEach(function(i) { if (i.propertyName === pn) cur = i.staff || ''; });
+        var nv = this.value;
+        if (nv === cur) return;
+        if (!confirm(pn + ' の担当を「' + (cur || '未担当') + '」→「' + (nv || '未担当') + '」に変更しますか？')) {
+          this.value = cur;
+          return;
+        }
+        changeProgressStaff(pn, nv);
+      });
+
       document.getElementById('prog-edit-drawer').addEventListener('click', function(e) {
         if (e.target === this) { closeEditDrawer(); return; }
 
@@ -6238,15 +6324,6 @@
           return;
         }
       });
-
-      // 進捗編集ドロワーの担当は読み取り化（変更は「準備」タブへ集約。完成形 §6 #6）。
-      // セレクトは廃止したので、要素があるときだけ従来の変更を残す（防御的）。
-      var pedStaffSel = document.getElementById('ped-staff-sel');
-      if (pedStaffSel) {
-        pedStaffSel.addEventListener('change', function() {
-          if (S.editDrawerProp) changeProgressStaff(S.editDrawerProp, this.value);
-        });
-      }
 
       // 手入力予約パネル：開く / 戻る
       document.getElementById('btn-open-manual').addEventListener('click', openManualPanel);
@@ -6359,11 +6436,13 @@
         else S.driverSectionLoaded = false;
       });
 
-      // 準備タブの切り替え（①清掃員アサイン／②ドライバー・移動）。②の下書きは切り替えても残す。
+      // アサインタブの切り替え（①清掃員アサイン／②ドライバー・移動／③全体予定）。②の下書きは切り替えても残す。
       var _bPrep1 = document.getElementById('btn-prep-mode-1');
       var _bPrep2 = document.getElementById('btn-prep-mode-2');
+      var _bPrep3 = document.getElementById('btn-prep-mode-3');
       if (_bPrep1) _bPrep1.addEventListener('click', function() { S.prepMode = '1'; applyPrepMode(); });
       if (_bPrep2) _bPrep2.addEventListener('click', function() { S.prepMode = '2'; applyPrepMode(); });
+      if (_bPrep3) _bPrep3.addEventListener('click', function() { S.prepMode = '3'; applyPrepMode(); });
 
       // タスク登録モーダル内部イベント
       document.getElementById('task-content').addEventListener('input', function() {
