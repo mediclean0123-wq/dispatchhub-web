@@ -1633,10 +1633,11 @@
       '<button type="button" class="veh-move veh-move-right" title="右へ（並び順を後ろに）" aria-label="右へ"' + (idx < 0 || idx >= total - 1 ? ' disabled' : '') + '>▶</button>' +
       '</span>' +
       '<span class="veh-name">' +
-      (col._depNo ? '<span class="veh-depno" title="出発順">出発' + circledNum_(col._depNo) + '</span>' : '') +
       '<span class="veh-name-text">' + esc(vlabel.primary) + '</span>' +
       (vlabel.aux ? '<span class="veh-id">' + esc(vlabel.aux) + '</span>' : '') + '</span>' +
-      '<span class="veh-driver-row"><span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人・乗せる清掃員を変える">' +
+      '<span class="veh-driver-row">' +
+      (col._depNo ? '<span class="veh-depno" title="出発順">出発' + circledNum_(col._depNo) + '</span>' : '') +
+      '<span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人・乗せる清掃員を変える">' +
       '<span class="driver-val">' + esc(effDriver || '未定') + '</span>' +
       (pending ? '<span class="veh-unsaved">未反映</span>' : '') +
       '<span class="driver-caret" aria-hidden="true">▾</span></span></span>';
