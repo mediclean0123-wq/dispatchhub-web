@@ -8,6 +8,8 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="role-nav.js"></script>
   <script src="board-prep.js"></script>
+  <!-- 「先の予定」日次／週次／月次の3表示（第1段階・読むだけ）の純関数（設計は cleaninghub 2026-12-28-board-future-views） -->
+  <script src="board-future.js"></script>
   <!-- ②ドライバー・移動の共通モジュール（オペレーター②と同じ実装。別実装は作らない。段階3） -->
   <script src="operator-board.js"></script>
   <!-- 共通のデザイントークン・部品（全画面共通。見た目の一新 v2・設計は cleaninghub の計画書）。
@@ -1161,6 +1163,42 @@
     .busy-detail-row .busy-date-cell { background: #fff !important; cursor: default; }
     .busy-unrg-detail { font-size: var(--fs-xs); color: var(--muted); font-style: italic; }
     .busy-loading { text-align: center; padding: 2rem; color: var(--muted); font-size: var(--fs-sm); }
+    /* ── 先の予定：日/週/月の3表示 ── */
+    .busy-view-seg { margin-bottom: 0.5rem; }
+    /* 月次の「済/未」列は小さく（§9-4） */
+    .busy-assign-col, .busy-assign-cell { font-size: var(--fs-xs); color: var(--muted); }
+    /* 日次 */
+    .busy-day-card {
+      border: 1px solid var(--border); border-radius: 8px; background: var(--card);
+      padding: 0.55rem 0.7rem; margin-bottom: 0.55rem;
+    }
+    .busy-day-sec-title { font-size: var(--fs-xs); font-weight: bold; color: var(--muted); margin-bottom: 0.3rem; }
+    .busy-day-line { font-size: var(--fs-sm); line-height: 1.6; }
+    .busy-day-line .busy-day-strong { font-weight: bold; font-size: var(--fs); }
+    .busy-day-roster-row { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0.28rem 0; }
+    .busy-day-roster-label { flex: 0 0 4.2em; font-size: var(--fs-xs); color: var(--muted); padding-top: 0.15rem; }
+    .busy-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; flex: 1; }
+    .busy-chip {
+      display: inline-block; border: 1px solid var(--border); border-radius: 12px;
+      padding: 0.1rem 0.5rem; font-size: var(--fs-xs); background: var(--bg); color: var(--fg);
+    }
+    .busy-chip.is-assigned { background: var(--green); border-color: var(--green); color: #fff; font-weight: bold; }
+    .busy-chip-empty { font-size: var(--fs-xs); color: var(--muted); }
+    /* 週次：7日を縦に積む（§9-2） */
+    .busy-week-card {
+      border: 1px solid var(--border); border-radius: 8px; background: var(--card);
+      padding: 0.45rem 0.6rem; margin-bottom: 0.45rem; cursor: pointer;
+    }
+    .busy-week-card:active { opacity: 0.75; }
+    .busy-week-head { display: flex; justify-content: space-between; align-items: baseline; }
+    .busy-week-date { font-weight: bold; font-size: var(--fs-sm); }
+    .busy-week-assign { font-size: var(--fs-xs); color: var(--muted); }
+    .busy-week-stats { font-size: var(--fs-xs); color: var(--fg); margin-top: 0.15rem; }
+    .busy-week-people { font-size: var(--fs-xs); color: var(--muted); margin-top: 0.15rem; }
+    .busy-week-date.busy-date-sat { color: #1565c0; }
+    .busy-week-date.busy-date-sun { color: #c0392b; }
+    .busy-day-details { padding: 0.4rem 0.6rem; }
+    .busy-day-details .busy-day-line { font-size: var(--fs-xs); }
     .busy-summary-row td { font-weight: bold; background: #e8eaf6 !important; }
     .busy-summary-row .busy-date-cell { background: #e8eaf6 !important; cursor: default; }
 
@@ -1708,13 +1746,21 @@
       <div class="refresh-note" id="refresh-note">60秒ごとに自動更新</div>
     </div>
 
-    <!-- 先の予定パネル（管理者のみ） -->
+    <!-- 先の予定パネル（管理者のみ）。日次／週次／月次の3表示（第1段階・読むだけ）。
+         設計：cleaninghub docs/plans/2026-12-28-board-future-views.md（§9 決定が優先）。
+         エリアの内訳は今の byArea（g1234/g56/g7/g8）のまま。倉庫は第2段階まで空。 -->
     <div id="panel-busy" class="panel" hidden>
       <div id="busy-area-unset-notice" class="notice" hidden></div>
+      <!-- 日／週／月の切り替え（画面上部のトグル） -->
+      <div class="busy-view-seg u-seg" role="tablist">
+        <button id="busy-view-day"   class="busy-view-btn u-seg__btn is-active" data-busy-view="day">日</button>
+        <button id="busy-view-week"  class="busy-view-btn u-seg__btn"           data-busy-view="week">週</button>
+        <button id="busy-view-month" class="busy-view-btn u-seg__btn"           data-busy-view="month">月</button>
+      </div>
       <div class="busy-nav">
-        <button id="busy-prev-btn" class="busy-nav-btn">◀ 前月</button>
+        <button id="busy-prev-btn" class="busy-nav-btn">◀ 前</button>
         <span   id="busy-month-title" class="busy-nav-title"></span>
-        <button id="busy-next-btn" class="busy-nav-btn">翌月 ▶</button>
+        <button id="busy-next-btn" class="busy-nav-btn">次 ▶</button>
       </div>
       <details id="busy-threshold-details" class="busy-threshold-panel">
         <summary class="busy-threshold-summary">色の基準 ▼</summary>
@@ -1726,7 +1772,8 @@
           <span>所要時間</span>  <label>赤</label><input type="number" id="bt-hours-red"    class="bt-input" min="1" max="999" step="0.5" value="40"><label>黄</label><input type="number" id="bt-hours-yellow"   class="bt-input" min="1" max="999" step="0.5" value="30">
         </div>
       </details>
-      <div class="busy-wrap">
+      <!-- 月次：今の月の表＋「済/未」を右端に小さく。日付タップで日次へ。 -->
+      <div id="busy-month-view" class="busy-wrap">
         <table class="busy-table">
           <thead>
             <tr>
@@ -1737,11 +1784,16 @@
               <th id="busy-th-g7">⑦</th>
               <th id="busy-th-g8">⑧</th>
               <th>所要時間</th>
+              <th class="busy-assign-col">済/未</th>
             </tr>
           </thead>
           <tbody id="busy-tbody"></tbody>
         </table>
       </div>
+      <!-- 日次：清掃予定数＋アサイン済/未＋稼働予定（札）。倉庫は第2段階まで空。 -->
+      <div id="busy-day-view" hidden></div>
+      <!-- 週次：7日を縦に積む。各日カードはタップで日次へ。 -->
+      <div id="busy-week-view" hidden></div>
       <div id="busy-loading" class="busy-loading" hidden>読み込み中…</div>
     </div>
 
@@ -2147,7 +2199,16 @@
         g7:        { red: 5,  yellow: 3  },
         hours:     { red: 40, yellow: 30 }
       },
-      busyExpandedDate: null,   // 展開中の日付（'YYYY-MM-DD'）
+      // 先の予定：日次／週次／月次の3表示（第1段階・読むだけ）
+      busyView:         'day',  // 'day' | 'week' | 'month'
+      busyDate:         null,   // 日次の対象日（'YYYY-MM-DD'）。週次・日付タップの起点も兼ねる
+      busyWeekStart:    null,   // 週次の週頭（月曜・'YYYY-MM-DD'）
+      busyLoadedMonths: {},     // { 'YYYY-MM': true } getScheduleRange/getAbsence を読んだ月
+      busyAssignByDate:       {}, // { date: {assigned, unassigned} }（getScheduleRange 由来・全月ぶんを貯める）
+      busyAssignedStaffByDate:{}, // { date: [name] } その日担当に入っている人（札の色付け）
+      busyAbsenceByDate:      {}, // { date: [name] } その日の休み
+      busyRoster:       null,   // { cleaners:[name], drivers:[name] } 日付に依らないロスター（最初の1回）
+      busyRosterLoading:false,
       runNow: { status: 'idle', requestedAt: null, pollCount: 0, pollTimer: null, lastFinishedAt: '', fetchedInitial: false }
     };
 
@@ -2256,38 +2317,262 @@
       return new Date(y, m, 0).getDate();
     }
 
-    function loadBusyStats(silent) {
-      if (S.busyLoading) return;
-      var ym = S.busyMonth;
-      if (!ym) return;
-      if (!silent) {
-        document.getElementById('busy-loading').hidden = false;
-        document.getElementById('busy-tbody').innerHTML = '';
-      }
-      var fromDate = ym + '-01';
-      var lastDay  = busyMonthLastDay(ym);
-      var toDate   = ym + '-' + String(lastDay).padStart(2, '0');
-      S.busyLoading = true;
-      callApi({ action: 'getBusyStats', fromDate: fromDate, toDate: toDate }).then(function(r) {
-        S.busyLoading = false;
-        document.getElementById('busy-loading').hidden = true;
-        if (!r.ok) return;
-        S.busyData[ym] = { items: r.items, summary: r.summary };
-        S.busyExpandedDate = null;
-        renderBusyTable();
-      }).catch(function() {
-        S.busyLoading = false;
-        document.getElementById('busy-loading').hidden = true;
-      });
+    // ── 先の予定：日次／週次／月次の3表示（第1段階・読むだけ）──────────────
+    // 計画：cleaninghub 2026-12-28-board-future-views.md（§9 決定が優先）。
+    //  - 読み込みは月単位で1回だけ（getBusyStats＋getScheduleRange＋getAbsence）。日/週/月の
+    //    切り替えと日付タップは全部クライアント側で組み替える（API を呼び直さない）。
+    //  - ロスター（清掃員・ドライバー）は日付に依らないので最初の1回だけ読む。
+    //  - 倉庫担当は第2段階（GAS 側の新シート）で入れる。第1段階では倉庫欄は空。GAS は変更しない。
+
+    // 読み込み窓：今月〜+3ヶ月（既存の月ナビの範囲に合わせる）。
+    function busyFirstMonth_() { return busyMonthFirst(); }
+    function busyMaxMonth_()   { return addMonths_(busyMonthFirst(), 3); }
+    function busyMinDate_()    { return busyMonthFirst() + '-01'; }
+    function busyMaxDate_()    {
+      var mm = busyMaxMonth_();
+      return mm + '-' + String(busyMonthLastDay(mm)).padStart(2, '0');
+    }
+    function clampBusyDate_(d) {
+      var lo = busyMinDate_(), hi = busyMaxDate_();
+      return d < lo ? lo : (d > hi ? hi : d);
     }
 
-    function renderBusyTable() {
+    // 現在のビューで要る月（'YYYY-MM' 配列）。
+    function busyNeededMonths_() {
+      if (S.busyView === 'month') return [S.busyMonth];
+      if (S.busyView === 'week')  return BoardFuture.monthsForWeek_(S.busyWeekStart);
+      return [BoardFuture.monthOf_(S.busyDate)]; // day
+    }
+
+    // ロスター（日付に依らない）を最初の1回だけ読む。清掃員＝getCleanerList、ドライバー＝getOperatorCandidates(canDrive)。
+    function loadBusyRosterOnce_() {
+      if (S.busyRoster || S.busyRosterLoading) return Promise.resolve();
+      S.busyRosterLoading = true;
+      return Promise.all([
+        callApi({ action: 'getCleanerList' }).catch(function() { return { ok: false }; }),
+        callApi({ action: 'getOperatorCandidates' }).catch(function() { return { ok: false }; })
+      ]).then(function(res) {
+        var cr = res[0], op = res[1];
+        var cleaners = (cr && cr.ok) ? BoardPrep.activeCleanerNames(cr.cleaners || []) : [];
+        var drivers  = BoardFuture.driverNamesFromCandidates_(op);
+        S.busyRoster = { cleaners: cleaners, drivers: drivers };
+        S.busyRosterLoading = false;
+      }).catch(function() { S.busyRosterLoading = false; });
+    }
+
+    // 1ヶ月ぶんの読み取り（getBusyStats＋getScheduleRange＋getAbsence）。読んだ月はキャッシュして読み直さない。
+    function loadBusyMonth_(ym) {
+      if (!ym) return Promise.resolve();
+      var fromDate = ym + '-01';
+      var toDate   = ym + '-' + String(busyMonthLastDay(ym)).padStart(2, '0');
+      var jobs = [];
+      if (!S.busyData[ym]) {
+        jobs.push(callApi({ action: 'getBusyStats', fromDate: fromDate, toDate: toDate }).then(function(r) {
+          if (r && r.ok) S.busyData[ym] = { items: r.items, summary: r.summary };
+        }).catch(function() {}));
+      }
+      if (!S.busyLoadedMonths[ym]) {
+        jobs.push(Promise.all([
+          callApi({ action: 'getScheduleRange', fromDate: fromDate, toDate: toDate }).catch(function() { return { ok: false }; }),
+          callApi({ action: 'getAbsence',       fromDate: fromDate, toDate: toDate }).catch(function() { return { ok: false }; })
+        ]).then(function(res) {
+          var sr = res[0], ab = res[1];
+          if (sr && sr.ok) {
+            var counts = BoardFuture.assignCountsByDate_(sr.items || []);
+            var staff  = BoardFuture.assignedStaffByDate_(sr.items || []);
+            Object.keys(counts).forEach(function(d) { S.busyAssignByDate[d] = counts[d]; });
+            Object.keys(staff).forEach(function(d) { S.busyAssignedStaffByDate[d] = staff[d]; });
+          }
+          if (ab && ab.ok) {
+            var abs = BoardFuture.absenceByDate_(ab.absences || []);
+            Object.keys(abs).forEach(function(d) { S.busyAbsenceByDate[d] = abs[d]; });
+          }
+          S.busyLoadedMonths[ym] = true;
+        }).catch(function() {}));
+      }
+      return Promise.all(jobs);
+    }
+
+    // ビューの描画に必要な読み込みを済ませてから描画する（互換のため loadBusyStats も残す）。
+    function showBusy_() {
+      var months = busyNeededMonths_();
+      var needLoad = !S.busyRoster || months.some(function(ym) {
+        return !S.busyData[ym] || !S.busyLoadedMonths[ym];
+      });
+      if (needLoad) document.getElementById('busy-loading').hidden = false;
+      Promise.all([loadBusyRosterOnce_()].concat(months.map(loadBusyMonth_))).then(function() {
+        document.getElementById('busy-loading').hidden = true;
+        renderBusy_();
+      }).catch(function() {
+        document.getElementById('busy-loading').hidden = true;
+        renderBusy_();
+      });
+    }
+    function loadBusyStats() { showBusy_(); }   // 互換（既存の呼び出し名）
+
+    // ビューの出し分け＋トグルの選択状態。
+    function renderBusy_() {
+      document.getElementById('busy-month-view').hidden = (S.busyView !== 'month');
+      document.getElementById('busy-day-view').hidden   = (S.busyView !== 'day');
+      document.getElementById('busy-week-view').hidden  = (S.busyView !== 'week');
+      document.getElementById('busy-threshold-details').hidden = (S.busyView !== 'month');
+      document.getElementById('busy-area-unset-notice').hidden = true;
+      ['day', 'week', 'month'].forEach(function(v) {
+        var b = document.getElementById('busy-view-' + v);
+        if (b) b.classList.toggle('is-active', S.busyView === v);
+      });
+      if (S.busyView === 'month')     renderBusyMonth_();
+      else if (S.busyView === 'week') renderBusyWeek_();
+      else                            renderBusyDay_();
+      updateBusyNav_();
+    }
+
+    // 前/次ボタンのラベルと無効化（ビューごと）。
+    function updateBusyNav_() {
+      var title = document.getElementById('busy-month-title');
+      var prev  = document.getElementById('busy-prev-btn');
+      var next  = document.getElementById('busy-next-btn');
+      var lo = busyMinDate_(), hi = busyMaxDate_();
+      if (S.busyView === 'month') {
+        title.textContent = S.busyMonth.replace('-', '年') + '月';
+        prev.textContent = '◀ 前月'; next.textContent = '翌月 ▶';
+        prev.disabled = (S.busyMonth <= busyFirstMonth_());
+        next.disabled = (S.busyMonth >= busyMaxMonth_());
+      } else if (S.busyView === 'week') {
+        var days = BoardFuture.weekDays_(S.busyWeekStart);
+        title.textContent = BoardFuture.dayLabel_(days[0]).md + '〜' + BoardFuture.dayLabel_(days[6]).md;
+        prev.textContent = '◀ 先週'; next.textContent = '来週 ▶';
+        prev.disabled = (days[0] <= lo);
+        next.disabled = (days[6] >= hi);
+      } else {
+        var dl = BoardFuture.dayLabel_(S.busyDate);
+        title.textContent = dl.md + '(' + dl.dow + ')';
+        prev.textContent = '◀ 前日'; next.textContent = '翌日 ▶';
+        prev.disabled = (S.busyDate <= lo);
+        next.disabled = (S.busyDate >= hi);
+      }
+    }
+
+    // エリアのグループ見出し（byArea のまま）。
+    function busyGroupHeaders_() {
+      return {
+        g1234: busyGroupHeader('g1234'), g56: busyGroupHeader('g56'),
+        g7: busyGroupHeader('g7'),       g8: busyGroupHeader('g8')
+      };
+    }
+    function busyItemFor_(date) {
+      var data = S.busyData[BoardFuture.monthOf_(date)];
+      if (!data || !data.items) return null;
+      for (var i = 0; i < data.items.length; i++) if (data.items[i].date === date) return data.items[i];
+      return null;
+    }
+    function busyRosterFor_(date) {
+      var absent        = S.busyAbsenceByDate[date] || [];
+      var assignedStaff = S.busyAssignedStaffByDate[date] || [];
+      return BoardFuture.rosterForDay_(S.busyRoster || { cleaners: [], drivers: [] }, absent, assignedStaff);
+    }
+
+    // 稼働予定の1行（札）。
+    function busyRosterRow_(label, chips) {
+      var inner = (chips && chips.length)
+        ? chips.map(function(c) {
+            return '<span class="busy-chip' + (c.assigned ? ' is-assigned' : '') + '">' + esc(c.name) + '</span>';
+          }).join('')
+        : '<span class="busy-chip-empty">—</span>';
+      return '<div class="busy-day-roster-row"><div class="busy-day-roster-label">' + esc(label) +
+             '</div><div class="busy-chips">' + inner + '</div></div>';
+    }
+    function busyNameRow_(label, names) {
+      var inner = (names && names.length)
+        ? names.map(function(n) { return '<span class="busy-chip">' + esc(n) + '</span>'; }).join('')
+        : '<span class="busy-chip-empty">—</span>';
+      return '<div class="busy-day-roster-row"><div class="busy-day-roster-label">' + esc(label) +
+             '</div><div class="busy-chips">' + inner + '</div></div>';
+    }
+
+    // 日次：清掃予定数＋アサイン済/未＋稼働予定（札）。倉庫は第2段階まで空。
+    function renderBusyDay_() {
+      var date = S.busyDate;
+      var item = busyItemFor_(date);
+      var counts = S.busyAssignByDate[date] || { assigned: 0, unassigned: 0 };
+      var roster = busyRosterFor_(date);
+      var gH = busyGroupHeaders_();
+
+      var html = '';
+      html += '<div class="busy-day-card">';
+      html += '<div class="busy-day-sec-title">清掃予定</div>';
+      if (item) {
+        var hoursDisp = item.cleanHoursTotal > 0 ? item.cleanHoursTotal + 'h' : '-';
+        html += '<div class="busy-day-line">合計 <span class="busy-day-strong">' + item.total + '</span> 件 ／ ' +
+                esc(hoursDisp) + (item.unregistered > 0 ? '<span class="busy-unrg-mark">＊未登録' + item.unregistered + '</span>' : '') + '</div>';
+        html += '<div class="busy-day-line">同日イン ' + item.sameDayIn + ' ・ インなし ' + item.notIn + '</div>';
+        html += '<div class="busy-day-line">' + esc(gH.g1234) + ' ' + item.byArea.g1234 + ' ・ ' +
+                esc(gH.g56) + ' ' + item.byArea.g56 + ' ・ ' + esc(gH.g7) + ' ' + item.byArea.g7 + ' ・ ' +
+                esc(gH.g8) + ' ' + item.byArea.g8 + '</div>';
+      } else {
+        html += '<div class="busy-day-line busy-chip-empty">この日の清掃予定はありません</div>';
+      }
+      html += '<div class="busy-day-line">アサイン  済 ' + counts.assigned + ' ／ 未 ' + counts.unassigned + '</div>';
+      html += '</div>';
+
+      html += '<div class="busy-day-card">';
+      html += '<div class="busy-day-sec-title">稼働予定（この日）</div>';
+      html += busyRosterRow_('清掃員', roster.cleaners);
+      html += busyRosterRow_('ドライバー', roster.drivers);
+      html += busyNameRow_('倉庫', roster.warehouse);      // 第2段階まで空
+      html += busyNameRow_('休み', roster.absent);
+      html += '</div>';
+
+      if (item && item.details && item.details.length) {
+        html += '<details class="busy-threshold-panel"><summary class="busy-threshold-summary">物件の内訳（' +
+                item.details.length + '件）▼</summary><div class="busy-day-details">';
+        item.details.forEach(function(d) {
+          var h = d.area && ['①','②','③','④','⑤','⑥'].indexOf(d.area) >= 0
+            ? (d.cleanHours !== null ? d.cleanHours + 'h' : '未登録') : '—';
+          var areaDisp = d.area ? esc(d.area) : '未設定';
+          html += '<div class="busy-day-line">' + esc(d.propertyName) +
+                  ' <span class="busy-week-assign">［' + areaDisp + '・' + esc(h) + '］</span></div>';
+        });
+        html += '</div></details>';
+      }
+      document.getElementById('busy-day-view').innerHTML = html;
+    }
+
+    // 週次：7日を縦に積む（§9-2）。各日カードはタップで日次へ。
+    function renderBusyWeek_() {
+      var days = BoardFuture.weekDays_(S.busyWeekStart);
+      var gH = busyGroupHeaders_();
+      var html = '';
+      days.forEach(function(date) {
+        var item = busyItemFor_(date);
+        var counts = S.busyAssignByDate[date] || { assigned: 0, unassigned: 0 };
+        var pc = BoardFuture.personCounts_(busyRosterFor_(date));
+        var dl = BoardFuture.dayLabel_(date);
+        var dateCls = 'busy-week-date' + (dl.dowIdx === 0 ? ' busy-date-sun' : dl.dowIdx === 6 ? ' busy-date-sat' : '');
+        html += '<div class="busy-week-card" data-busy-date="' + esc(date) + '">';
+        html += '<div class="busy-week-head"><span class="' + dateCls + '">' + esc(dl.md) + '(' + esc(dl.dow) + ')</span>' +
+                '<span class="busy-week-assign">済' + counts.assigned + ' / 未' + counts.unassigned + '</span></div>';
+        if (item) {
+          var hoursDisp = item.cleanHoursTotal > 0 ? item.cleanHoursTotal + 'h' : '-';
+          html += '<div class="busy-week-stats">合計' + item.total + '　同' + item.sameDayIn + ' / 無' + item.notIn +
+                  '　' + esc(gH.g1234) + item.byArea.g1234 + ' ' + esc(gH.g56) + item.byArea.g56 + ' ' +
+                  esc(gH.g7) + item.byArea.g7 + ' ' + esc(gH.g8) + item.byArea.g8 + '　' + esc(hoursDisp) + '</div>';
+        } else {
+          html += '<div class="busy-week-stats busy-chip-empty">予定なし</div>';
+        }
+        html += '<div class="busy-week-people">清' + pc.cleaners + ' 運' + pc.drivers + ' 倉' + pc.warehouse + ' 休' + pc.absent + '</div>';
+        html += '</div>';
+      });
+      document.getElementById('busy-week-view').innerHTML = html;
+    }
+
+    // 月次：今の月の表＋「済/未」を右端に小さく（§9-4）。日付タップで日次へ。
+    function renderBusyMonth_() {
       var ym   = S.busyMonth;
       if (!ym) return;
       var data = S.busyData[ym];
       if (!data) return;
 
-      // エリア未設定のお知らせ
       var unsetNotice = document.getElementById('busy-area-unset-notice');
       if (data.summary && data.summary.areaUnset > 0) {
         unsetNotice.textContent = 'エリア未設定の物件があります（' + data.summary.areaUnset + '件）';
@@ -2296,15 +2581,14 @@
         unsetNotice.hidden = true;
       }
 
-      // グループヘッダー更新
       document.getElementById('busy-th-g1234').textContent = busyGroupHeader('g1234');
       document.getElementById('busy-th-g56').textContent   = busyGroupHeader('g56');
       document.getElementById('busy-th-g7').textContent    = busyGroupHeader('g7');
       document.getElementById('busy-th-g8').textContent    = busyGroupHeader('g8');
 
+      var sumAssigned = 0, sumUnassigned = 0;
       var html = '';
       data.items.forEach(function(item) {
-        var expanded = (S.busyExpandedDate === item.date);
         var parts = item.date.split('-');
         var dow = new Date(Number(parts[0]), Number(parts[1])-1, Number(parts[2])).getDay();
         var dateCls = 'busy-date-cell' + (dow === 0 ? ' busy-date-sun' : dow === 6 ? ' busy-date-sat' : '');
@@ -2316,6 +2600,8 @@
         var nc  = busyCellCls(item.notIn,            'notIn');
         var g7c = busyCellCls(item.byArea.g7,        'g7');
         var hc  = busyCellCls(item.cleanHoursTotal,  'hours');
+        var ac  = S.busyAssignByDate[item.date] || { assigned: 0, unassigned: 0 };
+        sumAssigned += ac.assigned; sumUnassigned += ac.unassigned;
         html += '<tr>';
         html += '<td class="' + dateCls + '" data-busy-date="' + esc(item.date) + '">' + esc(dateStr) + '</td>';
         html += '<td' + (tc  ? ' class="' + tc  + '"' : '') + '>' + item.total         + '</td>';
@@ -2326,12 +2612,9 @@
         html += '<td' + (g7c ? ' class="' + g7c + '"' : '') + '>' + item.byArea.g7     + '</td>';
         html += '<td>' + item.byArea.g8    + '</td>';
         html += '<td' + (hc  ? ' class="' + hc  + '"' : '') + '>' + hoursDisp          + '</td>';
+        html += '<td class="busy-assign-cell">' + ac.assigned + '/' + ac.unassigned   + '</td>';
         html += '</tr>';
-        if (expanded) {
-          html += renderBusyDetailRows(item);
-        }
       });
-      // 合計行
       var s = data.summary;
       var sHours = s.cleanHoursTotal > 0 ? s.cleanHoursTotal + 'h' : '-';
       html += '<tr class="busy-summary-row">';
@@ -2341,39 +2624,17 @@
       html += '<td>' + s.notIn + '</td>';
       html += '<td></td><td></td><td></td><td></td>';
       html += '<td>' + sHours + (s.unregistered > 0 ? '<span class="busy-unregistered">未登録' + s.unregistered + '件</span>' : '') + '</td>';
+      html += '<td class="busy-assign-cell">' + sumAssigned + '/' + sumUnassigned + '</td>';
       html += '</tr>';
       document.getElementById('busy-tbody').innerHTML = html;
-
-      // 月ナビゲーションボタン
-      var firstMonth = busyMonthFirst();
-      var maxMonth   = addMonths_(firstMonth, 3);
-      document.getElementById('busy-prev-btn').disabled = (ym <= firstMonth);
-      document.getElementById('busy-next-btn').disabled = (ym >= maxMonth);
-      document.getElementById('busy-month-title').textContent = ym.replace('-', '年') + '月';
     }
 
-    function renderBusyDetailRows(item) {
-      if (!item.details || !item.details.length) {
-        return '<tr class="busy-detail-row"><td class="busy-date-cell"></td><td colspan="8" style="color:var(--muted);font-size:0.72rem;">この日の予定なし</td></tr>';
-      }
-      var html = '';
-      item.details.forEach(function(d) {
-        var h = d.area && ['①','②','③','④','⑤','⑥'].indexOf(d.area) >= 0
-          ? (d.cleanHours !== null ? d.cleanHours + 'h' : '未登録')
-          : '—';
-        var areaDisp = d.area ? esc(d.area) : '<span style="color:var(--muted)">未設定</span>';
-        html += '<tr class="busy-detail-row">';
-        html += '<td class="busy-date-cell" style="color:var(--muted)">' + esc(busyFmtDate(item.date)) + '</td>';
-        html += '<td colspan="6" title="' + esc(d.propertyName) + '">' + esc(d.propertyName) + '</td>';
-        html += '<td>' + areaDisp + '</td>';
-        html += '<td>' + esc(h) + '</td>';
-        html += '</tr>';
-      });
-      if (item.unregistered > 0) {
-        html += '<tr class="busy-detail-row"><td class="busy-date-cell"></td>';
-        html += '<td colspan="8" class="busy-unrg-detail">未登録 ' + item.unregistered + '件（所要時間）</td></tr>';
-      }
-      return html;
+    // 週次・月次で日付をタップ → その日を選んで日次へ（§5）。
+    function busyGotoDay_(date) {
+      if (!date) return;
+      S.busyDate = clampBusyDate_(date);
+      S.busyView = 'day';
+      showBusy_();
     }
 
     function addMonths_(ym, n) {
@@ -6214,8 +6475,10 @@
             startBoardTimer();
           }
           if (tab === 'busy') {
-            if (!S.busyMonth) {
-              S.busyMonth = busyMonthFirst();
+            if (!S.busyDate) {
+              S.busyDate      = clampBusyDate_(today());
+              S.busyMonth     = busyMonthFirst();
+              S.busyWeekStart = BoardFuture.weekStartMonday_(S.busyDate);
               loadBusyThresholds();
               document.getElementById('bt-total-red').value    = S.busyThresholds.total.red;
               document.getElementById('bt-total-yellow').value = S.busyThresholds.total.yellow;
@@ -6228,8 +6491,7 @@
               document.getElementById('bt-hours-red').value    = S.busyThresholds.hours.red;
               document.getElementById('bt-hours-yellow').value = S.busyThresholds.hours.yellow;
             }
-            if (!S.busyData[S.busyMonth]) loadBusyStats();
-            else renderBusyTable();
+            showBusy_();
           }
         });
       });
@@ -6847,21 +7109,38 @@
           }
         }
       });
-      // ── 先の予定タブ：月ナビゲーション ────────────────────────────
-      document.getElementById('busy-prev-btn').addEventListener('click', function() {
-        var first = busyMonthFirst();
-        if (!S.busyMonth || S.busyMonth <= first) return;
-        S.busyMonth = addMonths_(S.busyMonth, -1);
-        if (S.busyData[S.busyMonth]) renderBusyTable();
-        else loadBusyStats();
+      // ── 先の予定タブ：日／週／月の切り替え ────────────────────────
+      document.querySelectorAll('.busy-view-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var v = btn.dataset.busyView;
+          if (!v || v === S.busyView) return;
+          if (v === 'week')  S.busyWeekStart = BoardFuture.weekStartMonday_(S.busyDate || clampBusyDate_(today()));
+          if (v === 'month') S.busyMonth     = BoardFuture.monthOf_(S.busyDate || clampBusyDate_(today()));
+          S.busyView = v;
+          showBusy_();
+        });
       });
-      document.getElementById('busy-next-btn').addEventListener('click', function() {
-        var max = addMonths_(busyMonthFirst(), 3);
-        if (!S.busyMonth || S.busyMonth >= max) return;
-        S.busyMonth = addMonths_(S.busyMonth, 1);
-        if (S.busyData[S.busyMonth]) renderBusyTable();
-        else loadBusyStats();
-      });
+
+      // ── 先の予定タブ：前/次ナビ（ビューごと：前日/翌日・先週/来週・前月/翌月）──
+      function busyNavStep_(dir) {
+        if (S.busyView === 'month') {
+          var m = addMonths_(S.busyMonth, dir);
+          if (m < busyFirstMonth_() || m > busyMaxMonth_()) return;
+          S.busyMonth = m;
+        } else if (S.busyView === 'week') {
+          var ns = BoardFuture.addDays_(S.busyWeekStart, dir * 7);
+          var wd = BoardFuture.weekDays_(ns);
+          if (wd[6] < busyMinDate_() || wd[0] > busyMaxDate_()) return;
+          S.busyWeekStart = ns;
+        } else {
+          var nd = BoardFuture.addDays_(S.busyDate, dir);
+          if (nd < busyMinDate_() || nd > busyMaxDate_()) return;
+          S.busyDate = nd;
+        }
+        showBusy_();
+      }
+      document.getElementById('busy-prev-btn').addEventListener('click', function() { busyNavStep_(-1); });
+      document.getElementById('busy-next-btn').addEventListener('click', function() { busyNavStep_(1); });
 
       // ── 先の予定タブ：閾値変更 ────────────────────────────────────
       (function() {
@@ -6880,18 +7159,23 @@
         Object.keys(btMap).forEach(function(id) {
           document.getElementById(id).addEventListener('change', function() {
             var v = Number(this.value);
-            if (v > 0) { btMap[id](v); saveBusyThresholds(); renderBusyTable(); }
+            if (v > 0) { btMap[id](v); saveBusyThresholds(); if (S.busyView === 'month') renderBusyMonth_(); }
           });
         });
       })();
 
-      // ── 先の予定タブ：日付タップで詳細展開 ───────────────────────
+      // ── 先の予定タブ：月次の日付タップ → その日を日次で開く ───────────
       document.getElementById('busy-tbody').addEventListener('click', function(e) {
         var cell = e.target.closest('[data-busy-date]');
         if (!cell) return;
-        var date = cell.dataset.busyDate;
-        S.busyExpandedDate = (S.busyExpandedDate === date) ? null : date;
-        renderBusyTable();
+        busyGotoDay_(cell.dataset.busyDate);
+      });
+
+      // ── 先の予定タブ：週次のカードタップ → その日を日次で開く ─────────
+      document.getElementById('busy-week-view').addEventListener('click', function(e) {
+        var card = e.target.closest('.busy-week-card');
+        if (!card) return;
+        busyGotoDay_(card.dataset.busyDate);
       });
     });
 
