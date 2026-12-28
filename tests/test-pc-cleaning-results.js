@@ -27,6 +27,18 @@ test('recountTotals_：システム備品と現地立替（expenses）を別々�
   assert.strictEqual(t.expenseAmount, 500);
 });
 
+test('addDay_：日の加算（月・年またぎ／うるう）', function () {
+  assert.strictEqual(C.addDay_('2026-12-31', 1), '2027-01-01');
+  assert.strictEqual(C.addDay_('2026-12-01', -1), '2026-11-30');
+  assert.strictEqual(C.addDay_('2024-03-01', -1), '2024-02-29');
+  assert.strictEqual(C.addDay_('2026-12-28', 0), '2026-12-28');
+});
+
+test('monthOf_：yyyy-MM 部分を返す', function () {
+  assert.strictEqual(C.monthOf_('2026-12-05'), '2026-12');
+  assert.strictEqual(C.monthOf_('2027-01-01'), '2027-01');
+});
+
 test('expenseErrorText_：読めない理由ごとに文言を返す', function () {
   assert.ok(C.expenseErrorText_('prop_missing').indexOf('ID') >= 0);
   assert.ok(C.expenseErrorText_('tab_not_found').length > 0);

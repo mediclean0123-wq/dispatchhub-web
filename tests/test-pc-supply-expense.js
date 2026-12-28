@@ -24,6 +24,21 @@ test('addMonth_：月をまたいで前後に動く', () => {
   assert.strictEqual(S.addMonth_('2026-03', -5), '2025-10');
 });
 
+test('nonEmptyKeys_：全行が空の列は返さない（空列を隠す判定）', () => {
+  // billing は物件Dだけ空だが他は値あり → 残る。全行で空の列だけ落ちる。
+  assert.deepStrictEqual(
+    S.nonEmptyKeys_(ROWS, ['date', 'property', 'category', 'body', 'staff', 'billing']),
+    ['date', 'property', 'category', 'body', 'staff', 'billing']);
+  // staff と billing が全行空 → 落ちる
+  const rows2 = [
+    { date: '2026-12-01', property: 'A', category: '備品', body: '', amount: 100, staff: '', billing: '' },
+    { date: '2026-12-02', property: 'B', category: '備品', body: '', amount: 200, staff: '  ', billing: '' }
+  ];
+  assert.deepStrictEqual(S.nonEmptyKeys_(rows2, ['date', 'property', 'category', 'body', 'staff', 'billing']),
+    ['date', 'property', 'category']);
+  assert.deepStrictEqual(S.nonEmptyKeys_([], ['date', 'staff']), []);
+});
+
 test('sumAmount_：金額合計（数値でないものは0扱い）', () => {
   assert.strictEqual(S.sumAmount_(ROWS), 1100 + 2200 + 3300 + 500);
   assert.strictEqual(S.sumAmount_([{ amount: null }, { amount: '' }, { amount: 100 }]), 100);

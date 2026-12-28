@@ -129,6 +129,7 @@
       transition: background 0.15s;
     }
     .header-board-link:hover { background: rgba(255,255,255,0.32); }
+    .sidebar-board-link { color: var(--accent); font-size: 0.82rem; text-align: left; }
 
     /* ── タブ（1 行） ── */
     .tabs {
@@ -678,10 +679,9 @@
       <nav class="sidebar">
         <div class="sidebar-sec-label">日次業務</div>
         <button class="sidebar-btn tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
-        <button class="sidebar-btn tab-btn" data-tab="assign"  onclick="switchTab('assign')">アサイン</button>
         <button class="sidebar-btn tab-btn" data-tab="manual"  onclick="switchTab('manual')">予約・対応</button>
-        <button class="sidebar-btn tab-btn" data-tab="vehicle" onclick="switchTab('vehicle')">配車</button>
         <button class="sidebar-btn tab-btn" data-tab="calendar" onclick="switchTab('calendar')">カレンダー</button>
+        <button class="sidebar-btn sidebar-board-link" type="button" onclick="openBoard_()">アサイン・配車は管理ボード ↗</button>
         <hr class="sidebar-sep">
         <div class="sidebar-sec-label">管理業務</div>
         <button class="sidebar-btn tab-btn" data-tab="custprop" onclick="switchTab('custprop')">案件管理</button>
@@ -696,10 +696,6 @@
 
       <!-- メインコンテンツ -->
       <div class="main-content">
-
-        <!-- 前日の準備ステッパー（案B・P-1）。中身は switchTab / 起動時に renderStepper_ が描く。
-             ①清掃員アサイン → ②ドライバーアサイン → ③移動タスク割り振り。pc-admin は①が中心。 -->
-        <div id="step-nav" class="step-nav" aria-label="前日の準備の流れ"></div>
 
         <!-- 今日の一覧パネル -->
         <div class="panel" id="panel-summary">
@@ -716,8 +712,8 @@
           <div id="summary-chip-row" class="sum-chip-row"></div>
           <div id="summary-notices"></div>
           <div class="summary-hints">
-            <span class="summary-hint-item">手入力予約は<a href="https://liff.line.me/2012021038-TOsuVg6o" target="_blank" rel="noopener noreferrer">管理ボードの清掃スケジュール</a>から</span>
-            <span class="summary-hint-item">反映待ちの表示は、管理ボードの「今すぐ反映」で即時反映できます</span>
+            <span class="summary-hint-item">手入力予約・清掃の変更（キャンセル／日付変更／追加対応）は「<a href="#" onclick="switchTab('manual');return false;">予約・対応</a>」タブから</span>
+            <span class="summary-hint-item">清掃員・ドライバーの割り当て（アサイン・配車）は<a href="#" onclick="openBoard_();return false;">管理ボード</a>で行います</span>
           </div>
           <div id="summary-loading" class="loading-inline" hidden>読み込み中...</div>
           <div id="summary-err" class="err-msg" hidden></div>
@@ -845,9 +841,7 @@
     <div class="tabs" style="display:none" aria-hidden="true">
       <div class="tab-row" id="tab-row-daily">
         <button class="tab-btn" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
-        <button class="tab-btn" data-tab="assign"  onclick="switchTab('assign')">アサイン</button>
         <button class="tab-btn" data-tab="manual"  onclick="switchTab('manual')">予約・対応</button>
-        <button class="tab-btn" data-tab="vehicle" onclick="switchTab('vehicle')">配車</button>
       </div>
       <div class="tab-row" id="tab-row-admin" hidden>
         <button class="tab-btn tab-btn--admin" data-tab="supply" onclick="switchTab('supply')">備品</button>
@@ -952,12 +946,7 @@
       summaryRows:            [],
       summaryFilter:          '',
       summaryView:            'staff',
-      summaryLayout:          (function () {
-        // 段階3でタイルがタップ編集に対応したため、既定をタイルにする。
-        // 以前「テーブル」を選んだ人はその選択を維持する。
-        try { return localStorage.getItem('pcAdminSummaryLayout') === 'table' ? 'table' : 'tiles'; }
-        catch (e) { return 'tiles'; }
-      })(),
+      summaryLayout:          'table',   // 行形式（管理ボードの清掃一覧と同じ）に統一。タイルは廃止。
       progressData:           {},
       vehByStaff:             {},
       drawerProp:             null,
@@ -1168,6 +1157,10 @@
       switchTab(lastTabInGrp[grp]);
     }
 
+    // アサイン・配車は管理ボードで行う。PC管理からは管理ボードを開く。
+    var BOARD_URL_ = 'https://liff.line.me/2012021038-TOsuVg6o';
+    function openBoard_() { window.open(BOARD_URL_, '_blank', 'noopener'); }
+
     function switchTab(tab) {
       S.currentTab = tab;
       var grp = TAB_GRP[tab] || 'daily';
@@ -1323,7 +1316,7 @@
       } else {
         statusHtml = statusBadge(r.status);
       }
-      var propHtml = esc(shortName(r.propertyName));
+      var propHtml = esc(r.propertyName);   // 部屋番号まで出す（管理ボードの清掃一覧と同じ全名）
       if (S.summaryView === 'time' && r.checkinTime) {
         propHtml += ' <span class="sum-checkin-time">' + esc(r.checkinTime) + '</span>';
       }
@@ -1476,7 +1469,7 @@
         var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
         html += '<tr class="sum-sec-hd sum-sec-hd--unassigned"><td colspan="' + COLS + '">' +
           '⚠ 清掃員未定 ' + uSorted.length + ' 件 ' +
-          '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>' +
+          '<button class="btn-assign-link" onclick="openBoard_()">アサインは管理ボード ↗</button>' +
           '</td></tr>';
         uSorted.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
       }
@@ -1543,11 +1536,7 @@
           '<button class="sum-view-btn' + (S.summaryView === 'staff' ? ' active' : '') + '" onclick="setView(\'staff\')">スタッフ別</button>' +
           '<button class="sum-view-btn' + (S.summaryView === 'area'  ? ' active' : '') + '" onclick="setView(\'area\')">エリア別</button>' +
           '<button class="sum-view-btn' + (S.summaryView === 'vehicle' ? ' active' : '') + '" onclick="setView(\'vehicle\')">車別</button>' +
-          '<button class="sum-view-btn' + (S.summaryView === 'map' ? ' active' : '') + '" onclick="setView(\'map\')">🗺 地図</button>' +
-          '<span class="sum-layout-toggle">' +
-          '<button class="sum-view-btn' + (S.summaryLayout === 'table' ? ' active' : '') + '" onclick="setLayout(\'table\')">テーブル</button>' +
-          '<button class="sum-view-btn' + (S.summaryLayout === 'tiles' ? ' active' : '') + '" onclick="setLayout(\'tiles\')">タイル</button>' +
-          '</span>';
+          '<button class="sum-view-btn' + (S.summaryView === 'map' ? ' active' : '') + '" onclick="setView(\'map\')">🗺 地図</button>';
       }
 
       var chipEl = document.getElementById('summary-chip-row');
@@ -1586,8 +1575,7 @@
         return;
       }
       document.getElementById('summary-empty').hidden = true;
-      document.getElementById('summary-content').innerHTML =
-        S.summaryLayout === 'tiles' ? buildTileView_(rows) : buildUnifiedTable_(rows);
+      document.getElementById('summary-content').innerHTML = buildUnifiedTable_(rows);
       // indeterminate: 一部だけ選択されているとき（テーブル表示のときのみ）
       var allChkEl = document.getElementById('sum-select-all');
       if (allChkEl) {
@@ -1697,7 +1685,7 @@
       if (unassignedRows.length) {
         var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
         html += section('<span>⚠ 清掃員未定 ' + uSorted.length + ' 件</span>' +
-          '<button class="btn-assign-link" onclick="switchTab(\'assign\')">アサインへ →</button>',
+          '<button class="btn-assign-link" onclick="openBoard_()">アサインは管理ボード ↗</button>',
           'sum-tsec-hd--unassigned', uSorted);
       }
       groups.forEach(function(grp) {
