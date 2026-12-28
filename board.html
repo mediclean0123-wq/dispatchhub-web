@@ -5386,58 +5386,6 @@
       });
     }
 
-    function changeProgressStaff(propName, newStaff) {
-      if (_staffPendingProgress) return;
-      _staffPendingProgress = true;
-
-      // 楽観的更新：先に progressItems の staff を更新して再描画
-      var oldStaff = '';
-      S.progressItems.forEach(function(i) {
-        if (i.propertyName === propName) { oldStaff = i.staff || ''; i.staff = newStaff; }
-      });
-      var oldUpdatedAt = S.progressAssignUpdatedAt;
-      rerenderProgress();
-
-      // rows は更新済み progressItems から構築
-      var rows = S.progressItems.map(function(i) {
-        return { propertyName: i.propertyName, uid: i.uid || '', staff: i.staff || '', order: i.order || 0 };
-      });
-      callApi({
-        action:         'saveAssignments',
-        date:           S.progressDate,
-        rows:           rows,
-        knownUpdatedAt: oldUpdatedAt || ''
-      }).then(function(r) {
-        _staffPendingProgress = false;
-        if (r.ok) {
-          if (r.latestUpdatedAt) S.progressAssignUpdatedAt = r.latestUpdatedAt;
-          toast('担当を変更しました。反映まで最大5分かかります');
-          return;
-        }
-        // ロールバック
-        S.progressItems.forEach(function(i) {
-          if (i.propertyName === propName) i.staff = oldStaff;
-        });
-        S.progressAssignUpdatedAt = oldUpdatedAt;
-        rerenderProgress();
-        if (r.error === 'conflict') {
-          toast('他の人が先に保存しました。再読込します');
-          loadProgress();
-        } else {
-          toast('担当変更エラー: ' + (r.error || '不明'));
-        }
-      }).catch(function(e) {
-        _staffPendingProgress = false;
-        S.progressItems.forEach(function(i) {
-          if (i.propertyName === propName) i.staff = oldStaff;
-        });
-        S.progressAssignUpdatedAt = oldUpdatedAt;
-        rerenderProgress();
-        if (e.isUnauthorized) { handleUnauthorized(); return; }
-        toast('担当変更エラー: ' + e.message);
-      });
-    }
-
     // ── 進捗確認 タップ順番モード ─────────────────────────────────────────
     function enterProgOrderMode(staffName) {
       if (_progOrderPending) return;
@@ -6376,15 +6324,6 @@
           return;
         }
       });
-
-      // 進捗編集ドロワーの担当は読み取り化（変更は「準備」タブへ集約。完成形 §6 #6）。
-      // セレクトは廃止したので、要素があるときだけ従来の変更を残す（防御的）。
-      var pedStaffSel = document.getElementById('ped-staff-sel');
-      if (pedStaffSel) {
-        pedStaffSel.addEventListener('change', function() {
-          if (S.editDrawerProp) changeProgressStaff(S.editDrawerProp, this.value);
-        });
-      }
 
       // 手入力予約パネル：開く / 戻る
       document.getElementById('btn-open-manual').addEventListener('click', openManualPanel);
