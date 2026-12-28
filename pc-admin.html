@@ -64,7 +64,7 @@
 
     /* ── サイドバー ── */
     .sidebar {
-      width: 120px; flex-shrink: 0;
+      width: 150px; flex-shrink: 0;
       background: #1a3a60;
       display: flex; flex-direction: column;
       padding: 0.5rem 0;
@@ -86,7 +86,8 @@
       font-size: 0.88rem; font-family: inherit;
       cursor: pointer;
       transition: background 0.15s, color 0.15s;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      /* 項目名が「…」で切れないよう折り返す（「スタッフ・外注管理」が全部読める） */
+      white-space: normal; overflow-wrap: break-word; line-height: 1.3;
     }
     .sidebar .sidebar-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
     .sidebar .sidebar-btn.active {
@@ -125,7 +126,6 @@
       transition: background 0.15s;
     }
     .header-board-link:hover { background: rgba(255,255,255,0.32); }
-    .sidebar-board-link { color: var(--accent); font-size: 0.82rem; text-align: left; }
 
     /* ── タブ（1 行） ── */
     .tabs {
@@ -304,11 +304,6 @@
     .sum-section-problem  .sum-section-hd { background: var(--s-prob-bg); color: var(--s-prob-fg); }
     .sum-section-unassigned .sum-section-hd { background: var(--s-doing-bg); color: var(--s-doing-fg); }
     .sum-section-staff    .sum-section-hd { background: var(--band-bg); color: var(--band-fg); }
-    .btn-assign-link {
-      font-size: 0.82rem; font-family: inherit; cursor: pointer;
-      color: var(--s-doing-fg); background: rgba(255,255,255,0.65);
-      border: 1px solid #c8a200; border-radius: 5px; padding: 0.18rem 0.5rem;
-    }
 
     /* ── 行の状態色（段階1：全状態に色・完了と未着手を区別）──
        背景の薄い色＋左端のアクセント帯で、どの状態かを一目で分かるようにする。
@@ -492,6 +487,58 @@
     .sum-chip--unassigned.active { background: #c47600; border-color: #c47600; }
     .sum-checkin-time { font-size: 0.75rem; color: var(--muted); margin-left: 0.3rem; opacity: 0.85; }
 
+    /* ── 今日の一覧：エリア別／スタッフ別（管理ボードと同じ並び・見出し・行の形）──
+       車別・地図は従来どおり sum-tbl / 地図ホスト。エリア別は board.html 準備タブ、
+       スタッフ別は board.html 進捗確認のスタッフ別と同じ形にそろえる。 */
+    .sum-area-label {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 0.82rem; font-weight: bold; color: var(--muted);
+      padding: 0.35rem 0.2rem; margin-top: 0.6rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .sum-area-label:first-child { margin-top: 0; }
+    .sum-staff-sec { margin-bottom: 0.75rem; }
+    .sum-staff-hd {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      padding: 0.35rem 0.6rem; margin-bottom: 0.4rem; border-radius: 6px;
+      background: var(--band-bg); color: var(--band-fg);
+    }
+    .sum-staff-hd--problem    { background: var(--s-prob-bg);  color: var(--s-prob-fg); }
+    .sum-staff-hd--unassigned { background: var(--s-doing-bg); color: var(--s-doing-fg); }
+    .sum-staff-name   { font-size: 0.9rem;  font-weight: bold; }
+    .sum-staff-remain { font-size: 0.78rem; opacity: 0.85; white-space: nowrap; }
+    .sum-blist { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.5rem; }
+    .sum-brow {
+      display: flex; align-items: center; gap: 0.4rem;
+      background: var(--card); border: 1px solid var(--border);
+      border-left-width: 3px; border-radius: 6px; padding: 0.28rem 0.5rem;
+      box-shadow: 0 1px 2px rgba(30,60,100,0.06);
+    }
+    .sum-brow.row-todo    { border-left-color: var(--row-todo-accent); }
+    .sum-brow.row-doing   { background: var(--row-doing-bg);   border-left-color: var(--row-doing-accent); }
+    .sum-brow.row-done    { background: var(--row-done-bg);    border-left-color: var(--row-done-accent); color: #5a6b7b; }
+    .sum-brow.row-problem { background: var(--row-problem-bg); border-left-color: var(--row-problem-accent); font-weight: bold; }
+    .sum-brow-num {
+      flex-shrink: 0; font-size: 0.78rem; font-weight: bold; color: #333;
+      background: rgba(0,0,0,0.09); border-radius: 3px;
+      padding: 0 0.3rem; min-width: 1.5em; text-align: center;
+    }
+    .sum-brow-prop {
+      flex: 1; min-width: 0; font-size: 0.84rem; color: var(--accent-dark);
+      overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    }
+    .sum-brow-staff {
+      font-size: 0.8rem; color: var(--accent); white-space: nowrap;
+      flex-shrink: 0; max-width: 7em; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sum-brow-staff.unassigned { color: #999; font-weight: normal; }
+    .sum-brow-time { font-size: 0.76rem; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+    .sum-task-cnt {
+      font-size: 0.74rem; font-weight: bold; color: #e65100; background: #fff3e0;
+      border: 1px solid #ffcc80; border-radius: 3px; padding: 0.02rem 0.25rem;
+      white-space: nowrap; flex-shrink: 0;
+    }
+
   </style>
 </head>
 <body>
@@ -536,7 +583,6 @@
         <button class="sidebar-btn tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
         <button class="sidebar-btn tab-btn" data-tab="manual"  onclick="switchTab('manual')">予約・対応</button>
         <button class="sidebar-btn tab-btn" data-tab="calendar" onclick="switchTab('calendar')">カレンダー</button>
-        <button class="sidebar-btn sidebar-board-link" type="button" onclick="openBoard_()">アサイン・配車は管理ボード ↗</button>
         <hr class="sidebar-sep">
         <div class="sidebar-sec-label">管理業務</div>
         <button class="sidebar-btn tab-btn" data-tab="custprop" onclick="switchTab('custprop')">案件管理</button>
@@ -568,7 +614,6 @@
           <div id="summary-notices"></div>
           <div class="summary-hints">
             <span class="summary-hint-item">手入力予約・清掃の変更（キャンセル／日付変更／追加対応）は「<a href="#" onclick="switchTab('manual');return false;">予約・対応</a>」タブから</span>
-            <span class="summary-hint-item">清掃員・ドライバーの割り当て（アサイン・配車）は<a href="#" onclick="openBoard_();return false;">管理ボード</a>で行います</span>
           </div>
           <div id="summary-loading" class="loading-inline" hidden>読み込み中...</div>
           <div id="summary-err" class="err-msg" hidden></div>
@@ -943,10 +988,6 @@
       switchTab(lastTabInGrp[grp]);
     }
 
-    // アサイン・配車は管理ボードで行う。PC管理からは管理ボードを開く。
-    var BOARD_URL_ = 'https://liff.line.me/2012021038-TOsuVg6o';
-    function openBoard_() { window.open(BOARD_URL_, '_blank', 'noopener'); }
-
     function switchTab(tab) {
       S.currentTab = tab;
       var grp = TAB_GRP[tab] || 'daily';
@@ -1187,8 +1228,7 @@
       if (unassignedRows.length) {
         var uSorted = unassignedRows.slice().sort(function(a, b) { return (a.order || 0) - (b.order || 0); });
         html += '<tr class="sum-sec-hd sum-sec-hd--unassigned"><td colspan="' + COLS + '">' +
-          '⚠ 清掃員未定 ' + uSorted.length + ' 件 ' +
-          '<button class="btn-assign-link" onclick="openBoard_()">アサインは管理ボード ↗</button>' +
+          '⚠ 清掃員未定 ' + uSorted.length + ' 件' +
           '</td></tr>';
         uSorted.forEach(function(r, i) { html += buildSummaryRow_(r, i + 1); });
       }
@@ -1215,6 +1255,107 @@
       });
 
       html += '</tbody></table></div>';
+      return html;
+    }
+
+    // ── エリア別／スタッフ別：管理ボード（board.html）と同じ並び・見出し・行の形 ──
+    // 行は「表示だけ」。担当者名は出すが ▼ や割り当ての書き込みは付けない。
+    // 状態・開始・完了は引き続き見えるようにする。
+    function buildBoardRow_(r, num, showStaff) {
+      var pas   = window.PcAdminSummary;
+      var stCls = pas && pas.statusRowClass_ ? pas.statusRowClass_(r.status) : 'row-todo';
+
+      var numHtml = (num != null)
+        ? '<span class="sum-brow-num">' + num + '</span>' : '';
+
+      var staffHtml = '';
+      if (showStaff) {
+        staffHtml = r.assignedStaff
+          ? '<span class="sum-brow-staff">' + esc(r.assignedStaff) + '</span>'
+          : '<span class="sum-brow-staff unassigned">未設定</span>';
+      }
+
+      var statusHtml;
+      if (r.status === 'PROBLEM' && r.problemType) {
+        var typeJa = PROBLEM_TYPE_JA[r.problemType] || r.problemType;
+        statusHtml = '<span class="badge badge-problem" title="' + esc(r.problemMemo || '') + '">⚠ ' + esc(typeJa) + '</span>';
+      } else {
+        statusHtml = statusBadge(r.status);
+      }
+
+      var linenHtml = (pas && pas.buildTaskCntHtml_) ? pas.buildTaskCntHtml_(r) : '';
+      var startHtml = r.startedAt        ? '<span class="sum-brow-time">開始 ' + fmtTime(r.startedAt) + '</span>' : '';
+      var endHtml   = r.effectiveEndTime ? '<span class="sum-brow-time">完了 ' + fmtTime(r.effectiveEndTime) + '</span>' : '';
+
+      return '<div class="sum-brow ' + stCls + '">' +
+        numHtml +
+        '<span class="sum-brow-prop" title="' + esc(r.propertyName) + '">' + esc(r.propertyName) + '</span>' +
+        staffHtml +
+        statusHtml +
+        linenHtml +
+        startHtml +
+        endHtml +
+      '</div>';
+    }
+
+    // エリア別：board.html 準備タブと同じ。エリア見出し＋その中に行を並べる。
+    // 清掃員未定の行も各エリアの中に入れる（上に別枠で固めない）。順番は order 昇順。
+    function buildAreaView_(rows) {
+      var pas    = window.PcAdminSummary;
+      var sorted = pas ? pas.sortRowsForView_(rows, 'area') : rows;
+      var groups = pas ? pas.groupRowsForView_(sorted, 'area')
+                       : [{ key: '__none__', label: 'エリアなし', rows: sorted }];
+      // 準備タブと同じく、エリアなしは最後に回す。
+      groups.sort(function(a, b) {
+        if (a.key === '__none__') return 1;
+        if (b.key === '__none__') return -1;
+        return 0;
+      });
+      var html = '';
+      groups.forEach(function(grp) {
+        html += '<div class="sum-area-label"><span>' + esc(grp.label) + '</span></div>';
+        html += '<div class="sum-blist">';
+        grp.rows.forEach(function(r) { html += buildBoardRow_(r, null, true); });
+        html += '</div>';
+      });
+      return html;
+    }
+
+    // スタッフ別：board.html 進捗確認のスタッフ別と同じ。担当者ごとのまとまり・順番の番号・残り件数。
+    // 問題あり → 未定 → 担当者別（名前順）。清掃員未定は「未定」のまとまりにする。
+    function buildStaffView_(rows) {
+      var pas = window.PcAdminSummary;
+
+      var problem    = rows.filter(function(r) { return r.status === 'PROBLEM'; });
+      var unassigned = rows.filter(function(r) { return !r.assignedStaff && r.status !== 'PROBLEM'; });
+      var assigned   = rows.filter(function(r) { return !!r.assignedStaff && r.status !== 'PROBLEM'; });
+
+      var groups = {}, order = [];
+      assigned.forEach(function(r) {
+        var s = r.assignedStaff;
+        if (!groups[s]) { groups[s] = []; order.push(s); }
+        groups[s].push(r);
+      });
+      order.sort(function(a, b) { return a < b ? -1 : a > b ? 1 : 0; });
+
+      var html = '';
+      function section(secRows, name, modCls, showStaff) {
+        if (!secRows.length) return;
+        var sItems = secRows.slice().sort(function(a, b) { return (a.order || 9999) - (b.order || 9999); });
+        var stats  = pas && pas.sectionStats_ ? pas.sectionStats_(sItems)
+                   : { total: sItems.length, done: 0, remain: sItems.length };
+        html += '<div class="sum-staff-sec">' +
+          '<div class="sum-staff-hd' + (modCls ? ' ' + modCls : '') + '">' +
+            '<span class="sum-staff-name">' + esc(name) + '</span>' +
+            '<span class="sum-staff-remain">残り' + stats.remain + '件（完了 ' + stats.done + '/' + stats.total + '）</span>' +
+          '</div><div class="sum-blist">';
+        sItems.forEach(function(r, i) { html += buildBoardRow_(r, i + 1, showStaff); });
+        html += '</div></div>';
+      }
+
+      section(problem,    '⚠ 問題あり', 'sum-staff-hd--problem',    true);
+      section(unassigned, '未定',        'sum-staff-hd--unassigned', false);
+      order.forEach(function(name) { section(groups[name], name, '', false); });
       return html;
     }
 
@@ -1292,7 +1433,11 @@
         return;
       }
       document.getElementById('summary-empty').hidden = true;
-      document.getElementById('summary-content').innerHTML = buildUnifiedTable_(rows);
+      // エリア別・スタッフ別は管理ボードと同じ形で描画。車別・時刻順は従来の表のまま。
+      var contentHtml = S.summaryView === 'area'  ? buildAreaView_(rows)
+                      : S.summaryView === 'staff' ? buildStaffView_(rows)
+                      : buildUnifiedTable_(rows);
+      document.getElementById('summary-content').innerHTML = contentHtml;
     }
 
     function applySummaryData(r) {
