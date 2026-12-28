@@ -81,6 +81,13 @@
     return vis.length ? vis : present;
   }
 
+  /** rows の中で、その列（key）に空でない値が1つでもある key だけを返す（空列を隠す判定）。 */
+  function nonEmptyKeys_(rows, keys) {
+    return (keys || []).filter(function(k) {
+      return (rows || []).some(function(r) { return String(r && r[k] == null ? '' : r[k]).trim() !== ''; });
+    });
+  }
+
   // ── Node.js テスト用エクスポート ─────────────────────────────────────────────
   if (typeof module !== 'undefined') {
     module.exports = {
@@ -90,7 +97,8 @@
       distinctCategories_:  distinctCategories_,
       filterByCategories_:  filterByCategories_,
       sortByDate_:          sortByDate_,
-      initialVisible_:      initialVisible_
+      initialVisible_:      initialVisible_,
+      nonEmptyKeys_:        nonEmptyKeys_
     };
     return;
   }
@@ -144,6 +152,7 @@
       '.sxp-tbl th{background:#f3f6fa;font-weight:600;white-space:nowrap;}',
       '.sxp-amt{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}',
       '.sxp-date{white-space:nowrap;}',
+      '.sxp-nowrap{white-space:nowrap;}',
       '.sxp-total td{font-weight:700;background:#eef3f8;}',
       '.sxp-empty{color:#667;padding:1.2rem .4rem;}',
       '.sxp-err{color:#b4232a;background:#fdf0f0;border:1px solid #f0c9cc;border-radius:6px;padding:.7rem .9rem;}'
@@ -240,25 +249,41 @@
       return;
     }
 
-    var body = '';
-    shown.forEach(function(r) {
-      body += '<tr>'
-        + '<td class="sxp-date">' + esc_(r.date) + '</td>'
-        + '<td>' + esc_(r.property) + '</td>'
-        + '<td>' + esc_(r.category) + '</td>'
-        + '<td>' + esc_(r.body) + '</td>'
-        + '<td class="sxp-amt">' + fmtYen_(r.amount) + '</td>'
-        + '<td>' + esc_(r.staff) + '</td>'
-        + '<td>' + esc_(r.billing) + '</td>'
-        + '</tr>';
-    });
+    // 列定義。金額は常に出す。ほかは「表示中の行すべてで空」の列は出さない。
+    var COLS = [
+      { key: 'date',     label: '日付',       cls: 'sxp-date',   get: function(r) { return r.date; } },
+      { key: 'property', label: '物件',       cls: '',           get: function(r) { return r.property; } },
+      { key: 'category', label: 'カテゴリー', cls: '',           get: function(r) { return r.category; } },
+      { key: 'body',     label: '内容',       cls: '',           get: function(r) { return r.body; } },
+      { key: 'amount',   label: '金額',       cls: 'sxp-amt',    get: function(r) { return r.amount; }, amount: true, always: true },
+      { key: 'staff',    label: '担当',       cls: 'sxp-nowrap', get: function(r) { return r.staff; } },
+      { key: 'billing',  label: '請求先',     cls: 'sxp-nowrap', get: function(r) { return r.billing; } }
+    ];
+    var present = nonEmptyKeys_(shown, ['date', 'property', 'category', 'body', 'staff', 'billing']);
+    var cols = COLS.filter(function(c) { return c.always || present.indexOf(c.key) >= 0; });
 
-    inner += '<table class="sxp-tbl"><thead><tr>'
-      + '<th>日付</th><th>物件</th><th>カテゴリー</th><th>内容</th>'
-      + '<th class="sxp-amt">金額</th><th>担当</th><th>請求先</th>'
-      + '</tr></thead><tbody>' + body
-      + '<tr class="sxp-total"><td colspan="4">合計（表示中のカテゴリー・' + shown.length + '件）</td>'
-      + '<td class="sxp-amt">' + fmtYen_(sumAmount_(shown)) + '</td><td></td><td></td></tr>'
+    var thead = '<tr>' + cols.map(function(c) {
+      return '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + esc_(c.label) + '</th>';
+    }).join('') + '</tr>';
+
+    var body = shown.map(function(r) {
+      return '<tr>' + cols.map(function(c) {
+        var v = c.amount ? fmtYen_(r.amount) : esc_(c.get(r));
+        return '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + v + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+
+    // 合計行：金額列に合計。金額より前の列はまとめた1セル、後ろの列は空セル。
+    var amtPos = 0;
+    for (var i = 0; i < cols.length; i++) { if (cols[i].amount) { amtPos = i; break; } }
+    var totalCells = '';
+    if (amtPos > 0) totalCells += '<td colspan="' + amtPos + '">合計（表示中のカテゴリー・' + shown.length + '件）</td>';
+    totalCells += '<td class="sxp-amt">' + fmtYen_(sumAmount_(shown)) + '</td>';
+    for (var j = amtPos + 1; j < cols.length; j++) totalCells += '<td></td>';
+
+    inner += '<table class="sxp-tbl"><thead>' + thead + '</thead><tbody>'
+      + body
+      + '<tr class="sxp-total">' + totalCells + '</tr>'
       + '</tbody></table>';
 
     renderFrame_(inner);
