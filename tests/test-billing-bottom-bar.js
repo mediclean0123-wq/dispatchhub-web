@@ -13,7 +13,14 @@
  * 1115×610 と 1440×900 を確認。スクショも保存する。会社名・物件名・金額はすべてダミー。
  */
 
-const { chromium } = require('playwright');
+let chromium;
+try {
+  chromium = require('playwright').chromium;
+} catch (e) {
+  console.log('  ↷ skip（playwright 未インストール）: ' + e.message);
+  module.exports = {};
+  return;
+}
 const path = require('path');
 const fs = require('fs');
 
@@ -68,7 +75,12 @@ function partners() {
   }
 
   try {
-    browser = await chromium.launch({ headless: true });
+    try {
+      browser = await chromium.launch({ headless: true });
+    } catch (e) {
+      console.log('  ↷ skip（Chromium を起動できない）: ' + e.message);
+      return;
+    }
     const page = await browser.newPage();
     for (const vp of [{ w: 1115, h: 610 }, { w: 1440, h: 900 }]) {
       await page.setViewportSize({ width: vp.w, height: vp.h });
