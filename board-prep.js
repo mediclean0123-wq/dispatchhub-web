@@ -116,6 +116,11 @@
   function vehicleSlotLabel(slot) {
     return slot === 'AM' ? '午前' : slot === 'PM' ? '午後' : slot === 'ALL' ? '終日' : (slot || '');
   }
+  // 車割りカードに出す「コマ」ラベル。車割りは基本すべて終日なので ALL のときは表示しない（空）。
+  // 午前・午後のコマがあるときだけ 午前/午後 を出す。保存の中身（slot=ALL）は変えない。
+  function vehicleSlotBadge(slot) {
+    return (slot === 'AM' || slot === 'PM') ? vehicleSlotLabel(slot) : '';
+  }
   function vehicleSlotKey(vehicleId, carshareLabel, slot) {
     return vehicleId + '|' + (carshareLabel || '') + '|' + slot;
   }
@@ -272,6 +277,7 @@
     currentAssignedRows:    currentAssignedRows,
     vehicleLocationLabel:   vehicleLocationLabel,
     vehicleSlotLabel:       vehicleSlotLabel,
+    vehicleSlotBadge:       vehicleSlotBadge,
     vehicleSlotKey:         vehicleSlotKey,
     vehicleNextMoveRequired: vehicleNextMoveRequired,
     vehicleEditRows:        vehicleEditRows,

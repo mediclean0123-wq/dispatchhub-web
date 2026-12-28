@@ -17,6 +17,22 @@ function test(name, fn) {
 
 console.log('\npc-cleaning-results — 純関数');
 
+test('recountTotals_：システム備品と現地立替（expenses）を別々に数える', function () {
+  var t = C.recountTotals_([
+    { cases: [], cleaners: [], supplies: [{ amount: 100 }], expenses: [{ amount: 300 }, { amount: 200 }], additional: [] }
+  ]);
+  assert.strictEqual(t.supplyAmount, 100);
+  assert.strictEqual(t.supplyCount, 1);
+  assert.strictEqual(t.expenseCount, 2);
+  assert.strictEqual(t.expenseAmount, 500);
+});
+
+test('expenseErrorText_：読めない理由ごとに文言を返す', function () {
+  assert.ok(C.expenseErrorText_('prop_missing').indexOf('ID') >= 0);
+  assert.ok(C.expenseErrorText_('tab_not_found').length > 0);
+  assert.ok(C.expenseErrorText_('unknown').length > 0);
+});
+
 test('addMonth_：前月・翌月（年またぎ）', function () {
   assert.strictEqual(C.addMonth_('2026-12', 1), '2027-01');
   assert.strictEqual(C.addMonth_('2026-01', -1), '2025-12');

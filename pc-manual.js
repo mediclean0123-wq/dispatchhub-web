@@ -408,7 +408,12 @@
     // 清掃の変更・対応ビューのツールバー
     $('pmn-cl-prev').addEventListener('click', function() { shiftClDate(-1); });
     $('pmn-cl-next').addEventListener('click', function() { shiftClDate(1); });
-    $('pmn-cl-date').addEventListener('change', function() { state.clDate = $('pmn-cl-date').value; renderCleans(); });
+    $('pmn-cl-date').addEventListener('change', function() {
+      var v = $('pmn-cl-date').value;
+      if (v && v < todayJst()) { v = todayJst(); $('pmn-cl-date').value = v; }   // 今日より前は今日に戻す
+      state.clDate = v;
+      renderCleans();
+    });
     $('pmn-cl-reload').addEventListener('click', function() { state.clLoaded = false; loadCleans(); });
     // 部屋番号ビューのツールバー
     $('pmn-rm-reload').addEventListener('click', function() { state.rmLoaded = false; loadRooms(); });
@@ -982,10 +987,30 @@
 
   // ── 清掃の変更・対応ビュー ───────────────────────────────────────────────────
 
+  // 追加対応の種類（管理ボードと同じ4つ）。不正・空は WORK に寄せる。
+  var TASK_TYPES_ = ['WORK', 'TIME', 'CARRY', 'OTHER'];
+  function normalizeTaskType_(t) {
+    var s = String(t == null ? '' : t).trim().toUpperCase();
+    return TASK_TYPES_.indexOf(s) >= 0 ? s : 'WORK';
+  }
+
+  // 清掃の変更・対応ビューで読み込む日数（今日〜today+この日数）。
+  var CLEANS_RANGE_DAYS_ = 60;
+  // 空のときのメッセージ。読み込んだ範囲（loadedTo）より先の日なら範囲外の案内、範囲内なら通常の空。
+  // （読み込んでいる範囲の外で「清掃はありません」と誤解させないため。）
+  function cleansEmptyMessage_(clDate, loadedTo, rangeDays) {
+    if (clDate && loadedTo && clDate > loadedTo) {
+      return '読み込んだ範囲の外です（今日から' + (rangeDays || CLEANS_RANGE_DAYS_) + '日先まで表示できます）。';
+    }
+    return 'この日の清掃はありません';
+  }
+
   function showClErr(msg) { var e = $('pmn-cl-err'); if (e) { e.textContent = msg; e.hidden = false; } }
 
   function shiftClDate(delta) {
-    state.clDate = addDaysStr(state.clDate || todayJst(), delta);
+    var next = addDaysStr(state.clDate || todayJst(), delta);
+    if (next < todayJst()) return;                 // 今日より前へは動かさない
+    state.clDate = next;
     $('pmn-cl-date').value = state.clDate;
     renderCleans();
   }
@@ -993,10 +1018,13 @@
   function loadCleans() {
     state.clLoaded = true;
     if (!state.clDate) state.clDate = todayJst();
-    $('pmn-cl-date').value = state.clDate;
+    var dateInp = $('pmn-cl-date');
+    dateInp.min = todayJst();                       // 今日より前は選べない
+    dateInp.value = state.clDate;
     $('pmn-cl-loading').hidden = false; $('pmn-cl-err').hidden = true;
     $('pmn-cl-tbl').hidden = true; $('pmn-cl-empty').hidden = true;
-    var from = todayJst(), to = addDaysStr(from, 60);
+    var from = todayJst(), to = addDaysStr(from, CLEANS_RANGE_DAYS_);
+    state.clTo = to;                                // 読み込んだ範囲（範囲外メッセージ用）
     Promise.all([
       callApiFn({ action: 'getScheduleRange', fromDate: from, toDate: to }),
       callApiFn({ action: 'getCancelStatus' }).catch(function() { return { ok: false }; })
@@ -1035,7 +1063,13 @@
     if (!state.clLoaded) return;
     var items = cleansForDate_(state.clByDate, state.clDate);
     $('pmn-cl-count').textContent = items.length ? items.length + ' 件' : '';
-    if (!items.length) { $('pmn-cl-tbl').hidden = true; $('pmn-cl-empty').hidden = false; return; }
+    if (!items.length) {
+      $('pmn-cl-tbl').hidden = true;
+      var emptyEl = $('pmn-cl-empty');
+      emptyEl.textContent = cleansEmptyMessage_(state.clDate, state.clTo, CLEANS_RANGE_DAYS_);
+      emptyEl.hidden = false;
+      return;
+    }
     $('pmn-cl-empty').hidden = true; $('pmn-cl-tbl').hidden = false;
     var tomorrow = addDaysStr(todayJst(), 1);
     var today = todayJst();
@@ -1092,6 +1126,13 @@
     }
     if (state.clOpenKind === 'task') {
       return '<div class="pmn-reason-inline">' +
+        '<label>種類</label>' +
+        '<select id="pmn-cl-tasktype-' + uid + '">' +
+          '<option value="WORK">作業追加（WORK）</option>' +
+          '<option value="TIME">時間変更（TIME）</option>' +
+          '<option value="CARRY">持ち込み（CARRY）</option>' +
+          '<option value="OTHER">その他（OTHER）</option>' +
+        '</select>' +
         '<label>追加対応の内容</label>' +
         '<input type="text" id="pmn-cl-task-' + uid + '" placeholder="内容（最大200字）" maxlength="200" style="min-width:18rem">' +
         '<label><input type="checkbox" id="pmn-cl-photo-' + uid + '"> 写真必須</label>' +
@@ -1153,13 +1194,15 @@
   function submitCleanTask(uid) {
     var item = clItemByUid(uid);
     if (!item) return;
+    var typeEl = document.getElementById('pmn-cl-tasktype-' + uid);
+    var type = normalizeTaskType_(typeEl ? typeEl.value : 'WORK');
     var contentEl = document.getElementById('pmn-cl-task-' + uid);
     var content = contentEl ? contentEl.value.trim() : '';
     if (!content) { alert('追加対応の内容を入力してください'); return; }
     var photoEl = document.getElementById('pmn-cl-photo-' + uid);
     callApiFn({
       action: 'addCleanTask', propertyName: item.propertyName,
-      type: 'WORK', content: content, photoRequired: !!(photoEl && photoEl.checked),
+      type: type, content: content, photoRequired: !!(photoEl && photoEl.checked),
       targetMode: 'DATE', targetDate: item.date
     }).then(function(data) {
       if (!data.ok) { alert('登録に失敗しました: ' + (data.error || '不明')); return; }
@@ -1273,7 +1316,9 @@
     cleansForDate_: cleansForDate_,
     canChangeIcalDate_: canChangeIcalDate_,
     roomsForBuilding_: roomsForBuilding_,
-    addDaysStr_:    addDaysStr
+    addDaysStr_:    addDaysStr,
+    normalizeTaskType_: normalizeTaskType_,
+    cleansEmptyMessage_: cleansEmptyMessage_
   };
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}));

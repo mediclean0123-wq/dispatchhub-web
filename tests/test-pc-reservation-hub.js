@@ -27,6 +27,27 @@ const assert = require('assert');
 
 console.log('予約・対応タブ（pc-manual.js 拡張）');
 
+test('normalizeTaskType_: 管理ボードと同じ4種を受け、不正・空は WORK', function () {
+  assert.strictEqual(M.normalizeTaskType_('WORK'), 'WORK');
+  assert.strictEqual(M.normalizeTaskType_('TIME'), 'TIME');
+  assert.strictEqual(M.normalizeTaskType_('CARRY'), 'CARRY');
+  assert.strictEqual(M.normalizeTaskType_('OTHER'), 'OTHER');
+  assert.strictEqual(M.normalizeTaskType_('carry'), 'CARRY');   // 小文字も寄せる
+  assert.strictEqual(M.normalizeTaskType_('XXX'), 'WORK');      // 不正は WORK
+  assert.strictEqual(M.normalizeTaskType_(''), 'WORK');
+  assert.strictEqual(M.normalizeTaskType_(null), 'WORK');
+});
+
+test('cleansEmptyMessage_: 読み込んだ範囲の外は範囲外案内／範囲内は通常の空', function () {
+  // loadedTo=2026-12-31。範囲内の空
+  assert.strictEqual(M.cleansEmptyMessage_('2026-12-20', '2026-12-31', 60), 'この日の清掃はありません');
+  assert.strictEqual(M.cleansEmptyMessage_('2026-12-31', '2026-12-31', 60), 'この日の清掃はありません');
+  // 範囲より先 → 範囲外案内（「清掃はありません」とは言わない）
+  var out = M.cleansEmptyMessage_('2027-03-01', '2026-12-31', 60);
+  assert.ok(out.indexOf('範囲の外') >= 0, out);
+  assert.ok(out.indexOf('60') >= 0, out);
+});
+
 test('cleansForDate_: その日の items を返す／無い日は []', function () {
   assert.deepStrictEqual(M.cleansForDate_({ '2026-12-29': { items: [{ uid: 'u1' }] } }, '2026-12-29'), [{ uid: 'u1' }]);
   assert.deepStrictEqual(M.cleansForDate_({}, '2026-12-29'), []);

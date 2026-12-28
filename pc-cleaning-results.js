@@ -62,16 +62,29 @@
    * サーバと同じ定義：追加対応・備品は金額あり、清掃は件数のみ（金額は割らない）。
    */
   function recountTotals_(days) {
-    var t = { caseCount: 0, doneCount: 0, cleanerCount: 0, supplyCount: 0, supplyAmount: 0, additionalCount: 0, additionalAmount: 0 };
+    var t = { caseCount: 0, doneCount: 0, cleanerCount: 0, supplyCount: 0, supplyAmount: 0, expenseCount: 0, expenseAmount: 0, additionalCount: 0, additionalAmount: 0 };
     var cleaners = {};
     (days || []).forEach(function (d) {
       (d.cases || []).forEach(function (c) { t.caseCount++; if (c.done) t.doneCount++; });
       (d.cleaners || []).forEach(function (c) { cleaners[c.name] = true; });
       (d.supplies || []).forEach(function (s) { t.supplyCount++; if (typeof s.amount === 'number') t.supplyAmount += s.amount; });
+      (d.expenses || []).forEach(function (e) { t.expenseCount++; if (typeof e.amount === 'number') t.expenseAmount += e.amount; });
       (d.additional || []).forEach(function (a) { t.additionalCount++; if (typeof a.amount === 'number') t.additionalAmount += a.amount; });
     });
     t.cleanerCount = Object.keys(cleaners).length;
     return t;
+  }
+
+  /** 現地立替（経費シート）が読めなかったときの理由を人に見える文へ。 */
+  function expenseErrorText_(reason) {
+    switch (String(reason || '')) {
+      case 'prop_missing':   return '現地立替（経費まとめシート）の ID が未設定です。';
+      case 'open_failed':    return '現地立替（経費まとめシート）を開けませんでした。';
+      case 'tab_not_found':  return '現地立替（経費まとめシート）の当月タブが見つかりません。';
+      case 'header_layout':
+      case 'missing_columns':return '現地立替（経費まとめシート）の並びが想定と違います。';
+      default:               return '現地立替（経費まとめシート）を読み込めませんでした。';
+    }
   }
 
   // ── Node.js テスト用エクスポート ───────────────────────────────────────────────
@@ -82,7 +95,8 @@
       dayLabel_:         dayLabel_,
       yen_:              yen_,
       caseStatusLabel_:  caseStatusLabel_,
-      recountTotals_:    recountTotals_
+      recountTotals_:    recountTotals_,
+      expenseErrorText_: expenseErrorText_
     };
     return;
   }
@@ -197,7 +211,8 @@
     h += '<div class="cr-summary">';
     h += sumCard_('清掃案件', t.caseCount + ' 件', '完了 ' + (t.doneCount || 0));
     h += sumCard_('稼働清掃員', (t.cleanerCount || 0) + ' 人', '');
-    h += sumCard_('備品（立替）', yen_(t.supplyAmount), (t.supplyCount || 0) + ' 件');
+    h += sumCard_('システム備品', yen_(t.supplyAmount), (t.supplyCount || 0) + ' 件');
+    h += sumCard_('現地立替', yen_(t.expenseAmount), (t.expenseCount || 0) + ' 件');
     h += sumCard_('追加対応', yen_(t.additionalAmount), (t.additionalCount || 0) + ' 件');
     h += '</div>';
 
@@ -208,6 +223,9 @@
     }
     if (t.additionalUndatedCount) {
       h += '<div class="cr-warn">追加対応のうち ' + t.additionalUndatedCount + ' 件は日付が無いため、日ごとの表には出していません（月合計には含みます）。</div>';
+    }
+    if (res.expenseError) {
+      h += '<div class="cr-warn">' + esc(expenseErrorText_(res.expenseError)) + '（ほかの表示は続けています）</div>';
     }
 
     if (!days.length) {
@@ -263,14 +281,26 @@
       h += '</div></div>';
     }
 
-    // その日の備品（立替）
+    // その日のシステム備品（SupplyRequest 納品済み）
     if ((d.supplies || []).length) {
-      h += '<div class="cr-block"><h4>備品（立替ぶん）</h4><table class="cr-tbl"><thead><tr>' +
+      h += '<div class="cr-block"><h4>システム備品（SupplyRequest）</h4><table class="cr-tbl"><thead><tr>' +
         '<th>物件名</th><th>品目</th><th>数量</th><th>金額</th></tr></thead><tbody>';
       d.supplies.forEach(function (s) {
         h += '<tr><td>' + esc(s.propName) + '</td><td>' + esc(s.item) + '</td>' +
           '<td class="num">' + (s.qty != null ? esc(s.qty) : '—') + '</td>' +
           '<td class="num">' + esc(yen_(s.amount)) + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+
+    // その日の現地立替（経費まとめシート・備品/固定備品）
+    if ((d.expenses || []).length) {
+      h += '<div class="cr-block"><h4>現地立替（経費まとめシート）</h4><table class="cr-tbl"><thead><tr>' +
+        '<th>物件名</th><th>品目</th><th>カテゴリー</th><th>金額</th></tr></thead><tbody>';
+      d.expenses.forEach(function (e) {
+        h += '<tr><td>' + esc(e.propName) + '</td><td>' + esc(e.item) + '</td>' +
+          '<td>' + esc(e.category) + '</td>' +
+          '<td class="num">' + esc(yen_(e.amount)) + '</td></tr>';
       });
       h += '</tbody></table></div>';
     }

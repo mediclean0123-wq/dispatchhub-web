@@ -276,6 +276,13 @@ test('slotKey と各ラベル', function () {
   assert.strictEqual(BP.vehicleLocationLabel('PARKING_METER'), 'P メーター');
 });
 
+test('vehicleSlotBadge：終日(ALL)は出さない（空）／午前・午後だけ出す', function () {
+  assert.strictEqual(BP.vehicleSlotBadge('ALL'), '');   // 車割りは基本終日 → ラベルを出さない
+  assert.strictEqual(BP.vehicleSlotBadge('AM'), '午前');
+  assert.strictEqual(BP.vehicleSlotBadge('PM'), '午後');
+  assert.strictEqual(BP.vehicleSlotBadge(''), '');
+});
+
 console.log('\n車割り：buildSaveVehicleSlotReq（pc-vehicle.js と同じ形）');
 
 test('全フィールドを組み立て、PARKING_METER 以外は nextMoveAt を空にする', function () {

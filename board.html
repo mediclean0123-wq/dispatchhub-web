@@ -573,6 +573,7 @@
     .prep-vehicle-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.4rem; flex-wrap:wrap; }
     .prep-vehicle-title { font-size: var(--fs-sm); font-weight:700; color:#1a237e; }
     .btn-veh-add-cs { border:1px solid #9fa8da; background:#e8eaf6; color:#1a237e; border-radius:6px; padding:.3rem .7rem; font-size: var(--fs-sm); cursor:pointer; }
+    .inp-veh-cs { border:1px solid #c5cae9; border-radius:6px; padding:.3rem .5rem; font-size: var(--fs-sm); min-width:12rem; flex:1 1 12rem; }
     .prep-vehicle-list { display:flex; flex-direction:column; gap:.4rem; }
     .veh-card { border:1px solid #cfd8dc; border-radius:8px; background:#fff; padding:.45rem .55rem; }
     .veh-card-head { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; margin-bottom:.35rem; }
@@ -1640,6 +1641,7 @@
         <div id="prep-vehicle-panel" class="prep-vehicle-panel" hidden>
           <div class="prep-vehicle-head">
             <span class="prep-vehicle-title">車割り（この日付）</span>
+            <input id="inp-vehicle-cs-label" class="inp-veh-cs" type="text" placeholder="カーシェア名（例: タイムズカーシェア1）" maxlength="40">
             <button id="btn-vehicle-add-cs" class="btn-veh-add-cs">＋カーシェア</button>
           </div>
           <div id="prep-vehicle-list" class="prep-vehicle-list"></div>
@@ -2876,9 +2878,10 @@
       }).join('');
       var needMove = BoardPrep.vehicleNextMoveRequired(vals.location);
       var h = '<div class="veh-card">';
+      var slotBadge = BoardPrep.vehicleSlotBadge(row.slot);   // 終日(ALL)は出さない。午前/午後のみ。
       h += '<div class="veh-card-head"><span class="veh-card-name">' + esc(row.name) + '</span>' +
            (row.type ? '<span class="veh-card-slot">' + esc(row.type) + '</span>' : '') +
-           '<span class="veh-card-slot">' + esc(BoardPrep.vehicleSlotLabel(row.slot)) + '</span>' +
+           (slotBadge ? '<span class="veh-card-slot">' + esc(slotBadge) + '</span>' : '') +
            (row.isCarshare ? '<span class="veh-card-cs">カーシェア</span>' : '') + '</div>';
       h += '<div class="veh-field"><label>運転</label><select data-veh-key="' + esc(key) + '" data-veh-field="driver">' + vehDriverOpts_(vals.driver) + '</select></div>';
       h += '<div class="veh-field"><label>エリア</label><select data-veh-key="' + esc(key) + '" data-veh-field="areaCode">' + vehAreaOpts_(vals.areaCode) + '</select></div>';
@@ -2955,10 +2958,12 @@
     }
 
     function addCarshare_() {
-      var label = window.prompt('カーシェアのラベルを入力（例: タイムズカーシェア1）');
-      if (!label) return; label = label.trim(); if (!label) return;
+      var inp = document.getElementById('inp-vehicle-cs-label');
+      var label = inp ? String(inp.value || '').trim() : '';
+      if (!label) { toast('カーシェア名を入力してください'); if (inp) inp.focus(); return; }
       callApi({ action: 'addCarshareSlot', date: S.boardDate, carshareLabel: label }).then(function(r) {
         if (!r || !r.ok) { toast(r && r.error === 'duplicate' ? '同じラベルのカーシェアが既にあります' : '追加エラー: ' + ((r && r.error) || '不明')); return; }
+        if (inp) inp.value = '';
         toast('カーシェアを追加しました'); loadVehicleBoard_();
       }).catch(function(e) { if (e.isUnauthorized) { handleUnauthorized(); return; } toast('通信エラー: ' + (e.message || '不明')); });
     }
@@ -6707,6 +6712,8 @@
       // 準備（①）：車割りパネル
       document.getElementById('btn-vehicle-open').addEventListener('click', toggleVehiclePanel_);
       document.getElementById('btn-vehicle-add-cs').addEventListener('click', addCarshare_);
+      var csLabelInp = document.getElementById('inp-vehicle-cs-label');
+      if (csLabelInp) csLabelInp.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); addCarshare_(); } });
       (function() {
         var panel = document.getElementById('prep-vehicle-panel');
         panel.addEventListener('change', function(e) {
