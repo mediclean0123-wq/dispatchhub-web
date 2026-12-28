@@ -843,7 +843,9 @@
       color: #999; font-size: var(--fs); padding: 0.1rem 0.3rem;
     }
 
-    /* ── 手入力予約・部屋番号振り分けボタン（清掃スケジュール入口）── */
+    /* ── 手入力予約・部屋番号振り分け・今すぐ反映（今日の進捗確認の操作ボタン）── */
+    .progress-actions-row { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.6rem; }
+    .progress-actions-row .manual-open-row { margin-bottom: 0; }
     .manual-open-row {
       display: flex; gap: 0.5rem; margin-bottom: 0.5rem;
     }
@@ -1552,6 +1554,18 @@
           <span class="pstat-l">インなし</span>
         </div>
       </div>
+      <!-- 手入力予約・部屋番号振り分け・今すぐ反映は「今日の進捗確認」に置く（2026-12-28 の決定）。
+           件数4枠と絞り込み・順番を決めるはアサインに残す。今すぐ反映は ADMIN のときだけ出す。 -->
+      <div class="progress-actions-row">
+        <div class="manual-open-row">
+          <button id="btn-open-manual" class="btn-open-manual u-btn u-btn--secondary u-btn--office">手入力予約</button>
+          <button id="btn-open-room-assign" class="btn-open-room-assign u-btn u-btn--secondary u-btn--office" hidden>部屋番号振り分け<span id="room-assign-badge" class="room-assign-badge" hidden></span></button>
+        </div>
+        <div class="run-now-wrap" id="progress-run-now" hidden>
+          <button id="btn-run-now" class="btn-run-now u-btn u-btn--reflect u-btn--office">今すぐ反映</button>
+          <span id="run-now-info" class="run-now-info"></span>
+        </div>
+      </div>
       <div class="view-toggle">
         <button class="view-btn active" id="vbtn-staff" data-view="staff">スタッフ別</button>
         <button class="view-btn"        id="vbtn-board" data-view="board">エリア別</button>
@@ -1566,10 +1580,10 @@
 
     <!-- 今後の清掃予定タブ -->
     <div id="panel-schedule" class="panel" hidden>
-      <!-- 準備タブの配置（2026-12-12 の決定）：上から 日付 → 絞り込み・件数 → 手入力/部屋番号 →
-           区切り → ①②切り替え → 区切り → 選んだ側の中身。絞り込み・件数・手入力/部屋番号は
-           ②を選んでいるときも上に出したままにする。
-           今すぐ反映／順番を決めるは①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く＝②には出さない。 -->
+      <!-- アサインタブの配置（2026-12-28 の決定）：上から 日付 → 絞り込み・件数 →
+           区切り → ①②切り替え → 区切り → 選んだ側の中身。
+           手入力予約・部屋番号振り分け・今すぐ反映は「今日の進捗確認」タブへ移した。
+           順番を決めるは①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く＝②には出さない。 -->
       <div class="date-row">
         <label for="board-date-sel">日付</label>
         <input type="date" id="board-date-sel">
@@ -1581,11 +1595,6 @@
         <div class="bstat u-stat"><span class="bstat-n u-stat__num" id="s-notin">-</span><span class="bstat-l u-stat__label">インなし</span></div>
         <div class="bstat u-stat"><span class="bstat-n u-stat__num" id="s-tasks">-</span><span class="bstat-l u-stat__label">対応予定</span></div>
       </div>
-      <div class="manual-open-row">
-        <button id="btn-open-manual" class="btn-open-manual u-btn u-btn--secondary u-btn--office">手入力予約</button>
-        <button id="btn-open-room-assign" class="btn-open-room-assign u-btn u-btn--secondary u-btn--office" hidden>部屋番号振り分け<span id="room-assign-badge" class="room-assign-badge" hidden></span></button>
-      </div>
-
       <hr class="prep-divider">
       <!-- 切り替え（どちらか1つを選ぶ）。選んだ側は画面内の変数 S.prepMode で持つ（URL には出さない）。 -->
       <div class="prep-mode-switch u-seg" id="prep-mode-switch">
@@ -1617,14 +1626,11 @@
           <button class="view-btn"        id="btn-group-staff">スタッフ別</button>
           <button class="view-btn active" id="btn-group-area">エリア別</button>
         </div>
-        <!-- 今すぐ反映／順番を決める：①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く。
-             表示制御（ADMIN・単日・モード外）は updateScheduleViewBars が持つ。②には出さない（#prep-mode-1 の中なので②では丸ごと隠れる）。 -->
+        <!-- 順番を決める：①清掃員アサインの中（スタッフ別・エリア別の切り替えの下）に置く。
+             表示制御（ADMIN・単日・モード外）は updateScheduleViewBars が持つ。②には出さない（#prep-mode-1 の中なので②では丸ごと隠れる）。
+             今すぐ反映は「今日の進捗確認」タブへ移した（2026-12-28 の決定）。 -->
         <div id="order-mode-bar" hidden>
           <div class="run-now-order-row">
-            <div class="run-now-wrap">
-              <button id="btn-run-now" class="btn-run-now u-btn u-btn--reflect u-btn--office">今すぐ反映</button>
-              <span id="run-now-info" class="run-now-info"></span>
-            </div>
             <button id="btn-order-mode" class="btn-order-mode u-btn u-btn--secondary u-btn--office">順番を決める</button>
           </div>
         </div>
@@ -1704,7 +1710,7 @@
     <!-- 手入力予約パネル -->
     <div id="panel-manual" class="panel" hidden>
       <div class="manual-header-row">
-        <button id="btn-manual-back" class="btn-manual-back">← 清掃スケジュール</button>
+        <button id="btn-manual-back" class="btn-manual-back">← 今日の進捗確認</button>
         <span class="manual-title">手入力予約</span>
       </div>
       <!-- 追加フォーム -->
@@ -1801,7 +1807,7 @@
     <!-- 部屋割り振りパネル -->
     <div id="panel-room-assign" class="panel" hidden>
       <div class="ra-header-row">
-        <button id="btn-room-assign-back" class="btn-room-assign-back">← 清掃スケジュール</button>
+        <button id="btn-room-assign-back" class="btn-room-assign-back">← 今日の進捗確認</button>
         <span class="ra-title">部屋番号振り分け</span>
       </div>
       <div id="ra-list"></div>
@@ -2359,6 +2365,15 @@
         document.getElementById('prep-suggest-bar').hidden   = true;
         document.getElementById('prep-absence-panel').hidden = true;
       }
+      updateRunNowBar_();
+    }
+
+    // ── 今すぐ反映（進捗確認タブ）──────────────────────────────────────────
+    // 今すぐ反映は「今日の進捗確認」に移した。ADMIN のときだけ出し、初回だけ最終反映時刻を取りに行く。
+    // updateScheduleViewBars（アサインタブ）と loadProgress（進捗確認タブ）の両方から呼ぶ。
+    function updateRunNowBar_() {
+      var bar = document.getElementById('progress-run-now');
+      if (bar) bar.hidden = !S.isAdmin;
       renderRunNow();
       if (S.isAdmin && !S.runNow.fetchedInitial) {
         S.runNow.fetchedInitial = true;
@@ -3054,19 +3069,19 @@
 
     // ── 手入力予約パネル ──────────────────────────────────────────────
     function openManualPanel() {
-      document.getElementById('panel-schedule').hidden = true;
+      document.getElementById('panel-progress').hidden = true;
       document.getElementById('panel-manual').hidden   = false;
       loadManualReservations();
     }
 
     function closeManualPanel() {
       document.getElementById('panel-manual').hidden   = true;
-      document.getElementById('panel-schedule').hidden = false;
+      document.getElementById('panel-progress').hidden = false;
     }
 
     // ── 部屋割り振りパネル ─────────────────────────────────────────────
     function openRoomAssignPanel() {
-      document.getElementById('panel-schedule').hidden    = true;
+      document.getElementById('panel-progress').hidden    = true;
       document.getElementById('panel-room-assign').hidden = false;
       window.scrollTo(0, 0);
       loadRoomAssignData();
@@ -3074,7 +3089,7 @@
 
     function closeRoomAssignPanel() {
       document.getElementById('panel-room-assign').hidden = true;
-      document.getElementById('panel-schedule').hidden    = false;
+      document.getElementById('panel-progress').hidden    = false;
       window.scrollTo(0, 0);
     }
 
@@ -4674,6 +4689,7 @@
         renderProgressStaff(S.progressItems);
         renderProgressArea(S.progressItems);
         document.getElementById('album-resend-bar').hidden = !S.isAdmin;
+        updateRunNowBar_();   // 今すぐ反映バー（ADMIN のときだけ・最終反映時刻の初回取得）
 
         var now = new Date();
         document.getElementById('progress-refresh-note').textContent =

@@ -48,19 +48,22 @@ function assertOrder(markers) {
 }
 
 // ════════════════════════════ A. 配置の順番 ════════════════════════════
-section('\nA. 準備タブの配置（上から：日付 → 絞り込み・件数 → 操作ボタン → 切り替え → 中身）');
+section('\nA. アサインタブの配置（上から：日付 → 絞り込み・件数 → 切り替え → 中身）');
+// 2026-12-28 の決定：手入力予約・部屋番号振り分け・今すぐ反映は「今日の進捗確認」タブへ移した。
+// アサインタブの上の操作ボタン行は無くなり、件数の箱の次は区切り線＋①②切り替え。
 
 test('日付 → 物件名で絞り込み → 件数の箱 の順に並ぶ', function () {
   assertOrder(['id="board-date-sel"', 'id="sched-search"', 'class="board-stats"']);
 });
 
-test('件数の箱 → 手入力/部屋番号（上の操作ボタン）の順に並ぶ', function () {
-  // 今すぐ反映／順番を決めるは①の中に移したので、上の操作ボタンは手入力/部屋番号だけ。
-  assertOrder(['class="board-stats"', 'class="manual-open-row"']);
+test('手入力予約・部屋番号振り分けはアサインタブには無い（進捗確認へ移した）', function () {
+  assert.ok(PANEL.indexOf('class="manual-open-row"') < 0, 'manual-open-row はアサインタブに無い');
+  assert.ok(PANEL.indexOf('id="btn-open-manual"') < 0, '手入力予約ボタンはアサインタブに無い');
+  assert.ok(PANEL.indexOf('id="btn-open-room-assign"') < 0, '部屋番号振り分けボタンはアサインタブに無い');
 });
 
-test('手入力/部屋番号 → 区切り → 切り替え → 区切り の順に並ぶ', function () {
-  assertOrder(['class="manual-open-row"', 'class="prep-divider"', 'id="prep-mode-switch"']);
+test('件数の箱 → 区切り → 切り替え → 区切り の順に並ぶ', function () {
+  assertOrder(['class="board-stats"', 'class="prep-divider"', 'id="prep-mode-switch"']);
   // 切り替えの前後に区切り線が1本ずつある
   const divA = PANEL.indexOf('class="prep-divider"');
   const sw   = PANEL.indexOf('id="prep-mode-switch"');
@@ -68,11 +71,16 @@ test('手入力/部屋番号 → 区切り → 切り替え → 区切り の順
   assert.ok(divA >= 0 && divA < sw && divB > sw, '切り替えは区切り線に挟まれる');
 });
 
-test('今すぐ反映／順番を決める（order-mode-bar）は切り替えより下＝①の中に移した', function () {
+test('順番を決める（order-mode-bar）は切り替えより下＝①の中', function () {
   assertOrder(['id="prep-mode-switch"', 'id="order-mode-bar"']);
 });
 
-test('切り替え → ①の中身 → ②の中身 の順に並ぶ（絞り込み・件数・操作ボタンより下）', function () {
+test('今すぐ反映はアサインタブには無い（進捗確認へ移した）', function () {
+  assert.ok(PANEL.indexOf('id="btn-run-now"') < 0, '今すぐ反映ボタンはアサインタブに無い');
+  assert.ok(PANEL.indexOf('id="run-now-info"') < 0, '最終反映の表示もアサインタブに無い');
+});
+
+test('切り替え → ①の中身 → ②の中身 の順に並ぶ（絞り込み・件数より下）', function () {
   assertOrder(['id="prep-mode-switch"', 'id="prep-mode-1"', 'id="prep-driver-section"']);
 });
 
@@ -84,21 +92,20 @@ test('切り替えは ① 清掃員アサイン と ② ドライバー・移動
   assert.ok(PANEL.indexOf('① 清掃員アサイン') >= 0 && PANEL.indexOf('② ドライバー・移動') >= 0, '2つのラベル');
 });
 
-test('①の中身：自動提案・休み → スタッフ別/エリア別 → 今すぐ反映/順番 → 物件の一覧 の順（すべて #prep-mode-1 の中）', function () {
+test('①の中身：自動提案・休み → スタッフ別/エリア別 → 順番を決める → 物件の一覧 の順（すべて #prep-mode-1 の中）', function () {
   const g1 = PANEL.indexOf('id="prep-mode-1"');
   const g1end = PANEL.indexOf('id="prep-driver-section"');
   const one = PANEL.slice(g1, g1end);
   assert.ok(one.indexOf('id="prep-head"') >= 0, '自動提案・休み（prep-head）が①の中');
   assert.ok(one.indexOf('id="sched-grouping-bar"') >= 0, 'スタッフ別/エリア別が①の中');
-  assert.ok(one.indexOf('id="order-mode-bar"') >= 0, '今すぐ反映/順番（order-mode-bar）が①の中');
+  assert.ok(one.indexOf('id="order-mode-bar"') >= 0, '順番を決める（order-mode-bar）が①の中');
   assert.ok(one.indexOf('id="order-mode-panel"') >= 0, '順番を決めるパネル（order-mode-panel）も①の中');
   assert.ok(one.indexOf('id="sched-list"') >= 0, '物件の一覧（sched-list）が①の中');
   assert.ok(one.indexOf('id="prep-head"') < one.indexOf('id="sched-grouping-bar"') &&
             one.indexOf('id="sched-grouping-bar"') < one.indexOf('id="order-mode-bar"') &&
-            one.indexOf('id="order-mode-bar"') < one.indexOf('id="sched-list"'), '①の中の順番（スタッフ別/エリア別の下に今すぐ反映/順番）');
-  // 今すぐ反映は最終反映の表示（run-now-info）と一緒に動く。
-  assert.ok(one.indexOf('id="run-now-info"') > one.indexOf('id="order-mode-bar"') &&
-            one.indexOf('id="run-now-info"') < one.indexOf('id="sched-list"'), '最終反映（run-now-info）も①の中・今すぐ反映と一緒');
+            one.indexOf('id="order-mode-bar"') < one.indexOf('id="sched-list"'), '①の中の順番（スタッフ別/エリア別の下に順番を決める）');
+  // 今すぐ反映（run-now-info）は進捗確認タブへ移したので、①の中にはもう無い。
+  assert.ok(one.indexOf('id="run-now-info"') < 0, '最終反映（run-now-info）は①の中に無い（進捗確認へ移した）');
 });
 
 test('四角で囲まれた説明文（run-now-desc）は削除した。関連 CSS も残さない', function () {
@@ -123,6 +130,37 @@ test('②の中身：説明文（閉じた折りたたみ）→ 前日から初�
   assert.ok(two.indexOf('使い方') >= 0, '「使い方」の summary がある');
   assert.ok(two.indexOf('id="step2-hint"') < two.indexOf('id="car-tabs"') &&
             two.indexOf('id="car-tabs"') < two.indexOf('id="timeline"'), '②の中の順番');
+});
+
+// ════════════════════ A2. 手入力予約・部屋番号・今すぐ反映は進捗確認タブへ移った ════════════════════
+section('\nA2. 手入力予約・部屋番号振り分け・今すぐ反映は「今日の進捗確認」タブに置く');
+
+const progStart = BOARD.indexOf('id="panel-progress"');
+const progEnd   = BOARD.indexOf('id="panel-schedule"');
+assert.ok(progStart >= 0 && progEnd > progStart, '#panel-progress が見つかる');
+const PROG = BOARD.slice(progStart, progEnd);
+
+test('進捗確認タブに 手入力予約・部屋番号振り分け・今すぐ反映 がある', function () {
+  assert.ok(PROG.indexOf('id="btn-open-manual"') >= 0, '手入力予約ボタンが進捗確認にある');
+  assert.ok(PROG.indexOf('id="btn-open-room-assign"') >= 0, '部屋番号振り分けボタンが進捗確認にある');
+  assert.ok(PROG.indexOf('id="btn-run-now"') >= 0, '今すぐ反映ボタンが進捗確認にある');
+  assert.ok(PROG.indexOf('id="run-now-info"') >= 0, '最終反映の表示が進捗確認にある');
+});
+
+test('今すぐ反映は ADMIN のときだけ出す（progress-run-now を更新する updateRunNowBar_ がある）', function () {
+  assert.ok(PROG.indexOf('id="progress-run-now"') >= 0, '今すぐ反映の入れ物（progress-run-now）がある');
+  assert.ok(/function updateRunNowBar_\(\)/.test(BOARD), 'updateRunNowBar_ が定義されている');
+  const s = BOARD.indexOf('function updateRunNowBar_');
+  const body = BOARD.slice(s, s + 400);
+  assert.ok(/progress-run-now'\)[\s\S]{0,40}hidden\s*=\s*!S\.isAdmin/.test(body), 'ADMIN のときだけ出す');
+});
+
+test('手入力/部屋番号パネルの開閉は進捗確認（panel-progress）を出し入れする', function () {
+  const om = BOARD.slice(BOARD.indexOf('function openManualPanel'), BOARD.indexOf('function closeManualPanel'));
+  assert.ok(/panel-progress'\)\.hidden\s*=\s*true/.test(om), '開くと進捗確認を隠す');
+  const cm = BOARD.slice(BOARD.indexOf('function closeManualPanel'), BOARD.indexOf('function openRoomAssignPanel') > 0 ? BOARD.indexOf('function openRoomAssignPanel') : BOARD.indexOf('function closeManualPanel') + 300);
+  assert.ok(/panel-progress'\)\.hidden\s*=\s*false/.test(cm), '戻ると進捗確認に戻る');
+  assert.ok(BOARD.indexOf('panel-schedule') >= 0, 'アサインタブ（panel-schedule）自体は残る');
 });
 
 // ════════════════════════════ B. 表示制御（①で車の列なし・②で物件一覧なし）════════════════════════════
