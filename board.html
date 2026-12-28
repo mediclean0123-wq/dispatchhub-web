@@ -569,6 +569,7 @@
     .sched-cand.is-picked { background:#1a237e; border-color:#1a237e; color:#fff; }
     .sched-cand:active { opacity:.8; }
     .ped-staff-readonly { font-weight:700; padding:.2rem 0; }
+    .ped-staff-sel { width: 100%; padding: 0.35rem; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--fg); }
     .ped-staff-hint { font-size: var(--fs-xs); color:#888; margin-top:.2rem; }
     /* ── 今すぐ反映 ── */
     .run-now-order-row { display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.4rem; }
@@ -1970,8 +1971,8 @@
       </div>
       <div id="ped-staff-section" class="ped-section">
         <div class="ped-label">担当</div>
-        <div id="ped-staff-readonly" class="ped-staff-readonly">─</div>
-        <div class="ped-staff-hint">担当の変更は「アサイン」タブで行います</div>
+        <select id="ped-staff-sel" class="ped-staff-sel"></select>
+        <div class="ped-staff-hint">担当を変えると清掃スケジュールに反映されます（最大5分）</div>
       </div>
       <div id="ped-indicators-section" class="ped-section" hidden>
         <div class="ped-label">リネン・ゴミ・チェック</div>
@@ -2854,8 +2855,18 @@
           var sItems = staffMap[staffName].slice().sort(function(a, b) {
             return (a.order || 9999) - (b.order || 9999);
           });
-          html += '<div class="sched-staff-label">' +
-            esc(staffName || '未担当') + '（' + sItems.length + '件）</div>';
+          // スタッフ別は進捗確認と同じ見た目にそろえる（番号つき・残り件数・完了数）。2026-12-28 の決定。
+          // 完了数は当日分の進捗（scheduleProgressData）から。前日準備など進捗が無い日は完了 0。
+          var total  = sItems.length;
+          var done   = sItems.filter(function(i) {
+            var p = S.scheduleProgressData[i.propertyName];
+            return p && p.status === 'DONE';
+          }).length;
+          var remain = total - done;
+          html += '<div class="sched-staff-label prog-section-header">' +
+            '<span class="prog-section-title">' + esc(staffName || '未担当') + '</span>' +
+            '<span class="prog-section-remain">残り' + remain + '件（完了 ' + done + '/' + total + '）</span>' +
+          '</div>';
 
           sItems.forEach(function(item) {
             var key = item.propertyName + '\t' + item.date;
@@ -5100,6 +5111,52 @@
       container.innerHTML = html;
     }
 
+    // 進捗確認タブで担当を変える（2026-12-28 の決定。完成形 §6 #6 を置き換え）。
+    // アサインの changeScheduleStaff と同じく saveAssignments に全行を送り、衝突は knownUpdatedAt で検知。
+    function changeProgressStaff(propName, newStaff) {
+      if (_staffPendingProgress) return;
+      _staffPendingProgress = true;
+      var oldStaff = null;
+      S.progressItems.forEach(function(i) {
+        if (i.propertyName === propName) { if (oldStaff === null) oldStaff = i.staff || ''; i.staff = newStaff; }
+      });
+      if (oldStaff === null) oldStaff = '';
+      var oldUpdatedAt = S.progressAssignUpdatedAt;
+      updateProgressStats();
+      renderProgressStaff(S.progressItems);
+      renderProgressArea(S.progressItems);
+      if (S.editDrawerProp === propName) updateEditDrawer();
+
+      var rows = S.progressItems.map(function(i) {
+        return { propertyName: i.propertyName, uid: i.uid || '', staff: i.staff || '', order: i.order || 0 };
+      });
+      function rollback(msg) {
+        S.progressItems.forEach(function(i) { if (i.propertyName === propName) i.staff = oldStaff; });
+        updateProgressStats();
+        renderProgressStaff(S.progressItems);
+        renderProgressArea(S.progressItems);
+        if (S.editDrawerProp === propName) updateEditDrawer();
+        toast(msg);
+      }
+      callApi({ action: 'saveAssignments', date: S.progressDate, rows: rows, knownUpdatedAt: oldUpdatedAt || '' })
+        .then(function(r) {
+          _staffPendingProgress = false;
+          if (r.ok) {
+            if (r.latestUpdatedAt) S.progressAssignUpdatedAt = r.latestUpdatedAt;
+            toast('担当を変更しました。反映まで最大5分かかります');
+            return;
+          }
+          rollback(r.error === 'conflict'
+            ? '他の人が先に更新しました。読み直してからやり直してください'
+            : '担当の変更に失敗しました');
+        })
+        .catch(function(e) {
+          _staffPendingProgress = false;
+          if (e && e.isUnauthorized) { handleUnauthorized(); return; }
+          rollback('担当の変更に失敗しました');
+        });
+    }
+
     // ── 進捗編集ドロワー ──────────────────────────────────────────────
     function openEditDrawer(propName, view) {
       S.editDrawerProp = propName;
@@ -5134,14 +5191,22 @@
         }
       });
 
-      // 担当（読み取り）。変更は「準備」タブに集約（完成形 §6 #6）。DONE は非表示。
+      // 担当（▼で変更できる）。2026-12-28 の決定：進捗確認でも担当を変えられる（完成形 §6 #6
+      //「担当の変更は準備タブに集約」を置き換え）。保存は changeProgressStaff → saveAssignments。DONE は非表示。
       var staffSection = document.getElementById('ped-staff-section');
       staffSection.hidden = (status === 'DONE');
       if (status !== 'DONE') {
         var currentItem = null;
         S.progressItems.forEach(function(i) { if (i.propertyName === pn) currentItem = i; });
         var curStaff = currentItem ? (currentItem.staff || '') : '';
-        document.getElementById('ped-staff-readonly').textContent = curStaff || '未設定';
+        var staffSel = document.getElementById('ped-staff-sel');
+        var staffOpts = '<option value=""' + (!curStaff ? ' selected' : '') + '>未担当</option>';
+        (S.cleaners || []).forEach(function(c) {
+          staffOpts += '<option value="' + esc(c.name) + '"' +
+            (curStaff === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+        });
+        staffSel.innerHTML = staffOpts;
+        staffSel.dataset.pedStaffProp = pn;
       }
 
       // リネン・ゴミ・チェック（全ビュー共通）
@@ -6187,6 +6252,21 @@
       });
 
       // 進捗編集ドロワーのイベント
+      // 進捗確認の編集ドロワー：担当の▼で担当を変える（2026-12-28 の決定。進捗確認でも担当を変えられる）。
+      document.getElementById('ped-staff-sel').addEventListener('change', function() {
+        var pn = this.dataset.pedStaffProp || S.editDrawerProp;
+        if (!pn) return;
+        var cur = '';
+        S.progressItems.forEach(function(i) { if (i.propertyName === pn) cur = i.staff || ''; });
+        var nv = this.value;
+        if (nv === cur) return;
+        if (!confirm(pn + ' の担当を「' + (cur || '未担当') + '」→「' + (nv || '未担当') + '」に変更しますか？')) {
+          this.value = cur;
+          return;
+        }
+        changeProgressStaff(pn, nv);
+      });
+
       document.getElementById('prog-edit-drawer').addEventListener('click', function(e) {
         if (e.target === this) { closeEditDrawer(); return; }
 
