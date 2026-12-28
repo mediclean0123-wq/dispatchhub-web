@@ -578,6 +578,29 @@
     .btn-run-now { font-family: inherit; }
     .btn-run-now:active { opacity: 0.85; }
     .run-now-info { font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
+    /* ── ③ 全体予定（読み取り専用。清掃員を列に・清掃先の間の移動を担当ドライバーの色・出発順で）── */
+    .overview { --ov-col-w: 7.4rem; }
+    .ov-legend { font-size: var(--fs-xs); color: var(--muted); margin-bottom: 0.4rem; line-height: 1.4; }
+    .ov-warn { font-size: var(--fs-xs); color: var(--fg); background: var(--card); border: 1px solid var(--accent); border-radius: 6px; padding: 0.3rem 0.5rem; margin-bottom: 0.4rem; }
+    .ov-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .ov-scroll { display: inline-block; min-width: 100%; }
+    .ov-names { display: grid; gap: 0.3rem; position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 0.3rem; }
+    .ov-name { font-size: var(--fs-sm); font-weight: bold; text-align: center; padding: 0.2rem; border-bottom: 2px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ov-body { position: relative; }
+    .ov-grid { display: grid; gap: 0.3rem; position: relative; z-index: 1; align-items: start; }
+    .ov-cell { display: flex; flex-direction: column; gap: 0.15rem; }
+    .ov-leg { font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: 999px; padding: 0.02rem 0.35rem; align-self: flex-start; white-space: nowrap; background: var(--card); cursor: pointer; }
+    .ov-leg-num { font-weight: bold; margin-right: 0.15rem; }
+    .ov-stop { font-size: var(--fs-sm); border: 1px solid var(--border); border-radius: 6px; padding: 0.25rem 0.4rem; background: var(--card); overflow: hidden; display: flex; align-items: center; }
+    .ov-stop-in { border-color: var(--accent); }
+    .ov-stop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ov-mark { margin-left: 0.2rem; font-size: var(--fs-xs); }
+    .ov-mark-done { color: var(--green); }
+    .ov-mark-doing { color: var(--accent); }
+    .ov-mark-arrived { color: var(--muted); }
+    .ov-line-col { stroke: var(--border); stroke-width: 2; }
+    .ov-line-drv { stroke-width: 3; fill: none; }
+    .ov-dim { opacity: 0.25; }
     .run-now-popup-card {
       position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%);
       z-index: 50; width: min(calc(100% - 2rem), 320px);
@@ -1601,6 +1624,7 @@
       <div class="prep-mode-switch u-seg" id="prep-mode-switch">
         <button type="button" id="btn-prep-mode-1" class="prep-mode-btn u-seg__btn active is-active" aria-pressed="true">① 清掃員アサイン</button>
         <button type="button" id="btn-prep-mode-2" class="prep-mode-btn u-seg__btn" aria-pressed="false">② ドライバー・移動<span id="prep-mode-2-flag" class="prep-mode-flag" hidden>未反映</span></button>
+        <button type="button" id="btn-prep-mode-3" class="prep-mode-btn u-seg__btn" aria-pressed="false">③ 全体予定</button>
       </div>
       <hr class="prep-divider">
 
@@ -1666,6 +1690,13 @@
         <div class="draft-bar" id="draft-bar" hidden></div>
         <div class="driver-warn" id="driver-warn" hidden></div>
         <div class="timeline" id="timeline"></div>
+      </div>
+
+      <!-- ③ 全体予定：読み取り専用。清掃員を列に並べ、清掃先の間の移動を担当ドライバーの
+           色・出発順（①②③）で示す（operator-board.js の renderOverview_ が描く）。②と同じ
+           getOperatorBoard のデータ（assignments・legs）を読むだけで、書き込みはしない。 -->
+      <div id="prep-mode-3" hidden>
+        <div class="overview" id="overview"></div>
       </div>
 
       <div class="refresh-note" id="refresh-note">60秒ごとに自動更新</div>
@@ -4032,16 +4063,27 @@
     // 選んだ側は画面内の変数 S.prepMode で持つ（URL には出さない）。②は初めて開いたときだけ読み込む。
     // ①↔②を切り替えても②の下書きは消さない（OperatorBoard の下書きはそのまま保つ）。
     function applyPrepMode() {
-      var mode = (S.prepMode === '2') ? '2' : '1';
+      var mode = (S.prepMode === '2') ? '2' : (S.prepMode === '3') ? '3' : '1';
       var b1 = document.getElementById('btn-prep-mode-1');
       var b2 = document.getElementById('btn-prep-mode-2');
+      var b3 = document.getElementById('btn-prep-mode-3');
       var m1 = document.getElementById('prep-mode-1');
       var sec = document.getElementById('prep-driver-section');
+      var m3 = document.getElementById('prep-mode-3');
       if (b1) { b1.classList.toggle('active', mode === '1'); b1.classList.toggle('is-active', mode === '1'); b1.setAttribute('aria-pressed', mode === '1' ? 'true' : 'false'); }
       if (b2) { b2.classList.toggle('active', mode === '2'); b2.classList.toggle('is-active', mode === '2'); b2.setAttribute('aria-pressed', mode === '2' ? 'true' : 'false'); }
-      if (m1)  m1.hidden  = (mode === '2');   // ②のとき①（物件の一覧ほか）は出さない
-      if (sec) sec.hidden = (mode !== '2');   // ①のとき②（車の列）は出さない
+      if (b3) { b3.classList.toggle('active', mode === '3'); b3.classList.toggle('is-active', mode === '3'); b3.setAttribute('aria-pressed', mode === '3' ? 'true' : 'false'); }
+      if (m1)  m1.hidden  = (mode !== '1');   // ①以外のとき①（物件の一覧ほか）は出さない
+      if (sec) sec.hidden = (mode !== '2');   // ②以外のとき②（車の列）は出さない
+      if (m3)  m3.hidden  = (mode !== '3');   // ③以外のとき③（全体予定）は出さない
       if (mode === '2' && !S.driverSectionLoaded) loadDriverSection();   // ②は初回だけ読み込む
+      if (mode === '3') {
+        // ③は②と同じ getOperatorBoard のデータ（assignments・legs）を読む。未読込なら読んでから描く。
+        var renderOv = function () {
+          if (window.OperatorBoard && OperatorBoard.renderOverview_) OperatorBoard.renderOverview_(document.getElementById('overview'));
+        };
+        if (!S.driverSectionLoaded) loadDriverSection().then(renderOv); else renderOv();
+      }
       updatePrepModeFlag();
     }
 
@@ -6455,11 +6497,13 @@
         else S.driverSectionLoaded = false;
       });
 
-      // 準備タブの切り替え（①清掃員アサイン／②ドライバー・移動）。②の下書きは切り替えても残す。
+      // アサインタブの切り替え（①清掃員アサイン／②ドライバー・移動／③全体予定）。②の下書きは切り替えても残す。
       var _bPrep1 = document.getElementById('btn-prep-mode-1');
       var _bPrep2 = document.getElementById('btn-prep-mode-2');
+      var _bPrep3 = document.getElementById('btn-prep-mode-3');
       if (_bPrep1) _bPrep1.addEventListener('click', function() { S.prepMode = '1'; applyPrepMode(); });
       if (_bPrep2) _bPrep2.addEventListener('click', function() { S.prepMode = '2'; applyPrepMode(); });
+      if (_bPrep3) _bPrep3.addEventListener('click', function() { S.prepMode = '3'; applyPrepMode(); });
 
       // タスク登録モーダル内部イベント
       document.getElementById('task-content').addEventListener('input', function() {

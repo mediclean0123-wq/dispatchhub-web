@@ -84,12 +84,15 @@ test('切り替え → ①の中身 → ②の中身 の順に並ぶ（絞り込
   assertOrder(['id="prep-mode-switch"', 'id="prep-mode-1"', 'id="prep-driver-section"']);
 });
 
-test('切り替えは ① 清掃員アサイン と ② ドライバー・移動 の2つ。最初は①がアクティブ', function () {
+test('切り替えは ① 清掃員アサイン・② ドライバー・移動・③ 全体予定 の3つ。最初は①がアクティブ', function () {
   var b1 = PANEL.match(/id="btn-prep-mode-1"[^>]*>/)[0];
   var b2 = PANEL.match(/id="btn-prep-mode-2"[^>]*>/)[0];
+  var b3 = PANEL.match(/id="btn-prep-mode-3"[^>]*>/)[0];
   assert.ok(/\bactive\b/.test(b1), '①が最初に active');
   assert.ok(!/\bactive\b/.test(b2), '②は最初は active でない');
-  assert.ok(PANEL.indexOf('① 清掃員アサイン') >= 0 && PANEL.indexOf('② ドライバー・移動') >= 0, '2つのラベル');
+  assert.ok(!/\bactive\b/.test(b3), '③は最初は active でない');
+  assert.ok(PANEL.indexOf('① 清掃員アサイン') >= 0 && PANEL.indexOf('② ドライバー・移動') >= 0 &&
+            PANEL.indexOf('③ 全体予定') >= 0, '3つのラベル');
 });
 
 test('①の中身：自動提案・休み → スタッフ別/エリア別 → 順番を決める → 物件の一覧 の順（すべて #prep-mode-1 の中）', function () {
@@ -166,18 +169,29 @@ test('手入力/部屋番号パネルの開閉は進捗確認（panel-progress�
 // ════════════════════════════ B. 表示制御（①で車の列なし・②で物件一覧なし）════════════════════════════
 section('\nB. 選んだ側だけ出す（①で②の車の列なし／②で①の物件一覧なし）');
 
-test('applyPrepMode：②のとき①（prep-mode-1＝物件の一覧ほか）を隠す', function () {
-  assert.ok(/prep-mode-1[^;]*\.hidden\s*=\s*\(mode === '2'\)/.test(BOARD) ||
-            /m1\.hidden\s*=\s*\(mode === '2'\)/.test(BOARD), '②のとき①を隠す');
+test('applyPrepMode：①以外のとき①（prep-mode-1＝物件の一覧ほか）を隠す', function () {
+  assert.ok(/m1\.hidden\s*=\s*\(mode !== '1'\)/.test(BOARD), '①以外のとき①を隠す（②③で出さない）');
 });
 
-test('applyPrepMode：①のとき②（prep-driver-section＝車の列）を隠す', function () {
-  assert.ok(/sec\.hidden\s*=\s*\(mode !== '2'\)/.test(BOARD), '①のとき②を隠す');
+test('applyPrepMode：②以外のとき②（prep-driver-section＝車の列）を隠す', function () {
+  assert.ok(/sec\.hidden\s*=\s*\(mode !== '2'\)/.test(BOARD), '②以外のとき②を隠す');
+});
+
+test('applyPrepMode：③（全体予定）は③のときだけ出し、未読込なら読んでから renderOverview_', function () {
+  assert.ok(/m3\.hidden\s*=\s*\(mode !== '3'\)/.test(BOARD), '③以外のとき③を隠す');
+  const s = BOARD.indexOf('function applyPrepMode');
+  const e = BOARD.indexOf('function updatePrepModeFlag');
+  const body = BOARD.slice(s, e);
+  assert.ok(/mode === '3'/.test(body), '③の分岐がある');
+  assert.ok(/renderOverview_\(/.test(body), '③は renderOverview_ で描く');
+  assert.ok(/!S\.driverSectionLoaded\) loadDriverSection\(\)\.then\(renderOv\)/.test(body),
+    '③は②と同じデータ。未読込なら読んでから描く');
 });
 
 test('切り替えボタンは S.prepMode を変えて applyPrepMode を呼ぶだけ（URL に出さない）', function () {
   assert.ok(/addEventListener\('click', function\(\) \{ S\.prepMode = '1'; applyPrepMode\(\); \}\)/.test(BOARD), '①ボタン');
   assert.ok(/addEventListener\('click', function\(\) \{ S\.prepMode = '2'; applyPrepMode\(\); \}\)/.test(BOARD), '②ボタン');
+  assert.ok(/addEventListener\('click', function\(\) \{ S\.prepMode = '3'; applyPrepMode\(\); \}\)/.test(BOARD), '③ボタン');
   // 選んだ側は location.href / URL に出さない
   assert.ok(!/location\.href[\s\S]{0,40}prepMode/.test(BOARD), 'prepMode を URL に出さない');
 });
