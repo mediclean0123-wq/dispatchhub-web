@@ -53,6 +53,11 @@
       background: #c00; color: #fff; text-align: center;
       padding: 0.65rem 1rem; font-size: var(--fs-sm); font-weight: bold;
     }
+    .relogin-btn {
+      margin-left: 0.6rem; padding: 0.2rem 0.8rem; font-size: var(--fs-sm); font-weight: bold;
+      border: 1px solid #fff; border-radius: 6px; background: #fff; color: #c00; cursor: pointer;
+    }
+    .relogin-btn:active { opacity: 0.85; }
 
     /* ── タブ ── */
     .tabs {
@@ -1538,7 +1543,8 @@
 
   <div id="app" hidden>
     <div id="session-banner" class="session-banner" hidden>
-      ログインの有効期限が切れました。画面を開き直してください
+      <span id="session-banner-msg">ログインの有効期限が切れました。</span>
+      <button type="button" class="relogin-btn" onclick="doRelogin()">ログインし直す</button>
     </div>
 
     <!-- 見出し（共通部品 u-header、事務系＝紺）。左に「管理ボード」＋日付、右に PC管理画面／自分の清掃員画面。 -->
@@ -3046,11 +3052,33 @@
       stopBoardTimer();
       stopProgressTimer();
       S.sessionExpired = true;
+      var retried = false;
+      try { retried = !!sessionStorage.getItem('board_relogin_tried'); } catch (_) {}
+      var bmsg = document.getElementById('session-banner-msg');
+      if (bmsg) bmsg.textContent = retried
+        ? 'ログインし直しても確認できませんでした。権限や通信をご確認ください。'
+        : 'ログインの有効期限が切れました。';
       document.getElementById('session-banner').hidden = false;
-      var msg = '<div class="msg">ログインの有効期限が切れました。画面を開き直してください</div>';
+      var msg = '<div class="msg">ログインの有効期限が切れました。上の「ログインし直す」で入り直してください</div>';
       document.getElementById('sched-list').innerHTML          = msg;
       document.getElementById('progress-staff-view').innerHTML = msg;
       document.getElementById('progress-board-view').innerHTML = '';
+    }
+
+    // ログインし直す（期限切れから入り直す）。古い idToken を使い続けないよう、liff.logout() で
+    // セッションを捨ててから liff.login() で入り直す（pc-admin の doRelogin と同じ考え方）。
+    // 期限切れ案内のボタンからだけ呼ぶ（自動では呼ばない）。二重起動を防ぎ、戻ってからの再失敗は
+    // handleUnauthorized が board_relogin_tried を見て案内を変えるだけでループしない。
+    function doRelogin() {
+      if (S._reloggingIn) return;
+      S._reloggingIn = true;
+      try { sessionStorage.setItem('board_relogin_tried', '1'); } catch (_) {}
+      // LINE アプリ内（isInClient）は logout/login を使わず、再読み込みで liff.init から入り直す。
+      try {
+        if (liff.isInClient && liff.isInClient()) { location.reload(); return; }
+      } catch (_) {}
+      try { liff.logout(); } catch (_) {}
+      try { liff.login(); } catch (_) { S._reloggingIn = false; }
     }
 
     // ── 競合確認モーダル ──────────────────────────────────────────────
@@ -3083,6 +3111,8 @@
           err.isUnauthorized = true;
           throw err;
         }
+        // 認可された応答が返ったら、再ログイン試行の印を消す（次の期限切れで最初から案内する）。
+        try { sessionStorage.removeItem('board_relogin_tried'); } catch (_) {}
         return data;
       });
     }

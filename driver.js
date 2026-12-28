@@ -147,7 +147,33 @@
     }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
+    }).then(function (data) {
+      // 期限切れは {error:'unauthorized'} で 200 で返る。古い idToken を使い続けないよう印をつける。
+      if (data && data.error === 'unauthorized') {
+        var err = new Error('unauthorized'); err.isUnauthorized = true; throw err;
+      }
+      return data;
     });
+  }
+
+  // ログインし直す（pc-admin の doRelogin と同じ）。LINE アプリ内（isInClient）は logout/login が
+  // 使えないので再読み込みで liff.init から入り直す。ボタンからだけ呼び、自動では呼ばない（ループ防止）。
+  function doRelogin_() {
+    if (S._reloggingIn) return;
+    S._reloggingIn = true;
+    try { if (typeof liff !== 'undefined' && liff.isInClient && liff.isInClient()) { location.reload(); return; } } catch (_) {}
+    try { liff.logout(); } catch (_) {}
+    try { liff.login(); } catch (_) { S._reloggingIn = false; }
+  }
+
+  // 期限切れの案内＋「ログインし直す」ボタンを #app に出す。再読み込みでは直らないので reload は出さない。
+  function showRelogin_() {
+    var app = document.getElementById('app');
+    if (!app) return;
+    app.innerHTML = '<div class="u-empty">ログインの有効期限が切れました。<br>' +
+      '<button type="button" id="btn-relogin" style="margin-top:0.8rem;padding:0.4rem 1.1rem;font-weight:bold;cursor:pointer">ログインし直す</button></div>';
+    var btn = document.getElementById('btn-relogin');
+    if (btn) btn.addEventListener('click', doRelogin_);
   }
 
   // 乗車割り当ては共通部品に寄せる：カード＝u-card、停車の一覧＝u-row、空＝u-empty。
@@ -199,6 +225,7 @@
     callApi_({ action: 'getMyVehicle', date: S.viewDate }).then(function (resp) {
       render_(buildDayView_(resp));
     }).catch(function (err) {
+      if (err && err.isUnauthorized) { showRelogin_(); return; }
       app.innerHTML = '<div class="u-empty">読み込みに失敗しました' +
         (err && err.message ? '（' + esc_(err.message) + '）' : '') + '</div>';
     }).then(function () { S.busy = false; });
