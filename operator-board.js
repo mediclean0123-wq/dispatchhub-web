@@ -253,10 +253,41 @@
     return res;
   }
 
+  // ドライバーのいる車に、物件へ向かう移動（人を運ぶレッグ＝ToPlace あり）が1件も無いとき警告。
+  // リネン搬入などの用事（移動タスク）だけでは消さない（レッグの有無だけで判定）。
+  // 下書き（S.draft）があればそれを、無ければ権威モデル（col.items）を見る。
+  function firstStopWarnings_() {
+    var out = [];
+    var cols = (S.model && S.model.timeline) || [];
+    cols.forEach(function (col) {
+      var vid = col.vehicleId;
+      var drv = (effectiveDriverOf_(vid) || col.driver || '').trim();
+      if (!drv) return; // ドライバーのいない車は対象外
+      var hasLeg;
+      if (S.draft && S.draft.columns && S.draft.columns[vid]) {
+        var items = S.draft.items || {};
+        hasLeg = S.draft.columns[vid].some(function (k) {
+          var it = items[k];
+          return it && it.kind === 'leg' && String(it.toPlace || '').trim();
+        });
+      } else {
+        hasLeg = (col.items || []).some(function (it) {
+          return it && it.kind === 'leg' && String(it.toPlace || '').trim();
+        });
+      }
+      if (!hasLeg) {
+        var nm = String(col.vehicleName || vid || '車').trim();
+        out.push('🚗 ' + nm + '：最初の行き先（物件へ向かう移動）が未設定です');
+      }
+    });
+    return out;
+  }
+
   function renderDriverWarnings_() {
     var el = $('driver-warn');
     if (!el) return;
     var ws = (S.driverWarnings || []).map(formatDriverWarning_).filter(Boolean);
+    ws = ws.concat(firstStopWarnings_());
     if (!ws.length) { el.hidden = true; el.innerHTML = ''; return; }
     el.innerHTML = '<div class="driver-warn-title">⚠ 確認してください（自動では直しません）</div>' +
       ws.map(function (t) { return '<div class="driver-warn-row">' + esc(t) + '</div>'; }).join('');
@@ -1327,8 +1358,21 @@
     if (S.editDriver == null || !cols.some(function (c) { return c.vehicleId === S.editDriver; })) {
       S.editDriver = cols[0].vehicleId;
     }
+    // 出発順の番号：左から（SortOrder 昇順の列の並び）、ドライバーのいる車だけに 1,2,3… を振る。
+    // 通知（本体 コード.js）と同じ規則（ドライバーのいる車だけ・並び順どおり）。
+    var depNo = 0;
+    cols.forEach(function (col) {
+      var drv = (effectiveDriverOf_(col.vehicleId) || col.driver || '').trim();
+      col._depNo = drv ? (++depNo) : 0;
+    });
     var refMap = stopRefMap_(b);
     cols.forEach(function (col, idx) { root.appendChild(renderTimelineColumn(col, refMap, idx, cols.length)); });
+  }
+
+  // 出発番号を丸数字で（1〜9は ①〜⑨、それ以外はそのまま）。
+  function circledNum_(n) {
+    var map = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨'];
+    return (n >= 1 && n <= 9) ? map[n - 1] : String(n);
   }
 
   function renderVehicleOpsBar_() {
@@ -1588,7 +1632,9 @@
       '<button type="button" class="veh-move veh-move-left" title="左へ（並び順を前に）" aria-label="左へ"' + (idx <= 0 ? ' disabled' : '') + '>◀</button>' +
       '<button type="button" class="veh-move veh-move-right" title="右へ（並び順を後ろに）" aria-label="右へ"' + (idx < 0 || idx >= total - 1 ? ' disabled' : '') + '>▶</button>' +
       '</span>' +
-      '<span class="veh-name"><span class="veh-name-text">' + esc(vlabel.primary) + '</span>' +
+      '<span class="veh-name">' +
+      (col._depNo ? '<span class="veh-depno" title="出発順">出発' + circledNum_(col._depNo) + '</span>' : '') +
+      '<span class="veh-name-text">' + esc(vlabel.primary) + '</span>' +
       (vlabel.aux ? '<span class="veh-id">' + esc(vlabel.aux) + '</span>' : '') + '</span>' +
       '<span class="veh-driver-row"><span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人・乗せる清掃員を変える">' +
       '<span class="driver-val">' + esc(effDriver || '未定') + '</span>' +

@@ -1237,6 +1237,8 @@
 .tl-col.is-editing { border-color: var(--green); box-shadow: 0 0 0 2px rgba(0,168,79,.35); }
 .tl-col.is-editing .veh-head { background: #e9f8ef; }
 .tl-col .veh-name { font-size: var(--fs-sm); }
+.veh-depno { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 700; background: var(--blue); color: var(--card);
+  border-radius: 999px; padding: 0.03rem 0.4rem; margin-right: 0.3rem; white-space: nowrap; }
 .tl-col .veh-driver { font-size: var(--fs-sm); }
 /* 並び順の ◀ ▶（Vehicles.SortOrder を入れ替える）。見出しの左端。 */
     .veh-order { flex: 0 0 auto; display: flex; gap: 0.15rem; }
@@ -1650,7 +1652,7 @@
       <div id="prep-driver-section" class="prep-driver-section" hidden>
         <details class="step2-hint u-collapse" id="step2-hint">
           <summary class="step2-hint-summary">使い方</summary>
-          <div class="step2-hint-body u-collapse__body">車の見出しの<b>運転者名をタップ</b>で運転者を変更、<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動を足し、番号で並べ替えて<b>反映</b>します。車の見出しの<b>◀ ▶</b>で並び順を変えられます。</div>
+          <div class="step2-hint-body u-collapse__body">車は<b>左から出発順</b>（倉庫でリネン搬入してから出発する順）。見出しの<b>出発①②③</b>がその順で、<b>◀ ▶</b>で並び順を変えられます。車の見出しの<b>運転者名をタップ</b>で運転者を変更、<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動を足し、番号で並べ替えて<b>反映</b>します。</div>
         </details>
         <div class="car-tabs" id="car-tabs"></div>
         <div class="vehicle-ops-bar" id="vehicle-ops-bar" hidden></div>
