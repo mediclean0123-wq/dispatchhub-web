@@ -491,6 +491,7 @@
   <div style="font-size:2rem">⚠️</div>
   <div id="error-msg"></div>
   <button id="btn-retry" class="btn btn-start" style="max-width:200px" onclick="location.reload()">Retry</button>
+  <button id="btn-relogin" class="btn btn-start" style="max-width:200px" hidden>ログインし直す</button>
 </div>
 
 <!-- アプリ本体 -->
@@ -582,6 +583,7 @@
       btnUndoFinish:       '完了を取り消す',
       btnPrepare:          '次回の準備',
       btnRetry:            '再試行',
+      btnRelogin:          'ログインし直す',
       startedAt:           '開始時刻',
       finishedAt:          '終了時刻',
       na:                  '—',
@@ -745,6 +747,7 @@
       btnUndoFinish:       'Undo done',
       btnPrepare:          'Next prep',
       btnRetry:            'Retry',
+      btnRelogin:          'Log in again',
       startedAt:           'Started at',
       finishedAt:          'Finished at',
       na:                  '—',
@@ -1287,7 +1290,7 @@
         renderList();
       })
       .catch(function(err) {
-        if (err.isUnauthorized) showError(t('errUnauth'));
+        if (err.isUnauthorized) showUnauthorized();
         else showError(t('errLoad') + (err.message ? ' (' + err.message + ')' : ''));
       });
   }
@@ -1956,7 +1959,7 @@
     }).catch(function(err) {
       delete S.deliverBusyIds[requestId];
       if (err.isUnauthorized) {
-        showError(t('errUnauth'));
+        showUnauthorized();
       } else {
         showSupplyInlineError(requestId, apiErrorMsg(err, ''));
         renderDetail();
@@ -2018,7 +2021,7 @@
     }).catch(function(err) {
       S.skipBusy = false;
       if (err.isUnauthorized) {
-        showError(t('errUnauth'));
+        showUnauthorized();
       } else {
         showSkipFormError(apiErrorMsg(err, ''));
       }
@@ -2177,7 +2180,7 @@
     }).catch(function(err) {
       S.handoverBusy = false;
       if (err.isUnauthorized) {
-        showError(t('errUnauth'));
+        showUnauthorized();
       } else {
         S.handoverSaved = false;
         renderDetail();
@@ -2221,7 +2224,7 @@
       if (afterDoneCallback && fields.status === 'DONE') afterDoneCallback();
     }).catch(function(err) {
       if (err.isUnauthorized) {
-        showError(t('errUnauth'));
+        showUnauthorized();
       } else {
         alert(t('errNetwork') + (err.message ? '\n' + err.message : ''));
         setDetailBusy(false);
@@ -2670,7 +2673,9 @@
   function showError(msg) {
     document.getElementById('error-msg').textContent = msg;
     var retryBtn = document.getElementById('btn-retry');
-    if (retryBtn) retryBtn.textContent = t('btnRetry');
+    if (retryBtn) { retryBtn.textContent = t('btnRetry'); retryBtn.hidden = false; }
+    var reBtn = document.getElementById('btn-relogin');
+    if (reBtn) reBtn.hidden = true;
     document.getElementById('loading-view').hidden = true;
     document.getElementById('error-view').hidden   = false;
     document.getElementById('app').hidden          = true;
@@ -2681,15 +2686,42 @@
     document.getElementById('error-msg').textContent = 'この画面は使えません';
     var retryBtn = document.getElementById('btn-retry');
     if (retryBtn) retryBtn.hidden = true;
+    var reBtn = document.getElementById('btn-relogin');
+    if (reBtn) reBtn.hidden = true;
     document.getElementById('loading-view').hidden = true;
     document.getElementById('error-view').hidden   = false;
     document.getElementById('app').hidden          = true;
+  }
+
+  // ログインの有効期限切れ（unauthorized）。再読み込みでは直らないので Retry は出さず、
+  // 「ログインし直す」ボタンを出す。押すと doRelogin（logout→login、LINE 内は再読み込み）。
+  function showUnauthorized() {
+    document.getElementById('error-msg').textContent = t('errUnauth');
+    var retryBtn = document.getElementById('btn-retry');
+    if (retryBtn) retryBtn.hidden = true;
+    var reBtn = document.getElementById('btn-relogin');
+    if (reBtn) { reBtn.textContent = t('btnRelogin'); reBtn.hidden = false; }
+    document.getElementById('loading-view').hidden = true;
+    document.getElementById('error-view').hidden   = false;
+    document.getElementById('app').hidden          = true;
+  }
+
+  // ログインし直す（pc-admin の doRelogin と同じ）。LINE アプリ内（isInClient）は logout/login が
+  // 使えないので再読み込みで liff.init から入り直す。ボタンからだけ呼び、自動では呼ばない（ループ防止）。
+  function doRelogin() {
+    if (S._reloggingIn) return;
+    S._reloggingIn = true;
+    try { if (typeof liff !== 'undefined' && liff.isInClient && liff.isInClient()) { location.reload(); return; } } catch (_) {}
+    try { liff.logout(); } catch (_) {}
+    try { liff.login(); } catch (_) { S._reloggingIn = false; }
   }
 
   // ── LIFF 初期化 ──────────────────────────────────────────────────────
   // ブラウザ（LIFF あり）のときだけ起動する。Node テストでは走らせない。
   if (typeof document !== 'undefined' && typeof liff !== 'undefined') {
     setLoading(t('loading'));
+    var _reBtn = document.getElementById('btn-relogin');
+    if (_reBtn) _reBtn.addEventListener('click', doRelogin);
     liff.init({ liffId: CFG.CLEANER_LIFF_ID }).then(function() {
       if (!liff.isLoggedIn()) { liff.login(); return; }
       S.idToken  = liff.getIDToken();
