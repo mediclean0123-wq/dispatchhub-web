@@ -14,6 +14,8 @@
   <script src="pc-vehicle.js"></script>
   <script src="pc-sales.js"></script>
   <script src="pc-calendar.js"></script>
+  <script src="pc-cleaning-results.js"></script>
+  <script src="pc-supply-expense.js"></script>
   <script src="pc-assign-rules.js"></script>
   <script src="pc-customer-property.js"></script>
   <script src="pc-assign-car.js"></script>
@@ -677,17 +679,18 @@
         <div class="sidebar-sec-label">日次業務</div>
         <button class="sidebar-btn tab-btn active" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
         <button class="sidebar-btn tab-btn" data-tab="assign"  onclick="switchTab('assign')">アサイン</button>
-        <button class="sidebar-btn tab-btn" data-tab="manual"  onclick="switchTab('manual')">手入力予約</button>
+        <button class="sidebar-btn tab-btn" data-tab="manual"  onclick="switchTab('manual')">予約・対応</button>
         <button class="sidebar-btn tab-btn" data-tab="vehicle" onclick="switchTab('vehicle')">配車</button>
         <button class="sidebar-btn tab-btn" data-tab="calendar" onclick="switchTab('calendar')">カレンダー</button>
         <hr class="sidebar-sep">
         <div class="sidebar-sec-label">管理業務</div>
-        <button class="sidebar-btn tab-btn" data-tab="supply"  onclick="switchTab('supply')">備品<span id="supply-tab-badge" class="tab-badge" hidden></span></button>
         <button class="sidebar-btn tab-btn" data-tab="custprop" onclick="switchTab('custprop')">案件管理</button>
         <button class="sidebar-btn tab-btn" data-tab="staff"   onclick="switchTab('staff')" title="スタッフ・外注管理">スタッフ・外注管理</button>
         <button class="sidebar-btn tab-btn" data-tab="mastercfg" onclick="switchTab('mastercfg')">マスタ設定</button>
         <hr class="sidebar-sep">
         <div class="sidebar-sec-label">請求・分析</div>
+        <button class="sidebar-btn tab-btn" data-tab="cleaningresults" onclick="switchTab('cleaningresults')">清掃実績</button>
+        <button class="sidebar-btn tab-btn" data-tab="supply"  onclick="switchTab('supply')">備品<span id="supply-tab-badge" class="tab-badge" hidden></span></button>
         <button class="sidebar-btn tab-btn" data-tab="sales"    onclick="switchTab('sales')">請求書</button>
       </nav>
 
@@ -747,8 +750,16 @@
           </div>
         </div>
 
-        <!-- 備品パネル -->
+        <!-- 清掃実績パネル（表示専用。PcCleaningResults が mount する） -->
+        <div class="panel" id="panel-cleaningresults" hidden></div>
+
+        <!-- 備品パネル（システム依頼＝SupplyRequest／現地立替＝経費まとめシート の切り替え） -->
         <div class="panel" id="panel-supply" hidden>
+          <div class="cp-subtab-bar" style="display:flex;gap:0.4rem;margin-bottom:0.6rem;">
+            <button class="sub-btn active" id="supply-sub-system" data-supplyview="system" onclick="showSupplyView_('system')">システム依頼</button>
+            <button class="sub-btn" id="supply-sub-expense" data-supplyview="expense" onclick="showSupplyView_('expense')">現地立替</button>
+          </div>
+          <div id="supply-view-system">
           <div class="filter-row">
             <label>状態</label>
             <select id="supply-filter-status">
@@ -784,6 +795,8 @@
             </table>
           </div>
           <div id="supply-empty" class="msg" hidden>該当する備品リクエストがありません</div>
+          </div><!-- /supply-view-system -->
+          <div id="supply-view-expense" hidden></div><!-- 現地立替：PcSupplyExpense が mount -->
         </div>
 
         <!-- 案件管理パネル（物件・顧客・物件の統合 ＋ 物件まわり/請求のマスタ全件表）。 -->
@@ -833,7 +846,7 @@
       <div class="tab-row" id="tab-row-daily">
         <button class="tab-btn" data-tab="summary" onclick="switchTab('summary')">今日の一覧</button>
         <button class="tab-btn" data-tab="assign"  onclick="switchTab('assign')">アサイン</button>
-        <button class="tab-btn" data-tab="manual"  onclick="switchTab('manual')">手入力予約</button>
+        <button class="tab-btn" data-tab="manual"  onclick="switchTab('manual')">予約・対応</button>
         <button class="tab-btn" data-tab="vehicle" onclick="switchTab('vehicle')">配車</button>
       </div>
       <div class="tab-row" id="tab-row-admin" hidden>
@@ -1111,6 +1124,8 @@
     var vehicleMounted = false;
     var salesMounted   = false;
     var calendarMounted = false;
+    var cleaningResultsMounted = false;
+    var supplyExpenseMounted = false;
     var assignRulesMounted = false;
     var custPropMounted = false;
     var custpropSub = 'anken';   // 案件管理のサブタブ（'anken' | 'tables'）
@@ -1137,7 +1152,7 @@
     }
     window.showCustpropSub_ = showCustpropSub_;
     // 売上(sales)・カレンダー(calendar)は視覚的には「分析」区切りだが、グループUIは既存の admin を流用する
-    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', calendar: 'daily', supply: 'admin', custprop: 'admin', staff: 'admin', mastercfg: 'admin', sales: 'admin' };
+    var TAB_GRP = { summary: 'daily', assign: 'daily', manual: 'daily', vehicle: 'daily', calendar: 'daily', cleaningresults: 'admin', supply: 'admin', custprop: 'admin', staff: 'admin', mastercfg: 'admin', sales: 'admin' };
 
     function syncGrpUi(grp) {
       document.querySelectorAll('.grp-btn').forEach(function(btn) {
@@ -1166,6 +1181,7 @@
       });
       document.getElementById('panel-summary').hidden = (tab !== 'summary');
       document.getElementById('panel-supply').hidden  = (tab !== 'supply');
+      document.getElementById('panel-cleaningresults').hidden = (tab !== 'cleaningresults');
       document.getElementById('panel-custprop').hidden = (tab !== 'custprop');
       document.getElementById('panel-staff').hidden   = (tab !== 'staff');
       document.getElementById('panel-mastercfg').hidden = (tab !== 'mastercfg');
@@ -1189,6 +1205,10 @@
       if (tab === 'supply' && !S.supplyLoaded) {
         S.supplyLoaded = true;
         loadSupply();
+      }
+      if (tab === 'cleaningresults' && !cleaningResultsMounted && window.PcCleaningResults) {
+        cleaningResultsMounted = true;
+        window.PcCleaningResults.mount(document.getElementById('panel-cleaningresults'), callApi);
       }
       // 案件管理：サブタブ（案件／マスタ全件表）。物件まわり・請求のマスタ全件表はここに移管。
       if (tab === 'custprop') showCustpropSub_(custpropSub);
@@ -2259,6 +2279,22 @@
         if (!r.ok) return;
         updateSupplyBadge_((r.rows || []).length);
       }).catch(function() {});
+    }
+
+    // ── 備品タブの中の切り替え（システム依頼 / 現地立替）──────────────────
+    function showSupplyView_(view) {
+      var isSys = (view !== 'expense');
+      document.getElementById('supply-view-system').hidden  = !isSys;
+      document.getElementById('supply-view-expense').hidden = isSys;
+      var sb = document.getElementById('supply-sub-system');
+      var eb = document.getElementById('supply-sub-expense');
+      if (sb) sb.classList.toggle('active', isSys);
+      if (eb) eb.classList.toggle('active', !isSys);
+      // 現地立替は初回だけ mount（表示専用。経費まとめシートを読む）。
+      if (!isSys && !supplyExpenseMounted && window.PcSupplyExpense) {
+        supplyExpenseMounted = true;
+        window.PcSupplyExpense.mount(document.getElementById('supply-view-expense'), callApi);
+      }
     }
 
     // ── 備品パネル ───────────────────────────────────────────────────
