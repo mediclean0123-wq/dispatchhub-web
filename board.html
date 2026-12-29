@@ -1330,6 +1330,13 @@
     .tl-carry-list { display: flex; flex-wrap: wrap; gap: 0.25rem; flex: 1 1 0; min-width: 0; }
     .tl-carry-chip { font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: 999px; padding: 0.02rem 0.45rem; background: var(--bg); display: inline-flex; align-items: center; gap: 0.2rem; }
     .tl-carry-none { font-size: var(--fs-xs); color: var(--muted); }
+    /* 車ごとの指示メモ（②）：乗る清掃員と移動タスクの間の入力欄。閉じた行は「メモ」バッジ。 */
+    .tl-sec-memo { align-items: flex-start; }
+    .tl-memo-input { flex: 1 1 100%; min-width: 0; box-sizing: border-box; width: 100%; resize: vertical;
+      border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.4rem; font-family: inherit;
+      font-size: var(--fs-sm); line-height: 1.4; background: var(--card); color: var(--fg); }
+    .tl-car-memo-mark { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 700; color: var(--st-assigned);
+      background: var(--st-assigned-bg); border-radius: 4px; padding: 0 0.3rem; white-space: nowrap; }
     .tl-car .tl-items { padding: 0.1rem 0; }
 .tl-col {
       flex: 0 0 45vw; max-width: 45vw; scroll-snap-align: start;

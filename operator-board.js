@@ -72,6 +72,8 @@
       draftDrivers: {},
       driverBaseline: {},
       carryBaseline:  {},
+      draftNotes:     {},   // { [vehicleId]: text } 車ごとの指示メモの下書き（反映で保存）
+      notesBaseline:  {},   // { [vehicleId]: text } 保存済みの指示メモ
       driverWarnings: [],
       vehicleOps:   [],
       openCars:     {},         // { [vehicleId]: true } 開いている車（折りたたみ。60秒更新でも保つ）
@@ -80,6 +82,8 @@
     };
   }
   var S = freshState_();
+
+  var VEHICLE_NOTES_MAX = 500;   // 車ごとの指示メモの上限文字数（GAS 側 VEHICLE_NOTES_MAX_ と合わせる）
 
   // ── API 層（idToken を毎回付けて POST。Mock は使わない＝常に本番経路）──
   //   差し替えは __test.setApi()（Node テスト）。board/operator は deps で idToken・apiBase を渡す。
@@ -1002,9 +1006,10 @@
     return true;
   }
 
-  function buildDriverChanges_(vids, baseDriver, basePass, draftDriver, draftPass) {
+  function buildDriverChanges_(vids, baseDriver, basePass, draftDriver, draftPass, baseNotes, draftNotes) {
     baseDriver = baseDriver || {}; basePass = basePass || {};
     draftDriver = draftDriver || {}; draftPass = draftPass || {};
+    baseNotes = baseNotes || {}; draftNotes = draftNotes || {};
     var seen = {}, out = [];
     (vids || []).forEach(function (vid) {
       vid = String(vid == null ? '' : vid).trim();
@@ -1020,6 +1025,11 @@
           entry.passengers = (draftPass[vid] || []).map(function (n) { return String(n == null ? '' : n).trim(); }).filter(Boolean);
           changed = true;
         }
+      }
+      // 指示メモ（改行は保つ・trim しない。前後の空白も本文の一部として扱う）。
+      if (Object.prototype.hasOwnProperty.call(draftNotes, vid)) {
+        var nn = String(draftNotes[vid] == null ? '' : draftNotes[vid]);
+        if (nn !== String(baseNotes[vid] == null ? '' : baseNotes[vid])) { entry.notes = nn; changed = true; }
       }
       if (changed) out.push(entry);
     });
@@ -1798,7 +1808,7 @@
   function selectDriver_(vid) { S.editDriver = vid; renderTimeline(S.model); renderDraftBar_(); }
 
   function rebuildVehicleBaseline_() {
-    var dmap = {}, pmap = {};
+    var dmap = {}, pmap = {}, nmap = {};
     ((S.real && S.real.vehicles) || []).forEach(function (v) {
       var id = String(v.vehicleId == null ? '' : v.vehicleId).trim();
       if (!id) return;
@@ -1806,9 +1816,11 @@
       if (pmap[id] == null && Array.isArray(v.passengers)) {
         pmap[id] = v.passengers.map(function (p) { return String(p == null ? '' : p).trim(); }).filter(Boolean);
       }
+      if (nmap[id] == null) nmap[id] = String(v.notes == null ? '' : v.notes);   // 指示メモ（改行は保つ）
     });
     S.driverBaseline = dmap;
     S.carryBaseline = pmap;
+    S.notesBaseline = nmap;
     Object.keys(pmap).forEach(function (vid) {
       if (!Object.prototype.hasOwnProperty.call(S.carry, vid)) S.carry[vid] = pmap[vid].slice();
     });
@@ -1819,17 +1831,25 @@
     return (S.driverBaseline && S.driverBaseline[vid]) || '';
   }
 
+  // 指示メモの実効値（下書きが優先・無ければ保存済み）。
+  function effectiveNotesOf_(vid) {
+    if (S.draftNotes && Object.prototype.hasOwnProperty.call(S.draftNotes, vid)) return S.draftNotes[vid];
+    return (S.notesBaseline && S.notesBaseline[vid]) || '';
+  }
+
   function vehicleVids_() {
     var seen = {}, out = [];
     function add(v) { v = String(v == null ? '' : v).trim(); if (v && !seen[v]) { seen[v] = true; out.push(v); } }
     ((S.model && S.model.timeline) || []).forEach(function (c) { add(c.vehicleId); });
     Object.keys(S.draftDrivers || {}).forEach(add);
     Object.keys(S.carry || {}).forEach(add);
+    Object.keys(S.draftNotes || {}).forEach(add);
     return out;
   }
 
   function currentDriverChanges_() {
-    return buildDriverChanges_(vehicleVids_(), S.driverBaseline, S.carryBaseline, S.draftDrivers, S.carry);
+    return buildDriverChanges_(vehicleVids_(), S.driverBaseline, S.carryBaseline, S.draftDrivers, S.carry,
+      S.notesBaseline, S.draftNotes);
   }
 
   function allVehicleChanges_() {
@@ -1882,7 +1902,20 @@
   }
 
   function vehiclePending_(vid) {
-    return buildDriverChanges_([vid], S.driverBaseline, S.carryBaseline, S.draftDrivers, S.carry).length > 0;
+    return buildDriverChanges_([vid], S.driverBaseline, S.carryBaseline, S.draftDrivers, S.carry,
+      S.notesBaseline, S.draftNotes).length > 0;
+  }
+
+  // 指示メモの下書きを更新する。保存済みと同じに戻したら下書きから消す（＝未反映ではなくなる）。
+  function setVehicleNotes_(vid, text) {
+    vid = String(vid == null ? '' : vid).trim();
+    if (!vid) return;
+    var t = String(text == null ? '' : text).slice(0, VEHICLE_NOTES_MAX);
+    var base = String((S.notesBaseline && S.notesBaseline[vid]) || '');
+    if (t === base) { if (S.draftNotes) delete S.draftNotes[vid]; }
+    else { S.draftNotes[vid] = t; }
+    notifyDraftChange_();   // 未反映の件数バーだけ更新（再描画で入力欄のフォーカスを奪わない）
+    renderDraftBar_();
   }
 
   function openDriverPicker_(col) {
@@ -1947,6 +1980,7 @@
 
     // ── 閉じた1行（タップで開閉）。車名・運転者・出発順・件数。並び順 ▲▼（両端は無効）。 ──
     var head = document.createElement('div');
+    var hasMemo = String(effectiveNotesOf_(vid) || '').trim() !== '';
     head.className = 'tl-car-head';
     head.innerHTML =
       '<span class="tl-car-toggle" aria-hidden="true">' + (open ? '▾' : '▸') + '</span>' +
@@ -1955,6 +1989,7 @@
       (col._depNo ? '<span class="veh-depno" title="出発順">出発' + circledNum_(col._depNo) + '</span>' : '') +
       '<span class="tl-car-driver">' + esc(effDriver || '未定') + '</span>' +
       '<span class="tl-car-count">' + keys.length + '件</span>' +
+      (hasMemo ? '<span class="tl-car-memo-mark" title="指示メモあり">メモ</span>' : '') +
       (pending ? '<span class="veh-unsaved">未反映</span>' : '') +
       '<span class="veh-order">' +
         '<button type="button" class="veh-move veh-move-up" title="上へ（並び順を前に）" aria-label="上へ"' + (idx <= 0 ? ' disabled' : '') + '>▲</button>' +
@@ -2001,6 +2036,20 @@
     carryBtn.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openCarrySheet_(col); });
     carrySec.appendChild(carryBtn);
     body.appendChild(carrySec);
+
+    // (2.5) 指示メモ（日付×車。乗る清掃員と移動タスクの間）。反映で保存。改行OK・上限500字。
+    var memoSec = document.createElement('div');
+    memoSec.className = 'tl-sec tl-sec-memo';
+    var memoLabel = document.createElement('span');
+    memoLabel.className = 'tl-sec-label'; memoLabel.textContent = '指示メモ';
+    var memoTa = document.createElement('textarea');
+    memoTa.className = 'tl-memo-input'; memoTa.setAttribute('maxlength', String(VEHICLE_NOTES_MAX));
+    memoTa.setAttribute('rows', '2'); memoTa.setAttribute('placeholder', 'この車への指示（ドライバー画面に出ます）');
+    memoTa.value = effectiveNotesOf_(vid);
+    memoTa.addEventListener('click', function (e) { e.stopPropagation(); });
+    memoTa.addEventListener('input', function () { setVehicleNotes_(vid, memoTa.value); });
+    memoSec.appendChild(memoLabel); memoSec.appendChild(memoTa);
+    body.appendChild(memoSec);
 
     // (3) 移動タスクの一覧（横幅いっぱい）。× / 挿入の＋ / 番号の並べ替えは従来どおり。
     var list = document.createElement('div');
@@ -2155,7 +2204,7 @@
     $('draft-discard').addEventListener('click', function () {
       if (S.saving) return;
       S.draft = cloneDraft_(S.baseline); S.moveOrigin = {}; clearUndo_();
-      S.draftDrivers = {}; S.carry = {}; S.vehicleOps = []; rebuildVehicleBaseline_();   // 運転者・乗せる人・車の追加外しの下書きも戻す
+      S.draftDrivers = {}; S.carry = {}; S.draftNotes = {}; S.vehicleOps = []; rebuildVehicleBaseline_();   // 運転者・乗せる人・指示メモ・車の追加外しの下書きも戻す
       afterDraftChange_(); toast('下書きを破棄しました');
     });
   }
@@ -2184,7 +2233,7 @@
       S.saving = false;
       if (res && res.ok) {
         S.draft = null; S.baseline = null; S.moveOrigin = {}; clearUndo_();
-        S.draftDrivers = {}; S.carry = {}; S.vehicleOps = []; // 反映できたら運転者・乗せる人・車の追加外しの下書きも消す
+        S.draftDrivers = {}; S.carry = {}; S.draftNotes = {}; S.vehicleOps = []; // 反映できたら運転者・乗せる人・指示メモ・車の追加外しの下書きも消す
         S.driverWarnings = (res.driverChanges && res.driverChanges.warnings) || [];
         toast('反映しました');
         reloadAfterSave_(true);   // 最新を読み直す（未反映が消える）。warnings は renderAll で出す
@@ -2758,7 +2807,7 @@
   // 日付が変わったら②の下書き（移動・運転者・乗せる人・車の追加外し）を作り直す（持ち越さない）。
   function discardDraftForDateChange_() {
     S.draft = null; S.baseline = null; S.moveOrigin = {}; clearUndo_();
-    S.draftDrivers = {}; S.carry = {}; S.driverBaseline = {}; S.carryBaseline = {};
+    S.draftDrivers = {}; S.carry = {}; S.draftNotes = {}; S.driverBaseline = {}; S.carryBaseline = {}; S.notesBaseline = {};
     S.candidates = null; S.driverWarnings = []; S.vehicleOps = []; S.openCars = {};
   }
 
@@ -2925,6 +2974,8 @@
     vehiclePending_: vehiclePending_,
     openDriverPicker_: openDriverPicker_,
     setVehicleDriver_: setVehicleDriver_,
+    setVehicleNotes_: setVehicleNotes_,
+    effectiveNotesOf_: effectiveNotesOf_,
     afterDraftChange_: afterDraftChange_,
     renderCarCard_: renderCarCard_,
     carCleaners_: carCleaners_,

@@ -359,4 +359,61 @@ test('OperatorApi._call：saveOperatorBatch にも idToken が乗る（反映も
   });
 });
 
+// ════════════════════════ 車ごとの指示メモ（VehicleAssignments.Notes） ════════════════════════
+section('\n車ごとの指示メモ（②・日付×車）');
+
+function realWithNotes(notes) {
+  var r = realFixture();
+  r.vehicles = [{ vehicleId: '車A', slot: 'ALL', driver: 'ドライバーA', passengers: [], notes: notes || '' }];
+  return r;
+}
+
+test('描画（開）：指示メモの入力欄が「乗る清掃員」と「移動タスク」の間にある', function () {
+  var reg = installDom(); initBoard(); OB.__test.setApi(fakeApi());
+  OB.setBoard({ real: realWithNotes('鍵は管理室'), candidates: candFixture(), viewDate: '2026-12-11' });
+  OB.toggleCarOpen_('車A');
+  var html = serialize(reg['timeline']);
+  assert.ok(html.indexOf('tl-memo-input') >= 0, 'メモ入力欄がある');
+  var iCarry = html.indexOf('tl-sec-carry'), iMemo = html.indexOf('tl-sec-memo'), iTask = html.indexOf('tl-sec-add');
+  assert.ok(iCarry >= 0 && iMemo > iCarry && iTask > iMemo, '乗る清掃員→指示メモ→＋移動タスクの順');
+});
+
+test('描画（閉）：メモがある車は「メモ」の印、無い車は印なし', function () {
+  var reg = installDom(); initBoard(); OB.__test.setApi(fakeApi());
+  OB.setBoard({ real: realWithNotes('鍵は管理室'), candidates: candFixture(), viewDate: '2026-12-11' });
+  assert.ok(serialize(reg['timeline']).indexOf('tl-car-memo-mark') >= 0, 'メモありは印');
+  var reg2 = installDom(); initBoard(); OB.__test.setApi(fakeApi());
+  OB.setBoard({ real: realWithNotes(''), candidates: candFixture(), viewDate: '2026-12-11' });
+  assert.ok(serialize(reg2['timeline']).indexOf('tl-car-memo-mark') < 0, 'メモなしは印なし');
+});
+
+test('setVehicleNotes_：下書きに入り、反映の driverChanges に notes が乗る', function () {
+  installDom(); initBoard(); OB.__test.setApi(fakeApi());
+  OB.setBoard({ real: realWithNotes(''), candidates: candFixture(), viewDate: '2026-12-11' });
+  OB.setVehicleNotes_('車A', '今日は南口から入る');
+  assert.strictEqual(OB.effectiveNotesOf_('車A'), '今日は南口から入る');
+  var ch = OB.currentDriverChanges_().filter(function (c) { return c.vehicleId === '車A'; })[0];
+  assert.ok(ch && ch.notes === '今日は南口から入る', 'driverChanges に notes が乗る');
+});
+
+test('setVehicleNotes_：保存済みと同じに戻すと未反映ではなくなる', function () {
+  installDom(); initBoard(); OB.__test.setApi(fakeApi());
+  OB.setBoard({ real: realWithNotes('元のメモ'), candidates: candFixture(), viewDate: '2026-12-11' });
+  OB.setVehicleNotes_('車A', '書き換え');
+  OB.setVehicleNotes_('車A', '元のメモ');
+  assert.strictEqual(OB.currentDriverChanges_().length, 0, '元に戻したら変更なし');
+});
+
+test('指示メモは500文字に収める', function () {
+  installDom(); initBoard(); OB.__test.setApi(fakeApi());
+  OB.setBoard({ real: realWithNotes(''), candidates: candFixture(), viewDate: '2026-12-11' });
+  OB.setVehicleNotes_('車A', 'x'.repeat(600));
+  assert.strictEqual(OB.effectiveNotesOf_('車A').length, 500);
+});
+
+test('buildDriverChanges_：運転者変更だけのときは notes を入れない（メモを保持）', function () {
+  var ch = OB.buildDriverChanges_(['車A'], { '車A': '旧' }, {}, { '車A': '新' }, {}, { '車A': 'メモ' }, {});
+  assert.deepStrictEqual(ch, [{ vehicleId: '車A', driver: '新' }], 'driver だけ・notes は含めない');
+});
+
 pending.then(function(){ console.log('\n' + passed + ' tests passed.'); });
