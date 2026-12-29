@@ -602,7 +602,10 @@
     /* 行の縦間隔（row-gap）は札の高さ以上にして、2件の間の札が物件の枠に重ならないようにする。
        列の横間隔（column-gap）は詰める。 */
     .ov-grid { display: grid; gap: 1.9rem 0.3rem; position: relative; z-index: 1; align-items: start; }
-    .ov-cell { display: flex; flex-direction: column; gap: 0.15rem; }
+    /* 枠（.ov-cell/.ov-stop）は線の SVG より前面に。こうすると線は枠の後ろに隠れ、
+       枠の端と端の間（row-gap）だけに見える＝枠を貫通しない。札は z-index:3 でさらに前面。 */
+    .ov-cell { display: flex; flex-direction: column; gap: 0.15rem; position: relative; z-index: 1; }
+    .ov-svg  { z-index: 0; }
     .ov-leg { font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: 999px; padding: 0.02rem 0.35rem; align-self: flex-start; white-space: nowrap; background: var(--card); cursor: pointer; }
     /* ドライバーの札を、清掃員の列の2物件を結ぶ線の真ん中に重ねる（線より上・不透明背景）。 */
     .ov-leg-mid { position: absolute; transform: translate(-50%, -50%); z-index: 3;
@@ -1331,7 +1334,8 @@
       -webkit-overflow-scrolling: touch;
     }
     /* ── 1台＝折りたたみカード（縦積み。閉＝1行、開＝運転者→乗る清掃員→移動タスク→＋移動タスク）── */
-    .tl-car { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    /* flex-shrink:0 → 縦積みの列で高さが足りなくてもカードを縮めない（中身を切らない）。 */
+    .tl-car { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; flex: 0 0 auto; }
     .tl-car.is-editing { border-color: var(--green); }
     .tl-car-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.55rem; cursor: pointer; }
     .tl-car-head:active { background: #e9f8ef; }
@@ -1625,7 +1629,9 @@
   #prep-driver-section .tl-col .veh-head .veh-driver { color: var(--fg); }
   #prep-driver-section .draft-reflect { background: var(--header-bg); border-color: var(--header-bg); color:#fff; }
   #prep-driver-section .car-tabs .tl-init-btn { border-color: var(--accent); color: var(--accent); }
-  #prep-driver-section .timeline { max-height: 70vh; }
+  /* タイムラインに高さの上限は付けない。上限があると縦積みの .tl-car（flex アイテム）が
+     縮み、overflow:hidden のカード下端で「＋移動タスク」や後ろの移動タスクが切れてしまう。
+     カードは中身ぶん縦に伸ばし、入り切らないぶんはページ全体を縦スクロールして最後まで見る。 */
   /* 「（＋移動タスクから入れる）」等の空レーン表示。board には未定義だったので大きく折り返していた。
      operator.html の .lane-empty と同じ大きさ・色にする。 */
   #prep-driver-section .lane-empty,
