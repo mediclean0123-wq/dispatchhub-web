@@ -231,7 +231,8 @@
       -webkit-overflow-scrolling: touch;
     }
     /* ── 1台＝折りたたみカード（縦積み。閉＝1行、開＝運転者→乗る清掃員→移動タスク→＋移動タスク）── */
-    .tl-car { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    /* flex-shrink:0 → 縦積みの列で高さが足りなくてもカードを縮めない（中身を切らない）。 */
+    .tl-car { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; flex: 0 0 auto; }
     .tl-car.is-editing { border-color: var(--green); }
     .tl-car-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.55rem; cursor: pointer; }
     .tl-car-head:active { background: var(--st-done-bg); }

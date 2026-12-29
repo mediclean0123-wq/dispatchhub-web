@@ -889,7 +889,15 @@
       return { left: c.offsetLeft, top: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight,
         cx: c.offsetLeft + c.offsetWidth / 2, cy: c.offsetTop + c.offsetHeight / 2 };
     }
-    function center(st) { var r = rectOf(st); return r ? { x: r.cx, y: r.cy } : null; }
+    // 2つの枠を「枠の端から端へ」つなぐ座標。縦に離れていれば下端→上端（または上端→下端）、
+    // 同じ行なら左端→右端。枠の中心どうしではなく端どうしを結ぶので、線は枠の中を通らず
+    // 枠と枠の間（gap）だけに見える（さらに .ov-svg は枠の後ろに描かれる）。
+    function edgePair(ra, rb) {
+      if (rb.cy > ra.cy + 1) return { x1: ra.cx, y1: ra.top + ra.h, x2: rb.cx, y2: rb.top };
+      if (rb.cy < ra.cy - 1) return { x1: ra.cx, y1: ra.top,        x2: rb.cx, y2: rb.top + rb.h };
+      if (rb.cx >= ra.cx)    return { x1: ra.left + ra.w, y1: ra.cy, x2: rb.left,        y2: rb.cy };
+      return { x1: ra.left, y1: ra.cy, x2: rb.left + rb.w, y2: rb.cy };
+    }
     // 到着先の stop に対応するドライバー区間（出発順の番号・色）。
     function segFor(st) {
       for (var i = 0; i < ov.driverSegments.length; i++) if (ov.driverSegments[i].stop === st) return ov.driverSegments[i];
@@ -934,16 +942,17 @@
         }
       }
       for (var i = 0; i + 1 < col.stops.length; i++) {
-        var a = center(col.stops[i]), b = center(col.stops[i + 1]);
-        if (!a || !b) continue;
+        var ra = rectOf(col.stops[i]), rb = rectOf(col.stops[i + 1]);
+        if (!ra || !rb) continue;
+        var ep = edgePair(ra, rb);   // 枠の端から端（間の gap だけに線が見える）
         var dest = col.stops[i + 1];
         if (dest.inLeg) {
           var seg = segFor(dest);
           var dc = (dest.inLeg.driver ? driverColor_(dest.inLeg.driver) : (seg && seg.color) || '#888');
-          segs += line(a.x, a.y, b.x, b.y, 'ov-line-drv', dest.inLeg.driver || '', dc);
-          pushLabel(dest, (a.x + b.x) / 2, (a.y + b.y) / 2);
+          segs += line(ep.x1, ep.y1, ep.x2, ep.y2, 'ov-line-drv', dest.inLeg.driver || '', dc);
+          pushLabel(dest, (ep.x1 + ep.x2) / 2, (ep.y1 + ep.y2) / 2);
         } else {
-          segs += line(a.x, a.y, b.x, b.y, 'ov-line-col', '', '');
+          segs += line(ep.x1, ep.y1, ep.x2, ep.y2, 'ov-line-col', '', '');
         }
       }
     });
@@ -954,8 +963,11 @@
     Object.keys(byDrv).forEach(function (drv) {
       var list = byDrv[drv];
       for (var i = 0; i + 1 < list.length; i++) {
-        var a = center(list[i].stop), b = center(list[i + 1].stop);
-        if (a && b) segs += line(a.x, a.y, b.x, b.y, 'ov-line-cross', drv, list[i].color || '#888');
+        var ra = rectOf(list[i].stop), rb = rectOf(list[i + 1].stop);
+        if (ra && rb) {
+          var ep = edgePair(ra, rb);  // 端から端。途中の物件は .ov-svg が後ろなので枠に隠れる。
+          segs += line(ep.x1, ep.y1, ep.x2, ep.y2, 'ov-line-cross', drv, list[i].color || '#888');
+        }
       }
     });
 
