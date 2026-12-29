@@ -65,6 +65,7 @@
       driverName:  slot.driver || '',
       passengers:  slot.passengers || [],
       areaCode:    slot.areaCode || '',
+      notes:       slot.notes || '',   // 車ごとの指示メモ（車の一番上に出す・改行を保つ）
       stops: route.map(function (s) {
         return { seq: s.stopSeq, propertyName: s.propertyName,
                  cleaner: s.cleaner || '', isLinenCutoff: s.isLinenCutoff === true };
@@ -181,8 +182,11 @@
   function slotHtml_(sv) {
     var head = '<div class="drv-slot__head' + (sv.isDriver ? ' is-driver' : '') + '">' +
       esc_(slotHeadText_(sv)) + '</div>';
+    // 車ごとの指示メモ（車の一番上。改行を保つ＝drv-memo は white-space:pre-wrap）。
+    var memo = String(sv.notes || '').trim()
+      ? '<div class="drv-memo">' + esc_(sv.notes) + '</div>' : '';
     if (!sv.isDriver) {
-      return '<section class="u-card drv-slot"><div class="u-card__body">' + head +
+      return '<section class="u-card drv-slot"><div class="u-card__body">' + head + memo +
         '<div class="drv-meta">同乗（運転者：' + esc_(sv.driverName || '-') + '）</div></div></section>';
     }
     var meta =
@@ -203,7 +207,7 @@
     var linen = sv.stops.length
       ? '<div class="drv-linen">積むリネン：停車' + sv.linenCount + '件ぶん（区切りまで）</div>' : '';
 
-    return '<section class="u-card drv-slot"><div class="u-card__body">' + head + meta +
+    return '<section class="u-card drv-slot"><div class="u-card__body">' + head + memo + meta +
       '<div class="drv-stops-title">' + ROUTE_TITLE + '</div>' + stops + linen + '</div></section>';
   }
 

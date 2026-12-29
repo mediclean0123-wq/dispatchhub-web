@@ -84,18 +84,16 @@ test('▲▼（.casg-actions .reorder-btn）は小さめ・ただし指で押せ
 // ── (2) 移動タスクのレーン高さ ─────────────────────────────────────
 console.log('\n移動タスク：列は中身ぶん縦に伸ばし、ページで縦スクロール。横（車切替）は従来どおり');
 
-test('横スクロール（車の切り替え）は従来どおり：.timeline は row・nowrap・overflow-x:auto', function () {
+// 2026-12-29：車は縦積み（1台1行の折りたたみ）に変更。横スクロールはやめた。
+test('.timeline は縦積み＝flex-direction: column（横スクロールしない）', function () {
   var body = ruleBody('\\.timeline');
-  assert.ok(/flex-direction:\s*row/.test(body), '列は横並び');
-  assert.ok(/flex-wrap:\s*nowrap/.test(body), '折り返さない');
-  assert.ok(/overflow-x:\s*auto/.test(body), '横スクロール');
-  assert.ok(/scroll-snap-type:\s*x\s+proximity/.test(body), '車ごとのスナップは残す');
+  assert.ok(/flex-direction:\s*column/.test(body), '縦積み（column）');
+  assert.ok(!/flex-direction:\s*row/.test(body), '横並び（row）ではない');
 });
 
-test('.timeline は縦を切らない（overflow-y:hidden を外す＝列が縦に伸びる）', function () {
+test('.timeline は縦を切らない（overflow-y:hidden を付けない＝ページで縦スクロール）', function () {
   var body = ruleBody('\\.timeline');
-  assert.ok(!/overflow-y:\s*hidden/.test(body), 'overflow-y:hidden を外した（1画面で頭打ちにしない）');
-  assert.ok(/align-items:\s*flex-start/.test(body), '列は上そろえ（短い車の列を無駄に引き伸ばさない）');
+  assert.ok(!/overflow-y:\s*hidden/.test(body), 'overflow-y:hidden を付けない（1画面で頭打ちにしない）');
 });
 
 test('.tl-col は列の中で縦スクロールせず、中身ぶん縦に伸びる', function () {

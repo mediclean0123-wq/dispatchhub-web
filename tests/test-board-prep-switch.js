@@ -124,15 +124,15 @@ test('今すぐ反映/順番（order-mode-bar・order-mode-panel）は②（prep
   assert.ok(two.indexOf('id="order-mode-panel"') < 0, '②に順番を決めるパネルは無い');
 });
 
-test('②の中身：説明文（閉じた折りたたみ）→ 前日から初期値（car-tabs）→ 車の列（timeline）', function () {
+test('②の中身：car-tabs（＋タイムズ）→ 車の列（timeline）。使い方・前日から初期値は出さない（2026-12-29）', function () {
   const g2 = PANEL.indexOf('id="prep-driver-section"');
   const two = PANEL.slice(g2);
-  // 折りたたみ＝<details>。最初は閉じる＝open 属性を付けない。「使い方」で開く。
-  assert.ok(/<details[^>]*id="step2-hint"/.test(two), '説明文は <details> の折りたたみ');
-  assert.ok(!/<details[^>]*id="step2-hint"[^>]*\bopen\b/.test(two), '最初は閉じている（open なし）');
-  assert.ok(two.indexOf('使い方') >= 0, '「使い方」の summary がある');
-  assert.ok(two.indexOf('id="step2-hint"') < two.indexOf('id="car-tabs"') &&
-            two.indexOf('id="car-tabs"') < two.indexOf('id="timeline"'), '②の中の順番');
+  // 「使い方」の折りたたみ（step2-hint）は画面から外した。
+  assert.ok(two.indexOf('id="step2-hint"') < 0, '使い方（step2-hint）は無い');
+  assert.ok(two.indexOf('使い方') < 0, '「使い方」の文言も無い');
+  // ＋タイムズは car-tabs の中（JS で描く）。並びは car-tabs → timeline。
+  assert.ok(two.indexOf('id="car-tabs"') >= 0 && two.indexOf('id="timeline"') >= 0, 'car-tabs と timeline がある');
+  assert.ok(two.indexOf('id="car-tabs"') < two.indexOf('id="timeline"'), '②の中の順番（car-tabs → timeline）');
 });
 
 // ════════════════════ A2. 手入力予約・部屋番号・今すぐ反映は進捗確認タブへ移った ════════════════════

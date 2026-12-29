@@ -32,27 +32,18 @@ function ruleBody(selectorRegexSrc) {
 
 console.log('\nT1-A：ドライバー別テーブルの CSS 契約');
 
-test('.timeline は（スマホでも）横並び＝flex-direction: row・横スクロール', function () {
+// 2026-12-29：車は横並び（横スクロール）をやめ、縦に積む（1台1行の折りたたみ）新レイアウトに変更。
+test('.timeline は縦積み＝flex-direction: column（横スクロールしない）', function () {
   var body = ruleBody('\\.timeline');
-  assert.ok(/flex-direction:\s*row/.test(body), 'flex-direction: row');
-  assert.ok(/overflow-x:\s*auto/.test(body), 'overflow-x: auto（横スクロール）');
-  assert.ok(/flex-wrap:\s*nowrap/.test(body), '列は折り返さない');
+  assert.ok(/flex-direction:\s*column/.test(body), 'flex-direction: column（縦積み）');
+  assert.ok(!/flex-direction:\s*row/.test(body), '横並び（row）ではない');
 });
 
-test('.timeline は横スクロールのスナップ＋iOS 慣性スクロール', function () {
-  var body = ruleBody('\\.timeline');
-  assert.ok(/scroll-snap-type:\s*x\s+proximity/.test(body), 'scroll-snap-type: x proximity');
-  assert.ok(/-webkit-overflow-scrolling:\s*touch/.test(body), '慣性スクロール');
-});
-
-test('.tl-col は 1画面に約2人分（45vw）・列ごとにスナップ・縦は中身ぶん伸びる（列内スクロールはしない）', function () {
-  var body = ruleBody('\\.tl-col');
-  assert.ok(/flex:\s*0\s+0\s+45vw/.test(body), '列幅 45vw（約2人分）');
-  assert.ok(/scroll-snap-align:\s*start/.test(body), 'scroll-snap-align: start');
-  // operator-layout-tune：列の中で縦スクロールを切り、中身ぶん縦に伸ばす
-  // （移動タスクが多い車は、入り切らないぶんをページ全体の縦スクロールで見る）。
-  assert.ok(!/overflow:\s*hidden\s+auto/.test(body) && !/overflow-y:\s*auto/.test(body),
-    '列の中では縦スクロールしない（中身ぶん伸ばしてページで見る）');
+test('1台＝折りたたみカード .tl-car がある（閉＝1行・開でタスク）', function () {
+  var body = ruleBody('\\.tl-car');
+  assert.ok(body, '.tl-car のルールがある');
+  var head = ruleBody('\\.tl-car-head');
+  assert.ok(head && /cursor:\s*pointer/.test(head), '閉じた行はタップできる（cursor:pointer）');
 });
 
 test('ドライバー名バーは列の中で上に固定（sticky top:0）＝縦スクロールでも誰の列か分かる', function () {

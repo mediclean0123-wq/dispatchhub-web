@@ -324,13 +324,15 @@
       color: #fff; font-weight: bold;
     }
     .prog-section { margin-bottom: 0.75rem; }
+    /* スタッフ別の見出しは、エリア別の「墨田①」（.prog-area-header）と同じ塗りの見た目にそろえる
+       （2026-12-29 の決定）。件数（残りN件）は右側に小さく残す。 */
     .prog-section-header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0.35rem 0; margin-bottom: 0.4rem; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      padding: 0.3rem 0.65rem; margin-bottom: 0.4rem; background: #e8eaf6;
     }
-    .prog-section-title { font-size: var(--fs-sm); font-weight: bold; color: var(--muted); }
-    .prog-section-remain { font-size: var(--fs-xs); color: var(--muted); }
-    .prog-section-problem .prog-section-header { border-bottom-color: #e57373; }
+    .prog-section-title { font-size: var(--fs-sm); font-weight: bold; color: #555; }
+    .prog-section-remain { font-size: var(--fs-xs); color: var(--muted); font-weight: normal; }
+    .prog-section-problem .prog-section-header { border-left: 3px solid #e57373; }
     .prog-section-problem .prog-section-title  { color: #c62828; }
     .prog-row-problem { background: #fde8e8 !important; border-color: #ef9a9a !important; }
     .prog-row-problem .sched-prop-name { color: #c62828; }
@@ -540,6 +542,8 @@
       padding: 0.3rem 0.75rem; font-size: var(--fs-sm); font-weight: bold;
       color: #555; background: #e8eaf6; border-bottom: 1px solid var(--border);
     }
+    /* スタッフ別見出しをエリア別「墨田①」と同じ塗りにそろえる（下線は出さない。2026-12-29）。 */
+    .sched-staff-label.prog-section-header { border-bottom: 0; padding: 0.3rem 0.65rem; }
     .sched-area-inline {
       font-size: var(--fs-xs); color: var(--muted); background: var(--bg);
       border: 1px solid var(--border); border-radius: 4px;
@@ -593,10 +597,16 @@
     .ov-scroll { display: inline-block; min-width: 100%; }
     .ov-names { display: grid; gap: 0.3rem; position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 0.3rem; }
     .ov-name { font-size: var(--fs-sm); font-weight: bold; text-align: center; padding: 0.2rem; border-bottom: 2px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ov-body { position: relative; }
-    .ov-grid { display: grid; gap: 0.3rem; position: relative; z-index: 1; align-items: start; }
+    /* 先頭の行き先の上に、見出しとの間でドライバーの札が入る余白をとる。 */
+    .ov-body { position: relative; padding-top: 2rem; }
+    /* 行の縦間隔（row-gap）は札の高さ以上にして、2件の間の札が物件の枠に重ならないようにする。
+       列の横間隔（column-gap）は詰める。 */
+    .ov-grid { display: grid; gap: 1.9rem 0.3rem; position: relative; z-index: 1; align-items: start; }
     .ov-cell { display: flex; flex-direction: column; gap: 0.15rem; }
     .ov-leg { font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: 999px; padding: 0.02rem 0.35rem; align-self: flex-start; white-space: nowrap; background: var(--card); cursor: pointer; }
+    /* ドライバーの札を、清掃員の列の2物件を結ぶ線の真ん中に重ねる（線より上・不透明背景）。 */
+    .ov-leg-mid { position: absolute; transform: translate(-50%, -50%); z-index: 3;
+      background: var(--card); box-shadow: 0 0 0 2px var(--card); }
     .ov-leg-num { font-weight: bold; margin-right: 0.15rem; }
     .ov-stop { font-size: var(--fs-sm); border: 1px solid var(--border); border-radius: 6px; padding: 0.25rem 0.4rem; background: var(--card); overflow: hidden; display: flex; align-items: center; }
     .ov-stop-in { border-color: var(--accent); }
@@ -606,7 +616,10 @@
     .ov-mark-doing { color: var(--accent); }
     .ov-mark-arrived { color: var(--muted); }
     .ov-line-col { stroke: var(--border); stroke-width: 2; }
+    /* 清掃員の列の区間（移動あり）＝ドライバー色で濃く。 */
     .ov-line-drv { stroke-width: 3; fill: none; }
+    /* 車の動き（列をまたぐ線）＝補助線として細い破線で残す（札と重なっても邪魔にならない）。 */
+    .ov-line-cross { stroke-width: 1.5; fill: none; stroke-dasharray: 3 3; opacity: 0.55; }
     .ov-dim { opacity: 0.25; }
     .run-now-popup-card {
       position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%);
@@ -1176,7 +1189,7 @@
     .busy-day-line { font-size: var(--fs-sm); line-height: 1.6; }
     .busy-day-line .busy-day-strong { font-weight: bold; font-size: var(--fs); }
     .busy-day-roster-row { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0.28rem 0; }
-    .busy-day-roster-label { flex: 0 0 4.2em; font-size: var(--fs-xs); color: var(--muted); padding-top: 0.15rem; }
+    .busy-day-roster-label { flex: 0 0 5em; font-size: var(--fs-xs); color: var(--muted); padding-top: 0.15rem; white-space: nowrap; }
     .busy-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; flex: 1; }
     .busy-chip {
       display: inline-block; border: 1px solid var(--border); border-radius: 12px;
@@ -1199,6 +1212,12 @@
     .busy-week-date.busy-date-sun { color: #c0392b; }
     .busy-day-details { padding: 0.4rem 0.6rem; }
     .busy-day-details .busy-day-line { font-size: var(--fs-xs); }
+    /* 過ぎた日は、ごく薄くグレーアウトして表示する（件数は推測で埋めない）。 */
+    tr.busy-past > td { opacity: 0.4; }
+    .busy-week-card.busy-past { opacity: 0.45; }
+    #busy-day-view.busy-past .busy-day-card { opacity: 0.5; }
+    .busy-day-note { font-size: var(--fs-xs); color: var(--muted); background: #f5f5f5;
+      border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.5rem; margin-bottom: 0.5rem; }
     .busy-summary-row td { font-weight: bold; background: #e8eaf6 !important; }
     .busy-summary-row .busy-date-cell { background: #e8eaf6 !important; cursor: default; }
 
@@ -1289,12 +1308,36 @@
        幅はすべてドライバー列に使う。
        横スクロールはこのコンテナだけ・縦スクロールは各列の中だけ（縦横の競合を避ける）。
        列の高さは画面下まで（fitTimelineHeight_）。 */
+    /* 車は縦に積む（1台1行の折りたたみ）。横並び（横スクロール）はやめた（2026-12-29）。 */
     .timeline {
-      padding: 0.6rem; display: flex; flex-direction: row; flex-wrap: nowrap;
-      align-items: stretch; gap: 0.6rem;
-      overflow-x: auto; overflow-y: hidden;
-      scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+      padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem;
+      -webkit-overflow-scrolling: touch;
     }
+    /* ── 1台＝折りたたみカード（縦積み。閉＝1行、開＝運転者→乗る清掃員→移動タスク→＋移動タスク）── */
+    .tl-car { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .tl-car.is-editing { border-color: var(--green); }
+    .tl-car-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.55rem; cursor: pointer; }
+    .tl-car-head:active { background: #e9f8ef; }
+    .tl-car-toggle { flex: 0 0 1em; font-size: var(--fs-sm); color: var(--muted); }
+    .tl-car .veh-name { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 0.25rem; font-size: var(--fs-sm); overflow: hidden; }
+    .tl-car .veh-name-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tl-car .veh-id { flex: 0 0 auto; white-space: nowrap; }
+    .tl-car-driver { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: 700; max-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tl-car-count { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+    .tl-car-body { padding: 0.1rem 0.55rem 0.55rem; border-top: 1px solid var(--border); }
+    .tl-sec { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0; }
+    .tl-sec-label { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--muted); min-width: 4.8em; }
+    .tl-carry-list { display: flex; flex-wrap: wrap; gap: 0.25rem; flex: 1 1 0; min-width: 0; }
+    .tl-carry-chip { font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: 999px; padding: 0.02rem 0.45rem; background: var(--bg); display: inline-flex; align-items: center; gap: 0.2rem; }
+    .tl-carry-none { font-size: var(--fs-xs); color: var(--muted); }
+    /* 車ごとの指示メモ（②）：乗る清掃員と移動タスクの間の入力欄。閉じた行は「メモ」バッジ。 */
+    .tl-sec-memo { align-items: flex-start; }
+    .tl-memo-input { flex: 1 1 100%; min-width: 0; box-sizing: border-box; width: 100%; resize: vertical;
+      border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.4rem; font-family: inherit;
+      font-size: var(--fs-sm); line-height: 1.4; background: var(--card); color: var(--fg); }
+    .tl-car-memo-mark { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 700; color: var(--st-assigned);
+      background: var(--st-assigned-bg); border-radius: 4px; padding: 0 0.3rem; white-space: nowrap; }
+    .tl-car .tl-items { padding: 0.1rem 0; }
 .tl-col {
       flex: 0 0 45vw; max-width: 45vw; scroll-snap-align: start;
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
@@ -1532,7 +1575,10 @@
   /* 準備タブの切り替え（①清掃員アサイン／②ドライバー・移動）は共通部品 u-seg に寄せる。
      見た目は shared-ui.css の .u-seg／.u-seg__btn（選択中が緑）に任せ、ここでは全幅と未反映の印だけ足す。 */
   .prep-mode-switch { display: flex; margin: 2px 0; }
-  .prep-mode-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; font-weight: 700; }
+  /* 390px でも「① 清掃員アサイン／② ドライバー・移動／③ 全体予定」が途中で折り返さないように、
+     余白と文字を詰めて1行に収める（u-seg の既定より小さめ）。 */
+  .prep-mode-btn { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center;
+    gap: 0.2rem; font-weight: 700; white-space: nowrap; padding: 0 5px; font-size: var(--fs-xs); }
   /* ②に未反映の下書きがあるときの印（①に切り替えても残す）。状態色（問題＝赤）に揃える。 */
   .prep-mode-flag { font-size: var(--fs-xs); font-weight: 700; color: #fff; background: var(--st-problem); border-radius: 999px; padding: 0.05rem 0.4rem; white-space: nowrap; }
   .prep-mode-btn.is-active .prep-mode-flag { background: #fff; color: var(--st-problem); }
@@ -1721,14 +1767,10 @@
       </div>
 
       <!-- ② ドライバー・移動：オペレーター②と同じ共通モジュール（operator-board.js）をマウント。
-           説明文（折りたたみ・最初は閉じる）→ 前日から初期値（car-tabs 内）→ 車の列（timeline）。
-           読み込みは②を初めて開いたときだけ（S.driverSectionLoaded）。①を選ぶと隠すが下書きは残す。
-           保存（反映）は operator と同じ saveOperatorBatch 経路・同じ確認。新しい LINE 通知は作らない。 -->
+           車の列（timeline）。読み込みは②を初めて開いたときだけ（S.driverSectionLoaded）。①を選ぶと隠すが下書きは残す。
+           保存（反映）は operator と同じ saveOperatorBatch 経路・同じ確認。新しい LINE 通知は作らない。
+           「使い方」「前日から初期値」は画面から外した（2026-12-29）。＋タイムズは残す。 -->
       <div id="prep-driver-section" class="prep-driver-section" hidden>
-        <details class="step2-hint u-collapse" id="step2-hint">
-          <summary class="step2-hint-summary">使い方</summary>
-          <div class="step2-hint-body u-collapse__body">車は<b>左から出発順</b>（倉庫でリネン搬入してから出発する順）。見出しの<b>出発①②③</b>がその順で、<b>◀ ▶</b>で並び順を変えられます。車の見出しの<b>運転者名をタップ</b>で運転者を変更、<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動を足し、番号で並べ替えて<b>反映</b>します。</div>
-        </details>
         <div class="car-tabs" id="car-tabs"></div>
         <div class="vehicle-ops-bar" id="vehicle-ops-bar" hidden></div>
         <div class="draft-bar" id="draft-bar" hidden></div>
@@ -2367,13 +2409,14 @@
       var toDate   = ym + '-' + String(busyMonthLastDay(ym)).padStart(2, '0');
       var jobs = [];
       if (!S.busyData[ym]) {
-        jobs.push(callApi({ action: 'getBusyStats', fromDate: fromDate, toDate: toDate }).then(function(r) {
+        // 先の予定だけ includeHistory：過ぎた日も実数で出す（CleanSchedule＋ReservationHistory を合わせて読む）。
+        jobs.push(callApi({ action: 'getBusyStats', fromDate: fromDate, toDate: toDate, includeHistory: true }).then(function(r) {
           if (r && r.ok) S.busyData[ym] = { items: r.items, summary: r.summary };
         }).catch(function() {}));
       }
       if (!S.busyLoadedMonths[ym]) {
         jobs.push(Promise.all([
-          callApi({ action: 'getScheduleRange', fromDate: fromDate, toDate: toDate }).catch(function() { return { ok: false }; }),
+          callApi({ action: 'getScheduleRange', fromDate: fromDate, toDate: toDate, includeHistory: true }).catch(function() { return { ok: false }; }),
           callApi({ action: 'getAbsence',       fromDate: fromDate, toDate: toDate }).catch(function() { return { ok: false }; })
         ]).then(function(res) {
           var sr = res[0], ab = res[1];
@@ -2510,8 +2553,14 @@
       var counts = S.busyAssignByDate[date] || { assigned: 0, unassigned: 0 };
       var roster = busyRosterFor_(date);
       var gH = busyGroupHeaders_();
+      var past = date < today();
+      var view = document.getElementById('busy-day-view');
+      view.classList.toggle('busy-past', past);
 
       var html = '';
+      if (past) {
+        html += '<div class="busy-day-note">過ぎた日です（実績からの参考表示）。</div>';
+      }
       html += '<div class="busy-day-card">';
       html += '<div class="busy-day-sec-title">清掃予定</div>';
       if (item) {
@@ -2555,14 +2604,16 @@
     function renderBusyWeek_() {
       var days = BoardFuture.weekDays_(S.busyWeekStart);
       var gH = busyGroupHeaders_();
+      var td = today();
       var html = '';
       days.forEach(function(date) {
         var item = busyItemFor_(date);
+        var past = date < td;
         var counts = S.busyAssignByDate[date] || { assigned: 0, unassigned: 0 };
         var pc = BoardFuture.personCounts_(busyRosterFor_(date));
         var dl = BoardFuture.dayLabel_(date);
         var dateCls = 'busy-week-date' + (dl.dowIdx === 0 ? ' busy-date-sun' : dl.dowIdx === 6 ? ' busy-date-sat' : '');
-        html += '<div class="busy-week-card" data-busy-date="' + esc(date) + '">';
+        html += '<div class="busy-week-card' + (past ? ' busy-past' : '') + '" data-busy-date="' + esc(date) + '">';
         html += '<div class="busy-week-head"><span class="' + dateCls + '">' + esc(dl.md) + '(' + esc(dl.dow) + ')</span>' +
                 '<span class="busy-week-assign">済' + counts.assigned + ' / 未' + counts.unassigned + '</span></div>';
         if (item) {
@@ -2599,24 +2650,30 @@
       document.getElementById('busy-th-g7').textContent    = busyGroupHeader('g7');
       document.getElementById('busy-th-g8').textContent    = busyGroupHeader('g8');
 
+      // 過ぎた日も実数で表示し、ごく薄くグレーアウト（busy-past）。過去分は getBusyStats の
+      // includeHistory で ReservationHistory を合わせて読んでいる（実数。推測では埋めない）。
+      var td = today();
       var sumAssigned = 0, sumUnassigned = 0;
       var html = '';
       data.items.forEach(function(item) {
-        var parts = item.date.split('-');
+        var date = item.date;
+        var past = date < td;
+        var parts = date.split('-');
         var dow = new Date(Number(parts[0]), Number(parts[1])-1, Number(parts[2])).getDay();
         var dateCls = 'busy-date-cell' + (dow === 0 ? ' busy-date-sun' : dow === 6 ? ' busy-date-sat' : '');
-        var dateStr  = busyFmtDate(item.date);
+        var dateStr = busyFmtDate(date);
         var hoursDisp = item.cleanHoursTotal > 0 ? item.cleanHoursTotal + 'h' : '-';
         if (item.unregistered > 0) hoursDisp += '<span class="busy-unrg-mark">＊</span>';
-        var tc  = busyCellCls(item.total,            'total');
-        var sc  = busyCellCls(item.sameDayIn,        'sameDayIn');
-        var nc  = busyCellCls(item.notIn,            'notIn');
-        var g7c = busyCellCls(item.byArea.g7,        'g7');
-        var hc  = busyCellCls(item.cleanHoursTotal,  'hours');
-        var ac  = S.busyAssignByDate[item.date] || { assigned: 0, unassigned: 0 };
+        // 過去は色の基準（赤・黄）を当てない（グレーアウトのみ）。
+        var tc  = past ? '' : busyCellCls(item.total,           'total');
+        var sc  = past ? '' : busyCellCls(item.sameDayIn,       'sameDayIn');
+        var nc  = past ? '' : busyCellCls(item.notIn,           'notIn');
+        var g7c = past ? '' : busyCellCls(item.byArea.g7,       'g7');
+        var hc  = past ? '' : busyCellCls(item.cleanHoursTotal, 'hours');
+        var ac  = S.busyAssignByDate[date] || { assigned: 0, unassigned: 0 };
         sumAssigned += ac.assigned; sumUnassigned += ac.unassigned;
-        html += '<tr>';
-        html += '<td class="' + dateCls + '" data-busy-date="' + esc(item.date) + '">' + esc(dateStr) + '</td>';
+        html += '<tr' + (past ? ' class="busy-past"' : '') + '>';
+        html += '<td class="' + dateCls + '" data-busy-date="' + esc(date) + '">' + esc(dateStr) + '</td>';
         html += '<td' + (tc  ? ' class="' + tc  + '"' : '') + '>' + item.total         + '</td>';
         html += '<td' + (sc  ? ' class="' + sc  + '"' : '') + '>' + item.sameDayIn     + '</td>';
         html += '<td' + (nc  ? ' class="' + nc  + '"' : '') + '>' + item.notIn         + '</td>';

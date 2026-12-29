@@ -71,39 +71,27 @@ async function setupRoutes(page) {
     // 既定は①清掃員レーン。ドライバー列は②（車・ドライバー）レーンにあるので切り替える。
     await page.locator('.step[data-step="2"]').click();
 
-    // モック描画後に列が出る。出なければ失敗。
-    await page.locator('.tl-col').first().waitFor({ state: 'visible', timeout: 5000 });
+    // 2026-12-29：車は横並び（45vw・約2列）をやめ、縦積み（1台1行の折りたたみカード .tl-car）に変更。
+    // 390px では各カードが横幅いっぱいで、縦に積まれていることを確かめる。
+    await page.locator('.tl-car').first().waitFor({ state: 'visible', timeout: 5000 });
 
-    const data = await page.evaluate((vw) => {
-      const cols = Array.prototype.slice.call(document.querySelectorAll('.tl-col'));
-      const TOL = 1; // 端数のゆらぎ
-      let full = 0, partial = 0;
-      cols.forEach(c => {
-        const r = c.getBoundingClientRect();
-        const visibleOnScreen = r.left < vw - TOL && r.right > TOL;
-        if (!visibleOnScreen) return;
-        partial++;
-        if (r.left >= -TOL && r.right <= vw + TOL) full++;
-      });
-      const firstW = cols.length ? cols[0].getBoundingClientRect().width : 0;
-      return { total: cols.length, full: full, partial: partial, firstW: firstW };
-    }, VW);
+    const data = await page.evaluate(() => {
+      const cars = Array.prototype.slice.call(document.querySelectorAll('.tl-car'));
+      const rects = cars.map(c => c.getBoundingClientRect());
+      const firstW = rects.length ? rects[0].width : 0;
+      // 縦積み：2台目は1台目より下にある（top が大きい）。
+      const stacked = rects.length >= 2 ? (rects[1].top > rects[0].top) : true;
+      return { total: cars.length, firstW: firstW, stacked: stacked };
+    });
 
-    check('ドライバー列が3つ以上描画されている（測定が成り立つ）', data.total >= 3,
-      '列数=' + data.total);
+    check('車のカードが2台以上描画されている（測定が成り立つ）', data.total >= 2, '台数=' + data.total);
 
-    // 1列の幅は画面幅の約45%（＝2列でちょうど画面いっぱい）。40vw（2.5列）に戻っていないこと。
+    // 1台のカードは横幅いっぱい（画面幅の85%以上）。45vw の横並びに戻っていないこと。
     const ratio = data.firstW / VW;
-    check('1列の幅が画面幅の約45%（0.43〜0.47）＝約2人分', ratio >= 0.43 && ratio <= 0.47,
+    check('1台のカードは横幅いっぱい（画面幅の85%以上）', ratio >= 0.85,
       '幅=' + Math.round(data.firstW) + 'px (' + Math.round(ratio * 100) + '%)');
 
-    // 画面に「ちょうど2列」が全部収まる（3列目は全部は収まらない＝約2人分）。
-    check('画面に全部収まるドライバー列は2つ', data.full === 2,
-      '全部収まる=' + data.full + ' / 一部でも見える=' + data.partial);
-
-    // 一部でも見える列は2〜3（3列目が少しのぞく程度は可。4列目までは見えない）。
-    check('一部でも見える列は2〜3（2.5人分のように広く見えない）',
-      data.partial >= 2 && data.partial <= 3, '一部でも見える=' + data.partial);
+    check('車は縦に積まれている（2台目は1台目の下）', data.stacked, '縦積み=' + data.stacked);
 
   } catch (e) {
     console.error('  ✗ 例外: ' + (e && e.stack ? e.stack : e));

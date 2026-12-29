@@ -225,12 +225,36 @@
        列が中身ぶん縦に伸び、入り切らないぶんはページ全体を縦スクロールして見る（1画面ぶんの
        高さでは足りないため）。fitTimelineHeight_ は最低でも画面の高さぶんを確保する下限
        （minHeight）だけを与え、それ以上は中身ぶん伸ばす。 */
+    /* 車は縦に積む（1台1行の折りたたみ）。横並び（横スクロール）はやめた（2026-12-29）。 */
     .timeline {
-      padding: 0.6rem; display: flex; flex-direction: row; flex-wrap: nowrap;
-      align-items: flex-start; gap: 0.6rem;
-      overflow-x: auto;
-      scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+      padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem;
+      -webkit-overflow-scrolling: touch;
     }
+    /* ── 1台＝折りたたみカード（縦積み。閉＝1行、開＝運転者→乗る清掃員→移動タスク→＋移動タスク）── */
+    .tl-car { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .tl-car.is-editing { border-color: var(--green); }
+    .tl-car-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.55rem; cursor: pointer; }
+    .tl-car-head:active { background: var(--st-done-bg); }
+    .tl-car-toggle { flex: 0 0 1em; font-size: var(--fs-sm); color: var(--muted); }
+    .tl-car .veh-name { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 0.25rem; font-size: var(--fs-sm); overflow: hidden; }
+    .tl-car .veh-name-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tl-car .veh-id { flex: 0 0 auto; white-space: nowrap; }
+    .tl-car-driver { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: 700; max-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tl-car-count { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+    .tl-car-body { padding: 0.1rem 0.55rem 0.55rem; border-top: 1px solid var(--border); }
+    .tl-sec { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0; }
+    .tl-sec-label { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--muted); min-width: 4.8em; }
+    .tl-carry-list { display: flex; flex-wrap: wrap; gap: 0.25rem; flex: 1 1 0; min-width: 0; }
+    .tl-carry-chip { font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: 999px; padding: 0.02rem 0.45rem; background: var(--bg); display: inline-flex; align-items: center; gap: 0.2rem; }
+    .tl-carry-none { font-size: var(--fs-xs); color: var(--muted); }
+    /* 車ごとの指示メモ（②）：乗る清掃員と移動タスクの間の入力欄。閉じた行は「メモ」バッジ。 */
+    .tl-sec-memo { align-items: flex-start; }
+    .tl-memo-input { flex: 1 1 100%; min-width: 0; box-sizing: border-box; width: 100%; resize: vertical;
+      border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.4rem; font-family: inherit;
+      font-size: var(--fs-sm); line-height: 1.4; background: var(--card); color: var(--fg); }
+    .tl-car-memo-mark { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 700; color: var(--st-assigned);
+      background: var(--st-assigned-bg); border-radius: 4px; padding: 0 0.3rem; white-space: nowrap; }
+    .tl-car .tl-items { padding: 0.1rem 0; }
     .tl-col {
       flex: 0 0 45vw; max-width: 45vw; scroll-snap-align: start;
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
@@ -703,12 +727,8 @@
 
     <div class="lane" id="lane-cleaners"></div>
     <div class="lane" id="lane-vehicles">
-      <!-- ②ドライバー・移動の入口の案内。折りたたみ（最初は閉じる）。id/hidden は②のときだけ出す制御で使う。 -->
-      <details class="step2-hint u-collapse" id="step2-hint" hidden>
-        <summary>② ドライバー・移動の使い方</summary>
-        <div class="u-collapse__body"><b>② ドライバー・移動</b>：車の見出しの<b>運転者名をタップ</b>すると運転する人を変えられます。<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動タスクを足し、番号で並べ替えて<b>反映</b>します。車の見出しの<b>◀ ▶</b>で車の並び順を変えられます。</div>
-      </details>
-      <!-- 車の切り替えタブは隠し（列を横並びにするので不要）。「前日から初期値」ボタンだけ残す -->
+      <!-- 「使い方」の折りたたみは画面から外した（2026-12-29）。applyStep2Hint_ は要素が無ければ何もしない。 -->
+      <!-- 車の切り替えタブは出さない（列を縦積みにするので不要）。「前日から初期値」も外し、＋タイムズだけ残す。 -->
       <div class="car-tabs" id="car-tabs"></div>
       <!-- 車の追加・外す予定（未反映）。×で1件ずつ取り消し。反映で確定 -->
       <div class="vehicle-ops-bar" id="vehicle-ops-bar" hidden></div>

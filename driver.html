@@ -75,6 +75,9 @@
     .drv-slot__head { font-weight: 700; font-size: var(--fs-lg); color: var(--ui-fg); margin-bottom: 4px; }
     .drv-slot__head.is-driver { color: var(--st-moving); }
     .drv-meta { color: var(--ui-muted); font-size: var(--fs-sm); margin: 2px 0; }
+    /* 車ごとの指示メモ（車の一番上。改行を保つ）。 */
+    .drv-memo { white-space: pre-wrap; background: var(--st-assigned-bg); border: 1px solid var(--st-assigned); border-radius: 8px;
+      padding: 8px 10px; margin: 4px 0 8px; font-size: var(--fs); line-height: 1.5; color: var(--ui-fg); }
     .drv-stops-title { margin: 8px 0 4px; font-size: var(--fs-sm); color: var(--ui-muted); }
     .drv-stops .u-row { padding: 6px var(--card-pad); }
     .drv-cl { color: var(--ui-muted); font-size: var(--fs-sm); }
