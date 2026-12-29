@@ -68,8 +68,9 @@ test('過去日は busy-past でグレーアウトする CSS がある', functio
   assert.ok(/#busy-day-view\.busy-past/.test(STYLE), '日次の過去日も busy-past');
 });
 test('先の予定だけ includeHistory 付きで読む（過去日を実数で出す）', function () {
-  assert.ok(/getBusyStats'[^}]*includeHistory:\s*1/.test(BOARD), 'getBusyStats に includeHistory');
-  assert.ok(/getScheduleRange'[^}]*includeHistory:\s*1/.test(BOARD), 'getScheduleRange（先の予定）に includeHistory');
+  // GAS は req.includeHistory === true で判定するので、画面は true を送る（1 では過去が読まれない）。
+  assert.ok(/getBusyStats'[^}]*includeHistory:\s*true/.test(BOARD), 'getBusyStats に includeHistory: true');
+  assert.ok(/getScheduleRange'[^}]*includeHistory:\s*true/.test(BOARD), 'getScheduleRange（先の予定）に includeHistory: true');
   // アサインタブの getScheduleRange（forceFresh）には includeHistory を付けない（他の画面は今のまま）。
   assert.ok(/getScheduleRange',[^}]*forceFresh: !!_forceFresh\s*}/.test(BOARD), 'アサインタブの呼び出しは includeHistory なし');
 });

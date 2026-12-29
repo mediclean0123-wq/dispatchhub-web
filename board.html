@@ -2410,13 +2410,13 @@
       var jobs = [];
       if (!S.busyData[ym]) {
         // 先の予定だけ includeHistory：過ぎた日も実数で出す（CleanSchedule＋ReservationHistory を合わせて読む）。
-        jobs.push(callApi({ action: 'getBusyStats', fromDate: fromDate, toDate: toDate, includeHistory: 1 }).then(function(r) {
+        jobs.push(callApi({ action: 'getBusyStats', fromDate: fromDate, toDate: toDate, includeHistory: true }).then(function(r) {
           if (r && r.ok) S.busyData[ym] = { items: r.items, summary: r.summary };
         }).catch(function() {}));
       }
       if (!S.busyLoadedMonths[ym]) {
         jobs.push(Promise.all([
-          callApi({ action: 'getScheduleRange', fromDate: fromDate, toDate: toDate, includeHistory: 1 }).catch(function() { return { ok: false }; }),
+          callApi({ action: 'getScheduleRange', fromDate: fromDate, toDate: toDate, includeHistory: true }).catch(function() { return { ok: false }; }),
           callApi({ action: 'getAbsence',       fromDate: fromDate, toDate: toDate }).catch(function() { return { ok: false }; })
         ]).then(function(res) {
           var sr = res[0], ab = res[1];
