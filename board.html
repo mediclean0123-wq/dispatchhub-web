@@ -597,8 +597,11 @@
     .ov-scroll { display: inline-block; min-width: 100%; }
     .ov-names { display: grid; gap: 0.3rem; position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 0.3rem; }
     .ov-name { font-size: var(--fs-sm); font-weight: bold; text-align: center; padding: 0.2rem; border-bottom: 2px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ov-body { position: relative; padding-top: 1.15rem; }
-    .ov-grid { display: grid; gap: 0.3rem; position: relative; z-index: 1; align-items: start; }
+    /* 先頭の行き先の上に、見出しとの間でドライバーの札が入る余白をとる。 */
+    .ov-body { position: relative; padding-top: 2rem; }
+    /* 行の縦間隔（row-gap）は札の高さ以上にして、2件の間の札が物件の枠に重ならないようにする。
+       列の横間隔（column-gap）は詰める。 */
+    .ov-grid { display: grid; gap: 1.9rem 0.3rem; position: relative; z-index: 1; align-items: start; }
     .ov-cell { display: flex; flex-direction: column; gap: 0.15rem; }
     .ov-leg { font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: 999px; padding: 0.02rem 0.35rem; align-self: flex-start; white-space: nowrap; background: var(--card); cursor: pointer; }
     /* ドライバーの札を、清掃員の列の2物件を結ぶ線の真ん中に重ねる（線より上・不透明背景）。 */

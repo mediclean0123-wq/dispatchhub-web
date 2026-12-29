@@ -873,8 +873,10 @@
   }
 
   function drawOverviewLines_(mount, ov) {
-    var body = mount.querySelector('.ov-body');
-    if (!body) return;
+    // 線・札は .ov-grid（セルの offsetParent＝position:relative）に重ねる。
+    // こうすると、セルの offsetTop/Left と札・線の座標系がそろう（.ov-body の padding ぶんずれない）。
+    var grid = mount.querySelector('.ov-grid');
+    if (!grid) return;
     var cellOf = {};
     Array.prototype.forEach.call(mount.querySelectorAll('.ov-cell'), function (c) { cellOf[c.getAttribute('data-ov-key')] = c; });
     function rectOf(st) {
@@ -894,7 +896,7 @@
         (drv ? ' data-ov-driver="' + esc(drv) + '"' : '') + (color ? ' stroke="' + color + '"' : '') + ' />';
     }
 
-    var W = body.scrollWidth || body.offsetWidth, H = body.scrollHeight || body.offsetHeight;
+    var W = grid.scrollWidth || grid.offsetWidth, H = grid.scrollHeight || grid.offsetHeight;
     var segs = '';
     var labels = [];   // { x, y, drv, dc, num, status }
 
@@ -919,7 +921,10 @@
         if (r) {
           var seg0 = segFor(first);
           var dc0 = (first.inLeg.driver ? driverColor_(first.inLeg.driver) : (seg0 && seg0.color) || '#888');
-          var yTop = r.top - 13, yBot = r.top + 3;   // セルの上（短い線）
+          // 枠の上の余白（先頭は見出しとの間＝.ov-body の padding-top、以降は行間）に、
+          // 短い線とその真ん中の札を置く（枠に重ねない）。grid 座標なので先頭は負の y（グリッドの上）になる。
+          var yBot = r.top - 6;                        // 1件目の枠の少し上
+          var yTop = r.top - 26;                       // さらに上（余白の中）
           segs += line(r.cx, yTop, r.cx, yBot, 'ov-line-drv', first.inLeg.driver || '', dc0);
           pushLabel(first, r.cx, (yTop + yBot) / 2);
         }
@@ -950,8 +955,8 @@
       }
     });
 
-    var svg = '<svg class="ov-svg" width="' + W + '" height="' + H + '" style="position:absolute;left:0;top:0;pointer-events:none">' + segs + '</svg>';
-    body.insertAdjacentHTML('afterbegin', svg);
+    var svg = '<svg class="ov-svg" width="' + W + '" height="' + H + '" style="position:absolute;left:0;top:0;overflow:visible;pointer-events:none">' + segs + '</svg>';
+    grid.insertAdjacentHTML('afterbegin', svg);
 
     // ドライバーの札を線の真ん中に絶対配置で重ねる（線より上・不透明背景で重なりを避ける）。
     var labelHtml = labels.map(function (l) {
@@ -959,7 +964,7 @@
         'px;border-color:' + l.dc + ';color:' + l.dc + '">' +
         '<span class="ov-leg-num">' + l.num + '</span>' + esc(l.drv || '未定') + ' ' + overviewLegMark_(l.status) + '</div>';
     }).join('');
-    body.insertAdjacentHTML('beforeend', labelHtml);
+    grid.insertAdjacentHTML('beforeend', labelHtml);
   }
 
   function applyOverviewFocus_(mount) {
