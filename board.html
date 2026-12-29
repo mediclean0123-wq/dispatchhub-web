@@ -1238,7 +1238,7 @@
       /* 清掃スケジュール一覧を2列グリッドに */
       .sched-list {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.4rem;
         align-items: start;
       }
@@ -1252,13 +1252,13 @@
       /* 進捗リストを2列グリッドに（スタッフ別・エリア別 両方） */
       .prog-list {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.25rem;
         align-items: start;
       }
 
       /* 順番決めモードのタイルを2列に */
-      .prog-tiles-staff { grid-template-columns: repeat(2, 1fr); }
+      .prog-tiles-staff { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
       /* ドロワーをアプリ幅に合わせて中央寄せ */
       .drawer-box {
