@@ -115,10 +115,9 @@ test('古いボタン名「🧍乗せる人」「＋候補」は表示文言に�
   assert.ok(!/🧍乗せる人/.test(html), '🧍乗せる人 を消す');
   assert.ok(!/textContent\s*=\s*'＋候補'/.test(html), 'ボタンの ＋候補 を消す');
 });
-test('案内文（step2-hint）が新しい名前でそろっている', function () {
-  const hint = (html.match(/id="step2-hint"[^>]*>([\s\S]*?)<\/div>/) || [])[1] || '';
-  assert.ok(/＋清掃員/.test(hint) && /＋移動タスク/.test(hint), '案内文も新名称');
-  assert.ok(!/乗せる人/.test(hint) && !/＋候補/.test(hint), '案内文に古い名前を残さない');
+test('案内文（step2-hint・使い方）は画面から外した（2026-12-29）', function () {
+  assert.ok(html.indexOf('id="step2-hint"') < 0, 'operator.html に step2-hint は無い');
+  assert.ok(html.indexOf('ドライバー・移動の使い方') < 0, '「使い方」の文言も無い');
 });
 
 // ── やること2：装飾用の絵文字を減らす（⚠ 警告は残す）──────────────────────
@@ -146,12 +145,12 @@ test('狭い幅のメディアクエリで3ボタンを見出しの下へ回す'
 });
 
 // ── やること4：並び順ボタンの markup ─────────────────────────────────────
-console.log('\nやること4：並び順ボタン ◀ ▶ の markup');
-test('見出しに ◀ ▶ のボタンがあり、両端は disabled になる', function () {
-  assert.ok(/veh-move-left[\s\S]*?◀/.test(htmlBoard), '◀（左へ）ボタン');
-  assert.ok(/veh-move-right[\s\S]*?▶/.test(htmlBoard), '▶（右へ）ボタン');
-  assert.ok(/idx <= 0 \? ' disabled'/.test(htmlBoard), '左端は左を無効');
-  assert.ok(/idx >= total - 1 \? ' disabled'/.test(htmlBoard), '右端は右を無効');
+console.log('\nやること4：並び順ボタン ▲ ▼ の markup（縦積みに合わせて ◀▶ → ▲▼・2026-12-29）');
+test('見出しに ▲ ▼ のボタンがあり、両端は disabled になる', function () {
+  assert.ok(/veh-move-up[\s\S]*?▲/.test(htmlBoard), '▲（上へ）ボタン');
+  assert.ok(/veh-move-down[\s\S]*?▼/.test(htmlBoard), '▼（下へ）ボタン');
+  assert.ok(/idx <= 0 \? ' disabled'/.test(htmlBoard), '先頭は上を無効');
+  assert.ok(/idx >= total - 1 \? ' disabled'/.test(htmlBoard), '末尾は下を無効');
 });
 
 runFetchTests().then(function () {

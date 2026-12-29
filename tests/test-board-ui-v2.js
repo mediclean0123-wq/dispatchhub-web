@@ -124,7 +124,7 @@ section('\n共通部品（u-*）を使う：header/tabs/seg/stat/btn/collapse/em
 
 test('件数の箱＝u-stat／説明文＝u-collapse／主な操作＝u-btn／空＝u-empty を使う', function () {
   assert.ok(/class="bstat u-stat"/.test(BOARD), 'u-stat');
-  assert.ok(/class="step2-hint u-collapse"/.test(BOARD), 'u-collapse');
+  // ②の「使い方」（step2-hint u-collapse）は画面から外した（2026-12-29）ため board.html に u-collapse は無い。
   assert.ok(/u-btn u-btn--reflect/.test(BOARD), 'u-btn--reflect（今すぐ反映）');
   assert.ok(/u-btn u-btn--secondary/.test(BOARD), 'u-btn--secondary（手入力予約など）');
   assert.ok(/class="msg u-empty"/.test(BOARD), 'u-empty（空の表示）');

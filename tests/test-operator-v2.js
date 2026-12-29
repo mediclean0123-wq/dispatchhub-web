@@ -82,10 +82,9 @@ test('バッジの色は管理ボードと同じ（同日イン＝青/移動ト�
 
 // ── 5. 共通部品／script 健全性 ───────────────────────────────────
 console.log('\n共通部品を使う／インライン script は壊れていない');
-test('空の表示は u-empty、②の説明は u-collapse（折りたたみ・最初は閉じる）', function () {
+test('空の表示は u-empty（②の「使い方」説明は 2026-12-29 に撤去）', function () {
   assert.ok(html.indexOf('u-empty lane-empty') >= 0, '空の表示が u-empty');
-  assert.ok(/<details class="step2-hint u-collapse"/.test(html), '②の説明が u-collapse（details・open なし＝閉じる）');
-  assert.ok(!/<details class="step2-hint u-collapse"[^>]*\bopen\b/.test(html), '最初は閉じている（open を付けない）');
+  assert.ok(html.indexOf('id="step2-hint"') < 0, '②の「使い方」（step2-hint）は画面から外した');
 });
 test('インライン script は今も読み込め、純関数が export される（JS を壊していない）', function () {
   const m = html.match(/<script>\s*\n([\s\S]*?)<\/script>/);

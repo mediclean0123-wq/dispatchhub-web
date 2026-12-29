@@ -138,14 +138,25 @@ test('setBoard：車がゼロなら「登録済みの車がありません」を
   OB.setBoard({ real: r, candidates: candFixture(), viewDate: '2026-12-11' });
   assert.ok(serialize(reg['timeline']).indexOf('登録済みの車がありません') >= 0);
 });
-test('描画：見出しに ◀ ▶（並び順）と ＋清掃員／＋移動タスクのボタンがある', function () {
+// 2026-12-29：車は縦積みの折りたたみカード。閉＝1行（車名・運転者・出発順・件数・並び順 ▲▼）、
+// 開くと 運転者→乗る清掃員→移動タスク→＋移動タスク が出る。
+test('描画（閉）：1行に車名・運転者・並び順 ▲▼。タスク・＋ボタンは閉じている間は出さない', function () {
   var reg = installDom(); initBoard(); OB.__test.setApi(fakeApi());
   OB.setBoard({ real: realFixture(), candidates: candFixture(), viewDate: '2026-12-11' });
   var html = serialize(reg['timeline']);
-  assert.ok(html.indexOf('◀') >= 0 && html.indexOf('▶') >= 0, '◀▶');
+  assert.ok(html.indexOf('車A') >= 0, '車名');
+  assert.ok(html.indexOf('▲') >= 0 && html.indexOf('▼') >= 0, '並び順 ▲▼');
+  assert.ok(html.indexOf('＋移動タスク') < 0, '閉じている間は＋移動タスクを出さない');
+});
+test('描画（開）：＋清掃員／＋移動タスクのボタンが出る', function () {
+  var reg = installDom(); initBoard(); OB.__test.setApi(fakeApi());
+  OB.setBoard({ real: realFixture(), candidates: candFixture(), viewDate: '2026-12-11' });
+  OB.toggleCarOpen_('車A');   // タップで開く
+  var html = serialize(reg['timeline']);
+  assert.ok(html.indexOf('▲') >= 0 && html.indexOf('▼') >= 0, '並び順 ▲▼');
   assert.ok(html.indexOf('＋清掃員') >= 0 && html.indexOf('＋移動タスク') >= 0, '＋清掃員/＋移動タスク');
 });
-test('描画：レッグは2行カード（清掃員名・出発地→到着先）', function () {
+test('描画（開）：レッグは2行カード（清掃員名・出発地→到着先）', function () {
   var reg = installDom(); initBoard(); OB.__test.setApi(fakeApi());
   var r = realFixture();
   r.legs = [{ legId: 'L1', cleaner: '清掃員X', fromPlace: 'A01', toPlace: 'A02', driver: 'ドライバーA', seq: 1, status: '' }];
@@ -153,9 +164,12 @@ test('描画：レッグは2行カード（清掃員名・出発地→到着先�
     { kind: 'leg', ref: 'L1', key: 'leg:L1', cleaner: '清掃員X', fromPlace: 'A01', toPlace: 'A02' }
   ] }];
   OB.setBoard({ real: r, candidates: candFixture(), viewDate: '2026-12-11' });
+  OB.toggleCarOpen_('車A');   // 開くとタスクが出る
   var html = serialize(reg['timeline']);
   assert.ok(html.indexOf('清掃員X') >= 0, '清掃員名');
   assert.ok(html.indexOf('A01') >= 0 && html.indexOf('A02') >= 0, '出発地・到着先');
+  // 乗る清掃員の欄にも、その車の移動タスクの清掃員が重複なしで出る。
+  assert.ok(OB.carCleaners_('車A').indexOf('清掃員X') >= 0, '乗る清掃員に清掃員X');
 });
 
 // ════════════════════════════ 2. 下書きの変更 ════════════════════════════

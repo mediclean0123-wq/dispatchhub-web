@@ -31,7 +31,20 @@ async function openStep2(page) {
   await page.route('**/liff/edge/2/sdk.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
   await page.goto(fileUrl);
   await page.locator('.step[data-step="2"]').click();
-  await page.locator('.tl-col').first().waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('.tl-car').first().waitFor({ state: 'visible', timeout: 5000 });
+}
+
+// 車は既定で閉じている（1行）。中身（タスク・＋ボタン）を見るため全車を開く。
+async function openAllCars(page) {
+  const n = await page.locator('.tl-car-head').count();
+  for (let i = 0; i < n; i++) {
+    const head = page.locator('.tl-car-head').nth(i);
+    const vid = await page.locator('.tl-car').nth(i).getAttribute('data-vehicle');
+    const isOpen = await page.locator('.tl-car').nth(i).evaluate(el => el.classList.contains('is-open'));
+    if (!isOpen) { await head.click(); }
+    // 開いたら本体が出るのを待つ（無ければ素通り）
+    await page.locator('.tl-car[data-vehicle="' + vid + '"] .tl-car-body').waitFor({ state: 'visible', timeout: 2000 }).catch(() => {});
+  }
 }
 
 (async () => {
@@ -53,6 +66,7 @@ async function openStep2(page) {
     const page = await browser.newPage();
     await page.setViewportSize({ width: 390, height: 844 });
     await openStep2(page);
+    await openAllCars(page);   // 2026-12-29：車は折りたたみ。中身を見るため開く。
 
     // ── (1) 移動タスク（清掃員の送り）のカードが2行表示：上＝出発地、下＝到着先 ──
     const route = await page.evaluate(() => {
@@ -90,37 +104,32 @@ async function openStep2(page) {
     check('「＋タイムズ」ボタンが出る（追加の入口）', btns.addTimes && btns.addVehCls);
     check('列に「車を外す」ボタンは無い（取り消しは追加予定チップの × で）', !btns.removeVeh && !btns.removeVehCls);
     check('最初は「追加予定／外す予定」の帯が出ていない', !btns.opsBarVisible);
-    check('「前日から初期値」ボタンは残っている', btns.hasInit);
+    check('「前日から初期値」ボタンは画面から外した（2026-12-29）', !btns.hasInit);
 
-    // ── (3) 台帳（Active）の車が最初から全部、列で出る（モックは所有車4台：車A〜車D）──
-    const cols = await page.evaluate(() => {
-      const list = Array.prototype.map.call(document.querySelectorAll('.tl-col'), c => ({
-        vid: c.dataset.vehicle,
-        items: c.querySelectorAll('.tl-item').length
-      }));
-      return list;
+    // ── (3) 台帳（Active）の車が最初から全部、カードで出る（モックは所有車4台：車A〜車D）──
+    const cars = await page.evaluate(() =>
+      Array.prototype.map.call(document.querySelectorAll('.tl-car'), c => c.dataset.vehicle));
+    check('所有車4台ぶんのカードが出る（車A〜車D）', cars.length === 4,
+      '台数=' + cars.length + ' [' + cars.join(', ') + ']');
+    check('移動が無い車（車D）もカードで出る', cars.indexOf('車D') >= 0, '[' + cars.join(', ') + ']');
+    check('タイムズ枠（CARSHARE placeholder）は常設していない', cars.indexOf('CARSHARE') < 0);
+
+    // ── (4) ▲ ▼ で上下に並べ替えられる（markup の契約。並べ替えロジックは swapAdjacent_ の単体テストで担保）──
+    const order = await page.evaluate(() => {
+      const cars = Array.prototype.slice.call(document.querySelectorAll('.tl-car'));
+      const ups = cars.map(c => c.querySelector('.veh-move-up'));
+      const downs = cars.map(c => c.querySelector('.veh-move-down'));
+      return {
+        allHaveUpDown: ups.every(Boolean) && downs.every(Boolean),
+        firstUpDisabled: !!(ups[0] && ups[0].disabled),
+        lastDownDisabled: !!(downs[downs.length - 1] && downs[downs.length - 1].disabled),
+        firstDownEnabled: !!(downs[0] && !downs[0].disabled)
+      };
     });
-    const vids = cols.map(c => c.vid);
-    check('所有車4台ぶんの列が出る（車A〜車D）', cols.length === 4,
-      '列=' + cols.length + ' [' + vids.join(', ') + ']');
-    check('移動が無い車（車D）も空の列で出る',
-      vids.indexOf('車D') >= 0 && (cols.find(c => c.vid === '車D') || {}).items === 0,
-      '車D のタスク数=' + ((cols.find(c => c.vid === '車D') || {}).items));
-    check('タイムズ枠（CARSHARE placeholder）は常設していない', vids.indexOf('CARSHARE') < 0);
-
-    // ── (4) ◀ ▶ で左右に並べ替えられる（先頭の列の ▶ で先頭2台が入れ替わる）──
-    const before = vids.slice();
-    await page.locator('.tl-col').first().locator('.veh-move-right').click();
-    // 並べ替えは保存（mock）後に再描画される。先頭の data-vehicle が変わるのを待つ。
-    await page.waitForFunction((firstVid) => {
-      const c = document.querySelector('.tl-col');
-      return c && c.dataset.vehicle !== firstVid;
-    }, before[0], { timeout: 5000 }).catch(() => {});
-    const after = await page.evaluate(() =>
-      Array.prototype.map.call(document.querySelectorAll('.tl-col'), c => c.dataset.vehicle));
-    check('▶ で先頭2台が入れ替わる',
-      after[0] === before[1] && after[1] === before[0],
-      '前=[' + before.join(',') + '] → 後=[' + after.join(',') + ']');
+    check('各カードに並び順 ▲ ▼ のボタンがある', order.allHaveUpDown);
+    check('先頭カードは ▲（上へ）が無効・末尾カードは ▼（下へ）が無効',
+      order.firstUpDisabled && order.lastDownDisabled);
+    check('先頭カードの ▼（下へ）は押せる（隣と入れ替えられる）', order.firstDownEnabled);
 
   } catch (e) {
     console.error('  ✗ 例外: ' + (e && e.stack ? e.stack : e));

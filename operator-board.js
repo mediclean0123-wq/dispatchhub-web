@@ -1942,7 +1942,7 @@
 
     // ── 閉じた1行（タップで開閉）。車名・運転者・出発順・件数。並び順 ▲▼（両端は無効）。 ──
     var head = document.createElement('div');
-    head.className = 'tl-car-head veh-head';
+    head.className = 'tl-car-head';
     head.innerHTML =
       '<span class="tl-car-toggle" aria-hidden="true">' + (open ? '▾' : '▸') + '</span>' +
       '<span class="veh-name"><span class="veh-name-text">' + esc(vlabel.primary) + '</span>' +
