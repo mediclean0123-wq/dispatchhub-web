@@ -2402,13 +2402,14 @@
       var toDate   = ym + '-' + String(busyMonthLastDay(ym)).padStart(2, '0');
       var jobs = [];
       if (!S.busyData[ym]) {
-        jobs.push(callApi({ action: 'getBusyStats', fromDate: fromDate, toDate: toDate }).then(function(r) {
+        // 先の予定だけ includeHistory：過ぎた日も実数で出す（CleanSchedule＋ReservationHistory を合わせて読む）。
+        jobs.push(callApi({ action: 'getBusyStats', fromDate: fromDate, toDate: toDate, includeHistory: 1 }).then(function(r) {
           if (r && r.ok) S.busyData[ym] = { items: r.items, summary: r.summary };
         }).catch(function() {}));
       }
       if (!S.busyLoadedMonths[ym]) {
         jobs.push(Promise.all([
-          callApi({ action: 'getScheduleRange', fromDate: fromDate, toDate: toDate }).catch(function() { return { ok: false }; }),
+          callApi({ action: 'getScheduleRange', fromDate: fromDate, toDate: toDate, includeHistory: 1 }).catch(function() { return { ok: false }; }),
           callApi({ action: 'getAbsence',       fromDate: fromDate, toDate: toDate }).catch(function() { return { ok: false }; })
         ]).then(function(res) {
           var sr = res[0], ab = res[1];
@@ -2551,7 +2552,7 @@
 
       var html = '';
       if (past) {
-        html += '<div class="busy-day-note">過ぎた日です。過去の記録は先の予定（CleanSchedule）には残らないため、件数は出していません。</div>';
+        html += '<div class="busy-day-note">過ぎた日です（実績からの参考表示）。</div>';
       }
       html += '<div class="busy-day-card">';
       html += '<div class="busy-day-sec-title">清掃予定</div>';
@@ -2642,49 +2643,39 @@
       document.getElementById('busy-th-g7').textContent    = busyGroupHeader('g7');
       document.getElementById('busy-th-g8').textContent    = busyGroupHeader('g8');
 
-      // 過ぎた日も表示する（ごく薄くグレーアウト＝busy-past）。過去は getBusyStats に無い（CleanSchedule は今後分のみ）
-      // ので、推測で埋めず「—」を出す（記録は ReservationHistory。読み取り対応は GAS 追加が必要＝報告参照）。
-      var itemByDate = {};
-      data.items.forEach(function(it) { itemByDate[it.date] = it; });
+      // 過ぎた日も実数で表示し、ごく薄くグレーアウト（busy-past）。過去分は getBusyStats の
+      // includeHistory で ReservationHistory を合わせて読んでいる（実数。推測では埋めない）。
       var td = today();
       var sumAssigned = 0, sumUnassigned = 0;
       var html = '';
-      BoardFuture.monthDays_(ym).forEach(function(date) {
-        var item = itemByDate[date];
+      data.items.forEach(function(item) {
+        var date = item.date;
         var past = date < td;
-        if (!item && !past) return;   // 未来で予定なしの日は従来どおり出さない
         var parts = date.split('-');
         var dow = new Date(Number(parts[0]), Number(parts[1])-1, Number(parts[2])).getDay();
         var dateCls = 'busy-date-cell' + (dow === 0 ? ' busy-date-sun' : dow === 6 ? ' busy-date-sat' : '');
         var dateStr = busyFmtDate(date);
-        var rowCls = past ? ' class="busy-past"' : '';
-        html += '<tr' + rowCls + '>';
+        var hoursDisp = item.cleanHoursTotal > 0 ? item.cleanHoursTotal + 'h' : '-';
+        if (item.unregistered > 0) hoursDisp += '<span class="busy-unrg-mark">＊</span>';
+        // 過去は色の基準（赤・黄）を当てない（グレーアウトのみ）。
+        var tc  = past ? '' : busyCellCls(item.total,           'total');
+        var sc  = past ? '' : busyCellCls(item.sameDayIn,       'sameDayIn');
+        var nc  = past ? '' : busyCellCls(item.notIn,           'notIn');
+        var g7c = past ? '' : busyCellCls(item.byArea.g7,       'g7');
+        var hc  = past ? '' : busyCellCls(item.cleanHoursTotal, 'hours');
+        var ac  = S.busyAssignByDate[date] || { assigned: 0, unassigned: 0 };
+        sumAssigned += ac.assigned; sumUnassigned += ac.unassigned;
+        html += '<tr' + (past ? ' class="busy-past"' : '') + '>';
         html += '<td class="' + dateCls + '" data-busy-date="' + esc(date) + '">' + esc(dateStr) + '</td>';
-        if (item) {
-          var hoursDisp = item.cleanHoursTotal > 0 ? item.cleanHoursTotal + 'h' : '-';
-          if (item.unregistered > 0) hoursDisp += '<span class="busy-unrg-mark">＊</span>';
-          // 過去は色の基準（赤・黄）を当てない（グレーアウトのみ）。
-          var tc  = past ? '' : busyCellCls(item.total,           'total');
-          var sc  = past ? '' : busyCellCls(item.sameDayIn,       'sameDayIn');
-          var nc  = past ? '' : busyCellCls(item.notIn,           'notIn');
-          var g7c = past ? '' : busyCellCls(item.byArea.g7,       'g7');
-          var hc  = past ? '' : busyCellCls(item.cleanHoursTotal, 'hours');
-          var ac  = S.busyAssignByDate[date] || { assigned: 0, unassigned: 0 };
-          if (!past) { sumAssigned += ac.assigned; sumUnassigned += ac.unassigned; }
-          html += '<td' + (tc  ? ' class="' + tc  + '"' : '') + '>' + item.total         + '</td>';
-          html += '<td' + (sc  ? ' class="' + sc  + '"' : '') + '>' + item.sameDayIn     + '</td>';
-          html += '<td' + (nc  ? ' class="' + nc  + '"' : '') + '>' + item.notIn         + '</td>';
-          html += '<td>' + item.byArea.g1234 + '</td>';
-          html += '<td>' + item.byArea.g56   + '</td>';
-          html += '<td' + (g7c ? ' class="' + g7c + '"' : '') + '>' + item.byArea.g7     + '</td>';
-          html += '<td>' + item.byArea.g8    + '</td>';
-          html += '<td' + (hc  ? ' class="' + hc  + '"' : '') + '>' + hoursDisp          + '</td>';
-          html += '<td class="busy-assign-cell">' + ac.assigned + '/' + ac.unassigned   + '</td>';
-        } else {
-          // 過去で getBusyStats にデータが無い日。推測で埋めず「—」。
-          html += '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>';
-          html += '<td class="busy-assign-cell">—</td>';
-        }
+        html += '<td' + (tc  ? ' class="' + tc  + '"' : '') + '>' + item.total         + '</td>';
+        html += '<td' + (sc  ? ' class="' + sc  + '"' : '') + '>' + item.sameDayIn     + '</td>';
+        html += '<td' + (nc  ? ' class="' + nc  + '"' : '') + '>' + item.notIn         + '</td>';
+        html += '<td>' + item.byArea.g1234 + '</td>';
+        html += '<td>' + item.byArea.g56   + '</td>';
+        html += '<td' + (g7c ? ' class="' + g7c + '"' : '') + '>' + item.byArea.g7     + '</td>';
+        html += '<td>' + item.byArea.g8    + '</td>';
+        html += '<td' + (hc  ? ' class="' + hc  + '"' : '') + '>' + hoursDisp          + '</td>';
+        html += '<td class="busy-assign-cell">' + ac.assigned + '/' + ac.unassigned   + '</td>';
         html += '</tr>';
       });
       var s = data.summary;

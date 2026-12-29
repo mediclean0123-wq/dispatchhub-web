@@ -61,19 +61,24 @@ test('件数（残り）は右側に小さく残す（prog-section-remain）', f
   assert.ok(/font-size:\s*var\(--fs-xs\)/.test(r), '件数は小さい（--fs-xs）');
 });
 
-// ── 3. 先の予定：過ぎた日も薄グレー ─────────────────────────────────────────
-section('\n3. 先の予定：過ぎた日も表示・薄くグレーアウト・推測で埋めない');
+// ── 3. 先の予定：過ぎた日も実数で薄グレー ─────────────────────────────────────
+section('\n3. 先の予定：過ぎた日も実数で表示・薄くグレーアウト（履歴込み読取）');
 test('過去日は busy-past でグレーアウトする CSS がある', function () {
   assert.ok(/tr\.busy-past/.test(STYLE) && /\.busy-week-card\.busy-past/.test(STYLE), '月/週の過去日に busy-past');
   assert.ok(/#busy-day-view\.busy-past/.test(STYLE), '日次の過去日も busy-past');
 });
-test('月次は全日をなめて過去日も出す（monthDays_ ＋ today 比較 ＋ busy-past）', function () {
-  assert.ok(/BoardFuture\.monthDays_\(ym\)/.test(BOARD), '月の全日を列挙する');
+test('先の予定だけ includeHistory 付きで読む（過去日を実数で出す）', function () {
+  assert.ok(/getBusyStats'[^}]*includeHistory:\s*1/.test(BOARD), 'getBusyStats に includeHistory');
+  assert.ok(/getScheduleRange'[^}]*includeHistory:\s*1/.test(BOARD), 'getScheduleRange（先の予定）に includeHistory');
+  // アサインタブの getScheduleRange（forceFresh）には includeHistory を付けない（他の画面は今のまま）。
+  assert.ok(/getScheduleRange',[^}]*forceFresh: !!_forceFresh\s*}/.test(BOARD), 'アサインタブの呼び出しは includeHistory なし');
+});
+test('過去日は today 比較でグレーにする（「約」「—」で埋めない）', function () {
   assert.ok(/past\s*=\s*date\s*<\s*td/.test(BOARD), 'today より前なら過去');
   assert.ok(/busy-past/.test(BOARD), '過去日に busy-past を付ける');
-});
-test('過去で getBusyStats にデータが無い日は推測で埋めず「—」', function () {
-  assert.ok(/<td>—<\/td>/.test(BOARD), '過去の空データは「—」で出す（0 などで埋めない）');
+  // 「約N」や過去の「—」行は使わない（実数で出す）。
+  assert.ok(BOARD.indexOf('約') < 0 || !/>約/.test(BOARD), '「約N」の参考表示はしない');
+  assert.ok(BOARD.indexOf('busy-assign-cell">—') < 0, '過去の「—」行は作らない（実数）');
 });
 
 // ── 4. ②の「使い方」「前日から初期値」を外す ───────────────────────────────
