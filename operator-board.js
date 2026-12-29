@@ -277,7 +277,7 @@
       }
       if (!hasLeg) {
         var nm = String(col.vehicleName || vid || '車').trim();
-        out.push('🚗 ' + nm + '：最初の行き先（物件へ向かう移動）が未設定です');
+        out.push('🚗 ' + nm + '：最初の行き先（物件へ向かう移動）が未設定です（「＋清掃員」で乗せる人を選ぶと入ります）');
       }
     });
     return out;

@@ -703,12 +703,8 @@
 
     <div class="lane" id="lane-cleaners"></div>
     <div class="lane" id="lane-vehicles">
-      <!-- ②ドライバー・移動の入口の案内。折りたたみ（最初は閉じる）。id/hidden は②のときだけ出す制御で使う。 -->
-      <details class="step2-hint u-collapse" id="step2-hint" hidden>
-        <summary>② ドライバー・移動の使い方</summary>
-        <div class="u-collapse__body"><b>② ドライバー・移動</b>：車の見出しの<b>運転者名をタップ</b>すると運転する人を変えられます。<b>＋清掃員</b>で同乗の清掃員を、<b>＋移動タスク</b>で移動タスクを足し、番号で並べ替えて<b>反映</b>します。車の見出しの<b>◀ ▶</b>で車の並び順を変えられます。</div>
-      </details>
-      <!-- 車の切り替えタブは隠し（列を横並びにするので不要）。「前日から初期値」ボタンだけ残す -->
+      <!-- 「使い方」の折りたたみは画面から外した（2026-12-29）。applyStep2Hint_ は要素が無ければ何もしない。 -->
+      <!-- 車の切り替えタブは出さない（列を縦積みにするので不要）。「前日から初期値」も外し、＋タイムズだけ残す。 -->
       <div class="car-tabs" id="car-tabs"></div>
       <!-- 車の追加・外す予定（未反映）。×で1件ずつ取り消し。反映で確定 -->
       <div class="vehicle-ops-bar" id="vehicle-ops-bar" hidden></div>
