@@ -74,6 +74,7 @@
       carryBaseline:  {},
       driverWarnings: [],
       vehicleOps:   [],
+      openCars:     {},         // { [vehicleId]: true } 開いている車（折りたたみ。60秒更新でも保つ）
       serverBuild:  '',
       lane:         'vehicles'  // モジュールは②（車レーン）専用。draft-bar の表示判定に使う。
     };
@@ -816,35 +817,18 @@
       if (s === 'ARRIVED') return '<span class="ov-mark ov-mark-arrived" title="到着">▽</span>';
       return '';
     }
-    function legMark(st) {
-      var s = st === '完了' ? '完了' : st;
-      if (s === '完了') return '<span class="ov-mark ov-mark-done" title="移動完了">✓</span>';
-      if (s === '移動中') return '<span class="ov-mark ov-mark-doing" title="移動中">▶</span>';
-      if (s === '到着') return '<span class="ov-mark ov-mark-arrived" title="到着">▽</span>';
-      return '';
-    }
-
     var n = ov.columns.length;
     var names = ov.columns.map(function (col) {
       return '<div class="ov-name" style="color:' + (col.color || 'inherit') + '">' + esc(col.cleaner) + '</div>';
     }).join('');
 
+    // ドライバーの札（⑤加美 など）はセルの中（行き先の上）ではなく、清掃員の列で2つの物件を結ぶ線の
+    // 真ん中に置く（描画後に drawOverviewLines_ で絶対配置）。ここではセルには物件だけを描く。
     var cells = '';
     ov.columns.forEach(function (col) {
       col.stops.forEach(function (st) {
         var okey = esc(col.cleaner + '|' + st.propertyName);
-        var legHtml = '';
-        if (st.inLeg) {
-          var drv = st.inLeg.driver || '未定';
-          var dc = st.inLeg.driver ? driverColor_(st.inLeg.driver) : 'var(--muted)';
-          var numSeg = null;
-          ov.driverSegments.forEach(function (sg) { if (sg.stop === st) numSeg = sg; });
-          var numTxt = numSeg ? circledNum_(numSeg.number) : '';
-          legHtml = '<div class="ov-leg" data-ov-driver="' + esc(st.inLeg.driver || '') + '" style="border-color:' + dc + ';color:' + dc + '">' +
-            '<span class="ov-leg-num">' + numTxt + '</span>' + esc(drv) + ' ' + legMark(st.inLeg.status) + '</div>';
-        }
         cells += '<div class="ov-cell" style="grid-column:' + (col.colIndex + 1) + ';grid-row:' + (st.tier + 1) + '" data-ov-key="' + okey + '">' +
-          legHtml +
           '<div class="ov-stop' + (st.sameDayIn ? ' ov-stop-in' : '') + '">' +
             '<span class="ov-stop-name">' + esc(shortPropName_(st.propertyName)) + '</span>' + cleanMark(st.propertyName) +
           '</div>' +
@@ -879,38 +863,103 @@
     applyOverviewFocus_(mount);
   }
 
+  // 全体予定の移動の状態マーク（札の右に小さく）。
+  function overviewLegMark_(status) {
+    var s = status === '完了' ? '完了' : status;
+    if (s === '完了') return '<span class="ov-mark ov-mark-done" title="移動完了">✓</span>';
+    if (s === '移動中') return '<span class="ov-mark ov-mark-doing" title="移動中">▶</span>';
+    if (s === '到着') return '<span class="ov-mark ov-mark-arrived" title="到着">▽</span>';
+    return '';
+  }
+
   function drawOverviewLines_(mount, ov) {
     var body = mount.querySelector('.ov-body');
     if (!body) return;
     var cellOf = {};
     Array.prototype.forEach.call(mount.querySelectorAll('.ov-cell'), function (c) { cellOf[c.getAttribute('data-ov-key')] = c; });
-    function center(st) {
+    function rectOf(st) {
       var c = cellOf[st.cleaner + '|' + st.propertyName];
       if (!c) return null;
-      return { x: c.offsetLeft + c.offsetWidth / 2, y: c.offsetTop + c.offsetHeight / 2 };
+      return { left: c.offsetLeft, top: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight,
+        cx: c.offsetLeft + c.offsetWidth / 2, cy: c.offsetTop + c.offsetHeight / 2 };
     }
+    function center(st) { var r = rectOf(st); return r ? { x: r.cx, y: r.cy } : null; }
+    // 到着先の stop に対応するドライバー区間（出発順の番号・色）。
+    function segFor(st) {
+      for (var i = 0; i < ov.driverSegments.length; i++) if (ov.driverSegments[i].stop === st) return ov.driverSegments[i];
+      return null;
+    }
+    function line(x1, y1, x2, y2, cls, drv, color) {
+      return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" class="' + cls + '"' +
+        (drv ? ' data-ov-driver="' + esc(drv) + '"' : '') + (color ? ' stroke="' + color + '"' : '') + ' />';
+    }
+
     var W = body.scrollWidth || body.offsetWidth, H = body.scrollHeight || body.offsetHeight;
     var segs = '';
-    // 列の縦線（清掃先を上から下へ薄くつなぐ）
+    var labels = [];   // { x, y, drv, dc, num, status }
+
+    function pushLabel(st, x, y) {
+      var seg = segFor(st);
+      var drv = (st.inLeg && st.inLeg.driver) || (seg && seg.driver) || '';
+      labels.push({
+        x: x, y: y, drv: drv,
+        dc: drv ? driverColor_(drv) : 'var(--muted)',
+        num: seg ? circledNum_(seg.number) : '',
+        status: st.inLeg && st.inLeg.status
+      });
+    }
+
+    // 清掃員の列で、2つの物件を結ぶ線。到着先に移動（inLeg）があれば、その区間をドライバーの色にして
+    // 線の真ん中にドライバーの札を置く。移動が無い区間は薄い線のまま。
     ov.columns.forEach(function (col) {
+      // 倉庫からの最初の移動＝先頭の行き先の上に短い線を引き、その真ん中に札を置く。
+      var first = col.stops[0];
+      if (first && first.inLeg) {
+        var r = rectOf(first);
+        if (r) {
+          var seg0 = segFor(first);
+          var dc0 = (first.inLeg.driver ? driverColor_(first.inLeg.driver) : (seg0 && seg0.color) || '#888');
+          var yTop = r.top - 13, yBot = r.top + 3;   // セルの上（短い線）
+          segs += line(r.cx, yTop, r.cx, yBot, 'ov-line-drv', first.inLeg.driver || '', dc0);
+          pushLabel(first, r.cx, (yTop + yBot) / 2);
+        }
+      }
       for (var i = 0; i + 1 < col.stops.length; i++) {
         var a = center(col.stops[i]), b = center(col.stops[i + 1]);
-        if (a && b) segs += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" class="ov-line-col" />';
+        if (!a || !b) continue;
+        var dest = col.stops[i + 1];
+        if (dest.inLeg) {
+          var seg = segFor(dest);
+          var dc = (dest.inLeg.driver ? driverColor_(dest.inLeg.driver) : (seg && seg.color) || '#888');
+          segs += line(a.x, a.y, b.x, b.y, 'ov-line-drv', dest.inLeg.driver || '', dc);
+          pushLabel(dest, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        } else {
+          segs += line(a.x, a.y, b.x, b.y, 'ov-line-col', '', '');
+        }
       }
     });
-    // ドライバーの色の線（seq 順）
+
+    // 車の動き（ドライバーが列をまたいで動く線）は残す。札と重ならないよう破線・細めの補助線にする。
     var byDrv = {};
     ov.driverSegments.forEach(function (sg) { (byDrv[sg.driver] = byDrv[sg.driver] || []).push(sg); });
     Object.keys(byDrv).forEach(function (drv) {
       var list = byDrv[drv];
       for (var i = 0; i + 1 < list.length; i++) {
         var a = center(list[i].stop), b = center(list[i + 1].stop);
-        if (a && b) segs += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y +
-          '" class="ov-line-drv" data-ov-driver="' + esc(drv) + '" stroke="' + (list[i].color || '#888') + '" />';
+        if (a && b) segs += line(a.x, a.y, b.x, b.y, 'ov-line-cross', drv, list[i].color || '#888');
       }
     });
+
     var svg = '<svg class="ov-svg" width="' + W + '" height="' + H + '" style="position:absolute;left:0;top:0;pointer-events:none">' + segs + '</svg>';
     body.insertAdjacentHTML('afterbegin', svg);
+
+    // ドライバーの札を線の真ん中に絶対配置で重ねる（線より上・不透明背景で重なりを避ける）。
+    var labelHtml = labels.map(function (l) {
+      return '<div class="ov-leg ov-leg-mid" data-ov-driver="' + esc(l.drv) + '" style="left:' + l.x + 'px;top:' + l.y +
+        'px;border-color:' + l.dc + ';color:' + l.dc + '">' +
+        '<span class="ov-leg-num">' + l.num + '</span>' + esc(l.drv || '未定') + ' ' + overviewLegMark_(l.status) + '</div>';
+    }).join('');
+    body.insertAdjacentHTML('beforeend', labelHtml);
   }
 
   function applyOverviewFocus_(mount) {
@@ -1584,14 +1633,8 @@
     var cols = b.timeline || [];
     var tabs = $('car-tabs'), root = $('timeline');
     tabs.innerHTML = ''; root.innerHTML = '';
-    // 列はすべて横並びで出すので車の切り替えタブは作らない。
-    // 台帳（Active の車）は buildModel_ で最初から全部列にしてある（車を足す・外すボタンは廃止）。
-    // ツールバーは「前日から初期値」だけ残す。
-    var initBtn = document.createElement('button');
-    initBtn.type = 'button'; initBtn.className = 'car-tab tl-init-btn';
-    initBtn.textContent = '前日から初期値';
-    initBtn.addEventListener('click', doInitTimeline);
-    tabs.appendChild(initBtn);
+    if (!S.openCars) S.openCars = {};
+    // 車は縦に積む（1台1行の折りたたみ）。切り替えタブ・「前日から初期値」は出さない。
     // ＋タイムズ：その日だけの車（主にタイムズ枠）を足す。取り消しは追加予定チップ（vehicle-ops-bar）の × で。
     var addBtn = document.createElement('button');
     addBtn.type = 'button'; addBtn.className = 'car-tab tl-add-vehicle-btn';
@@ -1604,7 +1647,7 @@
     if (S.editDriver == null || !cols.some(function (c) { return c.vehicleId === S.editDriver; })) {
       S.editDriver = cols[0].vehicleId;
     }
-    // 出発順の番号：左から（SortOrder 昇順の列の並び）、ドライバーのいる車だけに 1,2,3… を振る。
+    // 出発順の番号：上から（SortOrder 昇順の並び）、ドライバーのいる車だけに 1,2,3… を振る。
     // 通知（本体 コード.js）と同じ規則（ドライバーのいる車だけ・並び順どおり）。
     var depNo = 0;
     cols.forEach(function (col) {
@@ -1612,7 +1655,20 @@
       col._depNo = drv ? (++depNo) : 0;
     });
     var refMap = stopRefMap_(b);
-    cols.forEach(function (col, idx) { root.appendChild(renderTimelineColumn(col, refMap, idx, cols.length)); });
+    cols.forEach(function (col, idx) { root.appendChild(renderCarCard_(col, refMap, idx, cols.length)); });
+  }
+
+  // その車の移動タスクに入っている清掃員（重複なし）。乗る清掃員の表示に使う（新しい保存データは作らない）。
+  function carCleaners_(vid) {
+    var keys = (S.draft && S.draft.columns[vid]) || [];
+    var seen = {}, out = [];
+    keys.forEach(function (k) {
+      var it = (S.draft && S.draft.items[k]) || {};
+      if (it.kind !== 'leg') return;
+      var c = String(it.cleaner == null ? '' : it.cleaner).trim();
+      if (c && !seen[c]) { seen[c] = true; out.push(c); }
+    });
+    return out;
   }
 
   // 出発番号を丸数字で（1〜9は ①〜⑨、それ以外はそのまま）。
@@ -1862,67 +1918,109 @@
     }
   }
 
-  function renderTimelineColumn(col, refMap, idx, total) {
+  // 開閉をトグルする（複数開ける）。60秒の自動更新でも S.openCars は保つので閉じない。
+  function toggleCarOpen_(vid) {
+    if (!S.openCars) S.openCars = {};
+    if (S.openCars[vid]) delete S.openCars[vid]; else S.openCars[vid] = true;
+    selectDriver_(vid);   // 再描画（開閉状態は S.openCars が保持）
+  }
+
+  // 1台＝折りたたみカード（縦積み）。
+  //  閉：1行で「車名・運転者・出発順・件数」。タップで開閉。
+  //  開：(1) 運転者の選択 → (2) 乗る清掃員＋＋清掃員 → (3) 移動タスク一覧（横幅いっぱい）→ (4) ＋移動タスク。
+  function renderCarCard_(col, refMap, idx, total) {
     var vid = col.vehicleId;
+    var open = !!(S.openCars && S.openCars[vid]);
     var wrap = document.createElement('div');
-    wrap.className = 'tl-col' + (vid === S.editDriver ? ' is-editing' : '');
+    wrap.className = 'tl-car' + (open ? ' is-open' : '') + (vid === S.editDriver ? ' is-editing' : '');
     wrap.dataset.vehicle = vid;
 
-    var head = document.createElement('div');
-    head.className = 'veh-head';
     var vlabel = vehicleLabelParts_(col);
     var effDriver = effectiveDriverOf_(vid) || col.driver || '';
     var pending = vehiclePending_(vid);
-    // 並び順の ◀ ▶（レーンを入れ替えて Vehicles.SortOrder を保存する。両端は無効）。位置（idx）で扱う。
-    head.innerHTML = '<span class="veh-order">' +
-      '<button type="button" class="veh-move veh-move-left" title="左へ（並び順を前に）" aria-label="左へ"' + (idx <= 0 ? ' disabled' : '') + '>◀</button>' +
-      '<button type="button" class="veh-move veh-move-right" title="右へ（並び順を後ろに）" aria-label="右へ"' + (idx < 0 || idx >= total - 1 ? ' disabled' : '') + '>▶</button>' +
-      '</span>' +
-      '<span class="veh-name">' +
-      '<span class="veh-name-text">' + esc(vlabel.primary) + '</span>' +
-      (vlabel.aux ? '<span class="veh-id">' + esc(vlabel.aux) + '</span>' : '') + '</span>' +
-      '<span class="veh-driver-row">' +
+    var keys = (S.draft && S.draft.columns[vid]) || [];
+
+    // ── 閉じた1行（タップで開閉）。車名・運転者・出発順・件数。並び順 ▲▼（両端は無効）。 ──
+    var head = document.createElement('div');
+    head.className = 'tl-car-head veh-head';
+    head.innerHTML =
+      '<span class="tl-car-toggle" aria-hidden="true">' + (open ? '▾' : '▸') + '</span>' +
+      '<span class="veh-name"><span class="veh-name-text">' + esc(vlabel.primary) + '</span>' +
+        (vlabel.aux ? '<span class="veh-id">' + esc(vlabel.aux) + '</span>' : '') + '</span>' +
       (col._depNo ? '<span class="veh-depno" title="出発順">出発' + circledNum_(col._depNo) + '</span>' : '') +
-      '<span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人・乗せる清掃員を変える">' +
+      '<span class="tl-car-driver">' + esc(effDriver || '未定') + '</span>' +
+      '<span class="tl-car-count">' + keys.length + '件</span>' +
+      (pending ? '<span class="veh-unsaved">未反映</span>' : '') +
+      '<span class="veh-order">' +
+        '<button type="button" class="veh-move veh-move-up" title="上へ（並び順を前に）" aria-label="上へ"' + (idx <= 0 ? ' disabled' : '') + '>▲</button>' +
+        '<button type="button" class="veh-move veh-move-down" title="下へ（並び順を後ろに）" aria-label="下へ"' + (idx < 0 || idx >= total - 1 ? ' disabled' : '') + '>▼</button>' +
+      '</span>';
+    // ▲▼ → 隣の車と入れ替えて saveVehicleOrder で保存（開閉には伝播させない）。
+    var upBtn = head.querySelector('.veh-move-up');
+    if (upBtn) upBtn.addEventListener('click', function (e) { e.stopPropagation(); moveVehicle_(idx, -1); });
+    var downBtn = head.querySelector('.veh-move-down');
+    if (downBtn) downBtn.addEventListener('click', function (e) { e.stopPropagation(); moveVehicle_(idx, 1); });
+    head.addEventListener('click', function () { toggleCarOpen_(vid); });
+    wrap.appendChild(head);
+
+    if (!open) return wrap;   // 閉じているときは1行だけ
+
+    var body = document.createElement('div');
+    body.className = 'tl-car-body';
+
+    // (1) 運転者の選択
+    var drvSec = document.createElement('div');
+    drvSec.className = 'tl-sec tl-sec-driver';
+    drvSec.innerHTML = '<span class="tl-sec-label">運転者</span>' +
+      '<span class="veh-driver tappable' + (pending ? ' pending' : '') + '" role="button" tabindex="0" title="運転する人を変える">' +
       '<span class="driver-val">' + esc(effDriver || '未定') + '</span>' +
       (pending ? '<span class="veh-unsaved">未反映</span>' : '') +
-      '<span class="driver-caret" aria-hidden="true">▾</span></span></span>';
-    // ◀ ▶ → 隣の車と入れ替えて saveVehicleOrder で保存（見出しの他のタップには伝播させない）。
-    var leftBtn = head.querySelector('.veh-move-left');
-    if (leftBtn) leftBtn.addEventListener('click', function (e) { e.stopPropagation(); moveVehicle_(idx, -1); });
-    var rightBtn = head.querySelector('.veh-move-right');
-    if (rightBtn) rightBtn.addEventListener('click', function (e) { e.stopPropagation(); moveVehicle_(idx, 1); });
-    // 見出しの運転者名タップ → 運転する人の一覧（setVehicleDriver_ で変更）。
-    var drvEl = head.querySelector('.veh-driver');
+      '<span class="driver-caret" aria-hidden="true">▾</span></span>';
+    var drvEl = drvSec.querySelector('.veh-driver');
     if (drvEl) drvEl.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openDriverPicker_(col); });
-    var acts = document.createElement('span');
-    acts.className = 'veh-acts';
+    body.appendChild(drvSec);
+
+    // (2) 乗る清掃員（その車の移動タスクに入っている清掃員・重複なし）＋ ＋清掃員
+    var carrySec = document.createElement('div');
+    carrySec.className = 'tl-sec tl-sec-carry';
+    var names = carCleaners_(vid);
+    var chips = names.length
+      ? names.map(function (n) {
+          var dot = cleanerColor_(n);
+          return '<span class="tl-carry-chip">' + (dot ? '<span class="cname-dot" style="background:' + dot + '"></span>' : '') + esc(n) + '</span>';
+        }).join('')
+      : '<span class="tl-carry-none">まだいません</span>';
+    carrySec.innerHTML = '<span class="tl-sec-label">乗る清掃員</span><span class="tl-carry-list">' + chips + '</span>';
     var carryBtn = document.createElement('button');
     carryBtn.type = 'button'; carryBtn.className = 'col-carry-btn'; carryBtn.textContent = '＋清掃員';
     carryBtn.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openCarrySheet_(col); });
+    carrySec.appendChild(carryBtn);
+    body.appendChild(carrySec);
+
+    // (3) 移動タスクの一覧（横幅いっぱい）。× / 挿入の＋ / 番号の並べ替えは従来どおり。
+    var list = document.createElement('div');
+    list.className = 'tl-items';
+    if (!keys.length) {
+      var em = document.createElement('div'); em.className = 'lane-empty'; em.textContent = '（＋移動タスクから入れる）';
+      list.appendChild(em);
+    }
+    list.appendChild(renderGap_(col, 0));
+    keys.forEach(function (key, i) {
+      list.appendChild(renderTaskRow_(col, key, i, refMap));
+      list.appendChild(renderGap_(col, i + 1));
+    });
+    body.appendChild(list);
+
+    // (4) ＋移動タスク
+    var addSec = document.createElement('div');
+    addSec.className = 'tl-sec tl-sec-add';
     var addBtn = document.createElement('button');
     addBtn.type = 'button'; addBtn.className = 'col-add-btn'; addBtn.textContent = '＋移動タスク';
     addBtn.addEventListener('click', function (e) { e.stopPropagation(); selectDriver_(vid); openMovePool_(col, null); });
-    // 「車を外す」ボタンは廃止（台帳の Active の車を最初から全部出す方針）。
-    acts.appendChild(carryBtn); acts.appendChild(addBtn);
-    head.appendChild(acts);
-    head.addEventListener('click', function () { selectDriver_(vid); });
-    wrap.appendChild(head);
+    addSec.appendChild(addBtn);
+    body.appendChild(addSec);
 
-    var list = document.createElement('div');
-    list.className = 'tl-items';
-    var keys = (S.draft && S.draft.columns[vid]) || [];
-    if (!keys.length) {
-      var e = document.createElement('div'); e.className = 'lane-empty'; e.textContent = '（＋移動タスクから入れる）';
-      list.appendChild(e);
-    }
-    // ギャップ（＝挿入位置）に小さな「＋」だけを置く（T1 修正：A→B の候補表示は出さない）。
-    list.appendChild(renderGap_(col, 0));
-    keys.forEach(function (key, idx) {
-      list.appendChild(renderTaskRow_(col, key, idx, refMap));
-      list.appendChild(renderGap_(col, idx + 1));
-    });
-    wrap.appendChild(list);
+    wrap.appendChild(body);
     return wrap;
   }
 
@@ -2656,7 +2754,7 @@
   function discardDraftForDateChange_() {
     S.draft = null; S.baseline = null; S.moveOrigin = {}; clearUndo_();
     S.draftDrivers = {}; S.carry = {}; S.driverBaseline = {}; S.carryBaseline = {};
-    S.candidates = null; S.driverWarnings = []; S.vehicleOps = [];
+    S.candidates = null; S.driverWarnings = []; S.vehicleOps = []; S.openCars = {};
   }
 
   // 未反映の下書き（移動・運転者・乗せる人・車の追加外し）があるか（日付切り替えの破棄確認に使う）。
@@ -2823,7 +2921,9 @@
     openDriverPicker_: openDriverPicker_,
     setVehicleDriver_: setVehicleDriver_,
     afterDraftChange_: afterDraftChange_,
-    renderTimelineColumn: renderTimelineColumn,
+    renderCarCard_: renderCarCard_,
+    carCleaners_: carCleaners_,
+    toggleCarOpen_: toggleCarOpen_,
     renderGap_: renderGap_,
     renderTaskRow_: renderTaskRow_,
     openTimelineItemByKey_: openTimelineItemByKey_,

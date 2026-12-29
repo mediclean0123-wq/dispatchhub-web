@@ -1,5 +1,5 @@
 # テストが出すスクリーンショット（公開リポジトリには入れない）
 tests/.report-img/
 
-# 依存（テスト時に外の gas 側を symlink するだけ。コミットしない）
-node_modules/
+# 依存（テスト時に外の gas 側を symlink するだけ。コミットしない。symlink も無視するため末尾 / は付けない）
+node_modules

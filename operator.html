@@ -225,12 +225,28 @@
        列が中身ぶん縦に伸び、入り切らないぶんはページ全体を縦スクロールして見る（1画面ぶんの
        高さでは足りないため）。fitTimelineHeight_ は最低でも画面の高さぶんを確保する下限
        （minHeight）だけを与え、それ以上は中身ぶん伸ばす。 */
+    /* 車は縦に積む（1台1行の折りたたみ）。横並び（横スクロール）はやめた（2026-12-29）。 */
     .timeline {
-      padding: 0.6rem; display: flex; flex-direction: row; flex-wrap: nowrap;
-      align-items: flex-start; gap: 0.6rem;
-      overflow-x: auto;
-      scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+      padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem;
+      -webkit-overflow-scrolling: touch;
     }
+    /* ── 1台＝折りたたみカード（縦積み。閉＝1行、開＝運転者→乗る清掃員→移動タスク→＋移動タスク）── */
+    .tl-car { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .tl-car.is-editing { border-color: var(--green); }
+    .tl-car-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.55rem; cursor: pointer; }
+    .tl-car-head:active { background: var(--st-done-bg); }
+    .tl-car-toggle { flex: 0 0 1em; font-size: var(--fs-sm); color: var(--muted); }
+    .tl-car .veh-name { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 0.25rem; font-size: var(--fs-sm); overflow: hidden; }
+    .tl-car .veh-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tl-car-driver { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: 700; max-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tl-car-count { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+    .tl-car-body { padding: 0.1rem 0.55rem 0.55rem; border-top: 1px solid var(--border); }
+    .tl-sec { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0; }
+    .tl-sec-label { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--muted); min-width: 4.8em; }
+    .tl-carry-list { display: flex; flex-wrap: wrap; gap: 0.25rem; flex: 1 1 0; min-width: 0; }
+    .tl-carry-chip { font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: 999px; padding: 0.02rem 0.45rem; background: var(--bg); display: inline-flex; align-items: center; gap: 0.2rem; }
+    .tl-carry-none { font-size: var(--fs-xs); color: var(--muted); }
+    .tl-car .tl-items { padding: 0.1rem 0; }
     .tl-col {
       flex: 0 0 45vw; max-width: 45vw; scroll-snap-align: start;
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
